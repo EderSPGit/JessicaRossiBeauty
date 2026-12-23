@@ -102,12 +102,12 @@
           <div class="mt-4">
             <label class="label" for="cat-image">Header background photo (optional)</label>
             <input id="cat-image" class="field !p-2.5 text-sm file:mr-3 file:rounded-full file:border-0 file:bg-plum-100 file:px-4 file:py-2 file:text-sm file:font-medium file:text-plum-800" type="file" accept="image/*">
-            <img id="cat-preview" alt="Preview of the category photo" class="mt-3 h-32 w-full rounded-xl object-cover" hidden>
+            <div id="cat-photo-tool" class="mt-4" hidden></div>
           </div>
           <p id="cat-status" class="mt-4 text-sm text-plum-700" role="status" aria-live="polite"></p>
-          <div class="mt-4 flex flex-wrap gap-3">
-            <button id="cat-submit" type="submit" class="btn btn-primary">Save category</button>
-            <button id="cat-cancel" type="button" class="btn btn-ghost" hidden>Cancel editing</button>
+          <div class="mt-4 flex gap-3">
+            <button id="cat-submit" type="submit" class="btn btn-primary flex-1 sm:flex-none">Save category</button>
+            <button id="cat-cancel" type="button" class="btn btn-ghost flex-1 sm:flex-none" hidden>Cancel editing</button>
           </div>
         </form>
 

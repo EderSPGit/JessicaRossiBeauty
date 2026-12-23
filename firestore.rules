@@ -24,7 +24,21 @@ service cloud.firestore {
       return isText(data.name, 1, 80)
         && data.order is number
         && isImageUrl(data.imageUrl, true)
-        && (!('color' in data) || (data.color is int && data.color >= 0 && data.color < 10)); // admin-only identification colour
+        && (!('color' in data) || (data.color is int && data.color >= 0 && data.color < 10)) // admin-only identification colour
+        && (!('focusX' in data) || (data.focusX is number && data.focusX >= 0 && data.focusX <= 100)) // older versions: one point for both devices
+        && (!('focusY' in data) || (data.focusY is number && data.focusY >= 0 && data.focusY <= 100))
+        && (!('mirror' in data) || data.mirror is bool) // the photo is shown flipped left to right
+        && (!('crops' in data) || (data.crops is map && data.crops.keys().hasOnly(['phone', 'desktop'])
+          && (!('phone' in data.crops) || validCrop(data.crops.phone))
+          && (!('desktop' in data.crops) || validCrop(data.crops.desktop))));
+    }
+
+    // How a category photo is shown on one device: the point that stays in view (0-100) and the zoom (1-3).
+    function validCrop(crop) {
+      return crop is map && crop.keys().hasOnly(['x', 'y', 'zoom'])
+        && crop.x is number && crop.x >= 0 && crop.x <= 100
+        && crop.y is number && crop.y >= 0 && crop.y <= 100
+        && crop.zoom is number && crop.zoom >= 1 && crop.zoom <= 3;
     }
 
     // Optional "hide this service for a while" fields (admin tab "Services"): all three absent, or a mode + start date

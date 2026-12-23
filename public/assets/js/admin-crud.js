@@ -26,6 +26,8 @@ import { formatDuration, parseDuration, storedDuration } from "./lib/duration.js
 import { searchWords, matchesWords } from "./lib/search.js";
 import { CATEGORY_COLOR_NAMES, colorVar, storedColor, effectiveColors, defaultColor, colorsToReassign } from "./lib/category-colors.js";
 import { enhanceFileInput } from "./components/file-picker.js";
+import { initCategoryPhoto } from "./admin/category-photo.js";
+import { cropsFrom, mirrorFrom } from "./lib/banner-crop.js";
 import { confirmDialog } from "./components/confirm-dialog.js";
 import { makeSortable } from "./components/sortable-list.js";
 import { makeSortableGrid } from "./components/sortable-grid.js";
@@ -139,18 +141,6 @@ function boot() {
     } catch (error) {
       console.warn("Could not delete the old image:", error); // an orphaned file is harmless
     }
-  }
-
-  function bindPreview(input, img, getCurrentUrl = () => "") {
-    let objectUrl = "";
-    const show = (src) => { img.src = src || ""; img.hidden = !src; };
-    input.addEventListener("change", () => {
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-      const file = input.files[0];
-      objectUrl = file ? URL.createObjectURL(file) : "";
-      show(objectUrl || safeUrl(getCurrentUrl()));
-    });
-    return { show, reset: () => { if (objectUrl) URL.revokeObjectURL(objectUrl); objectUrl = ""; input.value = ""; input.dispatchEvent(new Event("sync")); show(""); } };
   }
 
   const thumb = (url, cls = "h-14 w-14") => {
@@ -339,7 +329,18 @@ function boot() {
   const catForm = $("#cat-form");
   // The browser writes "Choose file / No file chosen" in its own language, so the file inputs get wording of ours.
   for (const id of ["#cat-image", "#rs-photo", "#rs-before", "#rs-after", "#rs-bulk"]) enhanceFileInput($(id));
-  const catPreview = bindPreview($("#cat-image"), $("#cat-preview"), () => state.categories.find((c) => c.id === $("#cat-id").value)?.imageUrl);
+  // The photo tool (what is cut off on a phone and a computer, and the point that must stay in view) lives in admin/category-photo.js.
+  const servicesIn = (categoryId) => state.treatments.filter((t) => t.categoryId === categoryId).length;
+  const catPhoto = initCategoryPhoto({
+    input: $("#cat-image"),
+    mount: $("#cat-photo-tool"),
+    getInfo: () => {
+      const editing = $("#cat-id").value;
+      const count = editing ? servicesIn(editing) : null;
+      return { heading: $("#cat-name").value.trim() || "Category name", label: count === null ? "Options" : `${count} ${count === 1 ? "option" : "options"}` };
+    },
+  });
+  $("#cat-name").addEventListener("input", () => catPhoto.refresh());
 
   // Identification colours: one radio per palette colour, built once. The tooltips and the note under them are refreshed
   // by renderColorNote() whenever the categories or the choice change.
@@ -382,7 +383,7 @@ function boot() {
 
   function resetCategoryForm() {
     catForm.reset();
-    catPreview.reset();
+    catPhoto.reset();
     $("#cat-id").value = "";
     $("#cat-form-title").textContent = "New category";
     $("#cat-cancel").hidden = true;
@@ -398,7 +399,7 @@ function boot() {
     $("#cat-name").value = category.name;
     $("#cat-order").value = String(category.order ?? 0);
     chooseColor(effectiveColors(state.categories).get(category.id) ?? 0);
-    catPreview.show(safeUrl(category.imageUrl));
+    catPhoto.show({ url: category.imageUrl, crops: cropsFrom(category), mirror: mirrorFrom(category) });
     $("#cat-form-title").textContent = "Edit category";
     $("#cat-cancel").hidden = false;
     catForm.scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -425,7 +426,8 @@ function boot() {
       let imageUrl = previous?.imageUrl || "";
       if (file) imageUrl = await uploadImage(file, `categories/${id}`, (p) => { $("#cat-status").textContent = `Uploading image… ${p}%`; });
       const batch = writeBatch(db);
-      batch.set(doc(db, "categories", id), { id, name, imageUrl, order, color });
+      // crops: for the phone and the computer, the point of the photo that stays in view and the zoom (admin/category-photo.js)
+      batch.set(doc(db, "categories", id), { id, name, imageUrl, order, color, ...(imageUrl ? { crops: catPhoto.crops(), mirror: catPhoto.mirror() } : {}) });
       for (const [otherId, otherColor] of reassigned) batch.update(doc(db, "categories", otherId), { color: otherColor });
       await batch.commit();
       if (file && previous?.imageUrl) await deleteStoredImage(previous.imageUrl);

@@ -11,6 +11,7 @@ import { initLocation, renderOpeningHours } from "./sections/location.js";
 import { createReviewCard } from "./components/review-card.js";
 import { setupCarousel } from "./components/carousel.js";
 import { createResultFigure } from "./components/result-card.js";
+import { createCategoryBanner } from "./components/category-banner.js";
 import { reviewAgeLabel } from "./lib/relative-time.js";
 import { normalizeGoogleStats } from "./lib/google-stats.js";
 import { sortResults } from "./lib/result-order.js";
@@ -265,13 +266,11 @@ function renderPanel({ keepScroll = false } = {}) {
   if (searching) { panel.removeAttribute("aria-labelledby"); panel.setAttribute("aria-label", "Search results"); }
   else { panel.removeAttribute("aria-label"); panel.setAttribute("aria-labelledby", `tab-${category.id}`); }
   panel.replaceChildren(
-    h("div", { class: "relative isolate overflow-hidden rounded-3xl bg-gradient-to-br from-plum-700 to-plum-400 px-6 py-9 text-blush-50 sm:px-10 sm:py-14" },
-      cover && h("img", { src: cover, alt: "", loading: "lazy", decoding: "async", class: "absolute inset-0 -z-20 h-full w-full object-cover" }),
-      h("div", { class: "absolute inset-0 -z-10 bg-gradient-to-r from-plum-900/80 via-plum-900/50 to-plum-900/10" }),
-      h("p", { class: "text-xs font-medium uppercase tracking-[0.22em] text-blush-300", role: searching ? "status" : null },
-        `${items.length} ${items.length === 1 ? "option" : "options"}`),
-      h("h3", { class: "mt-2 text-fluid-h2 text-blush-50" }, heading),
-      searching && h("p", { class: "mt-1 break-words text-blush-200" }, `for “${state.query.trim()}”`)),
+    createCategoryBanner({
+      imageUrl: cover, category, heading, liveLabel: searching,
+      label: `${items.length} ${items.length === 1 ? "option" : "options"}`,
+      note: searching ? `for “${state.query.trim()}”` : "",
+    }),
     ...(items.length
       ? [track, controls]
       : [h("div", { class: "mt-4 rounded-2xl border border-dashed border-plum-300 p-8 text-center text-plum-700" },

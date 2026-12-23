@@ -89,6 +89,37 @@
     @apply mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-10;
   }
 
+  /* Category banner height (components/category-banner.js sets the two numbers from lib/banner-crop.js). */
+  .category-banner {
+    min-height: var(--banner-h-phone);
+  }
+  @media (min-width: 640px) {
+    .category-banner {
+      min-height: var(--banner-h-desktop);
+    }
+  }
+
+  /* The photo of a category banner: which point stays in view and how far it is zoomed, for a phone and for a computer.
+     components/category-banner.js sets the four variables. Zooming grows the photo around the chosen point, so that point
+     does not move and the banner stays covered. */
+  .banner-photo {
+    object-position: var(--pos-phone);
+    transform: scale(var(--zoom-phone));
+    transform-origin: var(--pos-phone);
+  }
+  @media (min-width: 640px) {
+    .banner-photo {
+      object-position: var(--pos-desktop);
+      transform: scale(var(--zoom-desktop));
+      transform-origin: var(--pos-desktop);
+    }
+  }
+
+  /* Mirrored photo: the wrapper is flipped around the middle of the banner (--flip is 1 or -1). */
+  .banner-photo-flip {
+    transform: scaleX(var(--flip));
+  }
+
   .eyebrow {
     @apply text-xs font-medium uppercase tracking-[0.22em] text-plum-600;
   }
