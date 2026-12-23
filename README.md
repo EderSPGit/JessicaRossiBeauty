@@ -63,7 +63,6 @@ firebase deploy        # builds the CSS, checks the config, refreshes the SEO sn
 
 ## SEO checklist
 
-- **Before the domain moves to Firebase:** delete the `<meta name="robots" content="noindex, nofollow">` line in `public/index.html` (it only exists so Google ignores the web.app preview), then deploy.
 
 - Keep the clinic's **Google Business Profile** website field set to `https://jessicarossibeauty.com` and its booking link set to Fresha.
 - Submit `https://jessicarossibeauty.com/sitemap.xml` in Google Search Console.
