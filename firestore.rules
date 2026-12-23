@@ -1,0 +1,184 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // An admin is any signed-in user that has a document at admins/{uid}.
+    // Create those documents by hand in the Firebase Console (see README). Clients can never write them.
+    function isAdmin() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    function isText(value, minLen, maxLen) {
+      return value is string && value.size() >= minLen && value.size() <= maxLen;
+    }
+
+    // Images must live in our own Storage bucket (or be empty, e.g. a category without a cover photo).
+    function isImageUrl(value, allowEmpty) {
+      return value is string && value.size() <= 2048
+        && ((allowEmpty && value == '') || value.matches('https://firebasestorage\\.googleapis\\.com/.*'));
+    }
+
+    function validCategory(data) {
+      return isText(data.name, 1, 80)
+        && data.order is number
+        && isImageUrl(data.imageUrl, true)
+        && (!('color' in data) || (data.color is int && data.color >= 0 && data.color < 10)); // admin-only identification colour
+    }
+
+    // Optional "hide this service for a while" fields (admin tab "Services"): all three absent, or a mode + start date
+    // (+ an end date after it, absent for "until shown again").
+    function validHide(data) {
+      return (!("hideMode" in data) && !("hideFrom" in data) && !("hideUntil" in data))
+        || ("hideMode" in data && data.hideMode in ["week", "fortnight", "month", "custom", "manual"]
+          && "hideFrom" in data && validIsoDate(data.hideFrom)
+          && (!("hideUntil" in data) || (validIsoDate(data.hideUntil) && data.hideFrom < data.hideUntil)));
+    }
+
+    // Optional "show this service only for a while" fields: all three absent, or a mode + both dates (start before end).
+    function validShow(data) {
+      return (!("showMode" in data) && !("showFrom" in data) && !("showUntil" in data))
+        || ("showMode" in data && data.showMode in ["week", "fortnight", "month", "custom"]
+          && "showFrom" in data && validIsoDate(data.showFrom)
+          && "showUntil" in data && validIsoDate(data.showUntil) && data.showFrom < data.showUntil);
+    }
+
+    // Where a "Book" button may send visitors: an https link on fresha.com (or empty, meaning "use the default link").
+    function validBookingUrl(value, allowEmpty) {
+      return value is string && value.size() <= 2048
+        && ((allowEmpty && value == '') || value.matches('https://([a-z0-9-]+\\.)?fresha\\.com/.*'));
+    }
+
+    function validTreatment(data) {
+      return isText(data.categoryId, 1, 128)
+        && isText(data.title, 1, 120)
+        && isText(data.description, 0, 600)
+        && (!('promo' in data) || data.promo is bool)
+        && (!('bookingUrl' in data) || validBookingUrl(data.bookingUrl, true)) // optional: the service's own Fresha link
+        && (!('packageId' in data) || isText(data.packageId, 1, 128)) // optional: the pack of 4 offered with this service
+        && (!('packSessions' in data) || (data.packSessions is int && data.packSessions >= 2 && data.packSessions <= 50)) // optional: how many sessions this pack contains
+        && validHide(data)
+        && validShow(data)
+        && !("hideMode" in data && "showMode" in data)
+        && (!('duration' in data) || (data.duration is int && data.duration >= 5 && data.duration <= 480))
+        && (!('price' in data) || data.price is number || isText(data.price, 0, 40))
+        && (!('oldPrice' in data) || data.oldPrice is number || isText(data.oldPrice, 1, 40))
+        && (!('order' in data) || data.order is number);
+    }
+
+    // A gallery item: one photo (layout "single") or a before/after pair (layout "pair", also what older documents without
+    // a layout are). The caption (`treatmentName`) is optional.
+    function validResult(data) {
+      return isText(data.treatmentName, 0, 120)
+        && (!('treatmentId' in data) || isText(data.treatmentId, 1, 128)) // optional: the service the caption links to
+        && (!('order' in data) || data.order is number) // optional: the position in the gallery, set by dragging the cards
+        && (('layout' in data && data.layout == 'single')
+          ? isImageUrl(data.imageUrl, false)
+          : (!('layout' in data) || data.layout == 'pair')
+            && isImageUrl(data.beforeImageUrl, false)
+            && isImageUrl(data.afterImageUrl, false));
+    }
+
+    // The Google rating and review count shown on the page (settings/google, edited in the admin tab "Google").
+    function validGoogleStats(data) {
+      return data.rating is number && data.rating >= 1 && data.rating <= 5
+        && data.reviewCount is int && data.reviewCount >= 0 && data.reviewCount <= 1000000;
+    }
+
+    // Opening hours (settings/hours, edited in the admin tab "Opening hours"): seven days, each a list of up to three
+    // { start, end } periods in "HH:MM", with start before end. Rules have no loops, so the periods are checked by index.
+    function validTime(value) {
+      return value is string && value.matches("^([01][0-9]|2[0-3]):[0-5][0-9]$");
+    }
+    function validPeriod(period) {
+      return period is map && period.keys().hasOnly(["start", "end"])
+        && validTime(period.start) && validTime(period.end) && period.start < period.end;
+    }
+    function validDay(day) {
+      return day is list && day.size() <= 3
+        && (day.size() < 1 || validPeriod(day[0]))
+        && (day.size() < 2 || validPeriod(day[1]))
+        && (day.size() < 3 || validPeriod(day[2]));
+    }
+    function validHours(data) {
+      return data.keys().hasOnly(["days", "updatedAt"])
+        && data.days is map && data.days.size() == 7
+        && data.days.keys().hasOnly(["0", "1", "2", "3", "4", "5", "6"])
+        && validDay(data.days["0"]) && validDay(data.days["1"]) && validDay(data.days["2"]) && validDay(data.days["3"])
+        && validDay(data.days["4"]) && validDay(data.days["5"]) && validDay(data.days["6"]);
+    }
+
+    // Booking (settings/booking, edited in the admin tab "Booking"): the default Fresha link of every "Book" button.
+    function validBooking(data) {
+      return data.keys().hasOnly(["defaultUrl", "updatedAt"])
+        && validBookingUrl(data.defaultUrl, false);
+    }
+
+    // Vacation (settings/vacation, edited in the admin tab "Holiday"): a switch, two ISO dates, an optional message.
+    function validIsoDate(value) {
+      return value is string && value.matches("^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$");
+    }
+    function validVacation(data) {
+      return data.keys().hasOnly(["enabled", "start", "back", "message", "updatedAt"])
+        && data.enabled is bool
+        && (!("start" in data) || validIsoDate(data.start))
+        && (!("back" in data) || validIsoDate(data.back))
+        && (!("message" in data) || (data.message is string && data.message.size() <= 500))
+        && (!data.enabled || ("start" in data && "back" in data && data.start < data.back));
+    }
+
+    // Public menu content: anyone can read, only admins can change.
+    match /categories/{categoryId} {
+      allow read: if true;
+      allow create, update: if isAdmin() && validCategory(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /treatments/{treatmentId} {
+      allow read: if true;
+      allow create, update: if isAdmin() && validTreatment(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /results/{resultId} {
+      allow read: if true;
+      allow create, update: if isAdmin() && validResult(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /settings/google {
+      allow read: if true;
+      allow create, update: if isAdmin() && validGoogleStats(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /settings/hours {
+      allow read: if true;
+      allow create, update: if isAdmin() && validHours(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /settings/booking {
+      allow read: if true;
+      allow create, update: if isAdmin() && validBooking(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /settings/vacation {
+      allow read: if true;
+      allow create, update: if isAdmin() && validVacation(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // A user may only check whether *they* are an admin.
+    match /admins/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow write: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

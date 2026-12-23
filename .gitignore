@@ -1,0 +1,12 @@
+node_modules/
+
+# Never commit Google credentials (used only by scripts/make-admin.mjs)
+*-firebase-adminsdk-*.json
+serviceAccount*.json
+service-account*.json
+.env
+.env.*
+.firebase/
+firebase-debug.log
+*.log
+.DS_Store

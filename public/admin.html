@@ -1,0 +1,466 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Admin | Jessica Rossi Beauty</title>
+  <meta name="theme-color" content="#FFF0F2">
+  <link rel="icon" type="image/png" href="assets/img/favicon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Jost:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/css/output.css">
+</head>
+
+<body class="min-h-screen">
+  <!-- Firebase not configured -->
+  <main id="config-missing" class="grid min-h-screen place-items-center px-4" hidden>
+    <div class="max-w-lg rounded-3xl border border-blush-300 bg-white p-8 shadow-soft">
+      <h1 class="text-3xl">Firebase is not configured yet</h1>
+      <p class="mt-3 text-plum-800">Paste the web app credentials of your project into <strong>public/assets/js/firebase-config.js</strong> and reload this page.</p>
+    </div>
+  </main>
+
+  <!-- Login -->
+  <main id="login-view" class="grid min-h-screen place-items-center px-4 py-10" hidden>
+    <form id="login-form" class="w-full max-w-md rounded-3xl border border-blush-300 bg-white p-6 shadow-soft sm:p-8" novalidate>
+      <img src="assets/img/jr-logo.png" alt="Jessica Rossi Beauty" class="mx-auto mb-6 h-16 w-auto">
+      <p class="eyebrow">Private area</p>
+      <h1 class="mt-3 text-fluid-h2"><em class="font-medium text-plum-600">Jessica Rossi Beauty</em> admin</h1>
+      <p id="login-error" class="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-800" role="alert" hidden></p>
+      <div class="mt-6">
+        <label class="label" for="login-email">Email</label>
+        <input id="login-email" class="field" type="email" autocomplete="username" required>
+      </div>
+      <div class="mt-4">
+        <label class="label" for="login-password">Password</label>
+        <div class="relative">
+          <input id="login-password" class="field !pr-14" type="password" autocomplete="current-password" required>
+          <!-- Font Awesome Free "eye" and "eye-slash" (solid), CC BY 4.0, https://fontawesome.com/license/free -->
+          <button id="login-eye" type="button" class="absolute right-1.5 top-1/2 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-full text-plum-700 transition hover:bg-plum-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-plum-600" aria-controls="login-password" aria-pressed="false" aria-label="Show password" title="Show password">
+            <svg data-eye="show" viewBox="0 0 576 512" class="h-5 w-5" fill="currentColor" aria-hidden="true"><path d="M288 32c-80.8 0-145.5 36.8-192.6 80.6C48.6 156 17.3 208 2.5 243.7c-3.3 7.9-3.3 16.7 0 24.6C17.3 304 48.6 356 95.4 399.4C142.5 443.2 207.2 480 288 480s145.5-36.8 192.6-80.6c46.8-43.5 78.1-95.4 93-131.1c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C433.5 68.8 368.8 32 288 32zM144 256a144 144 0 1 1 288 0 144 144 0 1 1 -288 0zm144-64c0 35.3-28.7 64-64 64c-7.1 0-13.9-1.2-20.3-3.3c-5.5-1.8-11.9 1.6-11.7 7.4c.3 6.9 1.3 13.8 3.2 20.7c13.7 51.2 66.4 81.6 117.6 67.9s81.6-66.4 67.9-117.6c-11.1-41.5-47.8-69.4-88.6-71.1c-5.8-.2-9.2 6.1-7.4 11.7c2.1 6.4 3.3 13.2 3.3 20.3z"/></svg>
+            <svg data-eye="hide" viewBox="0 0 640 512" class="h-5 w-5" fill="currentColor" aria-hidden="true" hidden><path d="M38.8 5.1C28.4-3.1 13.3-1.2 5.1 9.2S-1.2 34.7 9.2 42.9l592 464c10.4 8.2 25.5 6.3 33.7-4.1s6.3-25.5-4.1-33.7L525.6 386.7c39.6-40.6 66.4-86.1 79.9-118.4c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C465.5 68.8 400.8 32 320 32c-68.2 0-125 26.3-169.3 60.8L38.8 5.1zM223.1 149.5C248.6 126.2 282.7 112 320 112c79.5 0 144 64.5 144 144c0 24.9-6.3 48.3-17.4 68.7L408 294.5c8.4-19.3 10.6-41.4 4.8-63.3c-11.1-41.5-47.8-69.4-88.6-71.1c-5.8-.2-9.2 6.1-7.4 11.7c2.1 6.4 3.3 13.2 3.3 20.3c0 10.2-2.4 19.8-6.6 28.3l-90.3-70.8zM373 389.9c-16.4 6.5-34.3 10.1-53 10.1c-79.5 0-144-64.5-144-144c0-6.9 .5-13.6 1.4-20.2L83.1 161.5C60.3 191.2 44 220.8 34.5 243.7c-3.3 7.9-3.3 16.7 0 24.6c14.9 35.7 46.2 87.7 93 131.1C174.5 443.2 239.2 480 320 480c47.8 0 89.9-12.9 126.2-32.5L373 389.9z"/></svg>
+          </button>
+        </div>
+      </div>
+      <button id="login-submit" type="submit" class="btn btn-primary mt-6 w-full">Sign in</button>
+      <button id="login-reset" type="button" class="mt-4 w-full text-center text-sm text-plum-700 underline underline-offset-4">I forgot my password</button>
+    </form>
+  </main>
+
+  <!-- App -->
+  <div id="app-view" hidden>
+    <header class="sticky top-0 z-30 border-b border-blush-300/60 bg-blush-100/90 backdrop-blur-md">
+      <div class="container-x flex h-16 items-center justify-between gap-3">
+        <h1 class="min-w-0 font-display text-lg font-bold leading-tight text-plum-900 sm:text-2xl">Welcome back, Jessica!</h1>
+        <div class="flex shrink-0 items-center gap-3">
+          <span id="user-email" class="hidden truncate text-sm text-plum-700 sm:inline"></span>
+          <a href="./" class="shrink-0 text-sm font-medium text-plum-800 underline underline-offset-4">View site</a>
+          <button id="logout" type="button" class="btn btn-ghost !min-h-[2.5rem] !px-4 !py-2">Sign out</button>
+        </div>
+      </div>
+    </header>
+
+    <div class="container-x py-8 sm:py-10">
+      <!-- The clinic's logo, big and centred under the bar, above the section buttons. -->
+      <div class="mb-6 flex justify-center sm:mb-8">
+        <img src="assets/img/jr-logo.png" alt="Jessica Rossi Beauty" class="h-16 w-auto sm:h-20">
+      </div>
+
+      <div id="admin-tabs" role="tablist" aria-label="Admin sections" class="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+        <button type="button" role="tab" id="atab-categories" aria-controls="panel-categories" aria-selected="true" class="btn shrink-0 border border-plum-700 bg-plum-700 text-blush-50">Categories</button>
+        <button type="button" role="tab" id="atab-treatments" aria-controls="panel-treatments" aria-selected="false" tabindex="-1" class="btn shrink-0 border border-plum-300 text-plum-800 hover:bg-plum-100">Services</button>
+        <button type="button" role="tab" id="atab-results" aria-controls="panel-results" aria-selected="false" tabindex="-1" class="btn shrink-0 border border-plum-300 text-plum-800 hover:bg-plum-100">Results</button>
+        <button type="button" role="tab" id="atab-google" aria-controls="panel-google" aria-selected="false" tabindex="-1" class="btn shrink-0 border border-plum-300 text-plum-800 hover:bg-plum-100">Google</button>
+        <button type="button" role="tab" id="atab-hours" aria-controls="panel-hours" aria-selected="false" tabindex="-1" class="btn shrink-0 border border-plum-300 text-plum-800 hover:bg-plum-100">Opening hours</button>
+        <button type="button" role="tab" id="atab-vacation" aria-controls="panel-vacation" aria-selected="false" tabindex="-1" class="btn shrink-0 border border-plum-300 text-plum-800 hover:bg-plum-100">Holiday</button>
+        <button type="button" role="tab" id="atab-booking" aria-controls="panel-booking" aria-selected="false" tabindex="-1" class="btn shrink-0 border border-plum-300 text-plum-800 hover:bg-plum-100">Booking</button>
+      </div>
+
+      <!-- ============ CATEGORIES ============ -->
+      <section id="panel-categories" role="tabpanel" aria-labelledby="atab-categories" class="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-12">
+        <form id="cat-form" class="h-fit rounded-3xl border border-blush-300 bg-white p-5 shadow-soft sm:p-6 lg:col-span-5" novalidate>
+          <h2 id="cat-form-title" class="text-fluid-h3">New category</h2>
+          <p class="mt-1 text-sm text-plum-700">This is the name of the tab in the menu (e.g. Facials, Massage, Waxing).</p>
+          <input type="hidden" id="cat-id">
+          <div class="mt-5">
+            <label class="label" for="cat-name">Name</label>
+            <input id="cat-name" class="field" maxlength="80" required>
+          </div>
+          <div class="mt-4">
+            <label class="label" for="cat-order">Display order</label>
+            <input id="cat-order" class="field" type="number" min="0" step="1" value="1" required aria-describedby="cat-order-help">
+            <p id="cat-order-help" class="mt-2 text-sm text-plum-700">The category with the lowest number comes first on the site. You can also drag the categories in the list next to this form (by the dotted handle): the order changes by itself and this number follows.</p>
+          </div>
+          <fieldset class="mt-4">
+            <legend class="label">Identification colour</legend>
+            <p class="text-sm text-plum-700">Only shown here in the admin: the services of this category get a border in this colour, so you can tell the categories apart at a glance.</p>
+            <div id="cat-colors" class="mt-3 flex flex-wrap gap-3"></div>
+            <p id="cat-color-note" class="mt-2 text-sm font-medium text-plum-800" aria-live="polite" hidden></p>
+          </fieldset>
+          <div class="mt-4">
+            <label class="label" for="cat-image">Header background photo (optional)</label>
+            <input id="cat-image" class="field !p-2.5 text-sm file:mr-3 file:rounded-full file:border-0 file:bg-plum-100 file:px-4 file:py-2 file:text-sm file:font-medium file:text-plum-800" type="file" accept="image/*">
+            <img id="cat-preview" alt="Preview of the category photo" class="mt-3 h-32 w-full rounded-xl object-cover" hidden>
+          </div>
+          <p id="cat-status" class="mt-4 text-sm text-plum-700" role="status" aria-live="polite"></p>
+          <div class="mt-4 flex flex-wrap gap-3">
+            <button id="cat-submit" type="submit" class="btn btn-primary">Save category</button>
+            <button id="cat-cancel" type="button" class="btn btn-ghost" hidden>Cancel editing</button>
+          </div>
+        </form>
+
+        <div class="lg:col-span-7">
+          <h2 class="text-fluid-h3">Categories</h2>
+          <p class="mt-1 text-sm text-plum-700">Click a category to edit it. Drag the card (or the dotted handle) to change the order.</p>
+          <div id="seed-box" class="mt-4 rounded-2xl border border-dashed border-plum-300 bg-blush-50 p-5" hidden>
+            <p class="font-medium text-plum-900">The menu is empty.</p>
+            <p class="mt-1 text-sm text-plum-700">Want to start with the services from the Fresha page (eyebrows &amp; eyelashes, facials, massage &amp; body, hair removal, threading, with their prices and durations)? You can edit or delete everything afterwards.</p>
+            <button id="seed-btn" type="button" class="btn btn-primary mt-4">Load starter menu</button>
+          </div>
+          <ul id="cat-list" class="mt-4 space-y-3"></ul>
+        </div>
+      </section>
+
+      <!-- ============ TREATMENTS ============ -->
+      <section id="panel-treatments" role="tabpanel" aria-labelledby="atab-treatments" class="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-12" hidden>
+        <form id="tr-form" class="h-fit rounded-3xl border border-blush-300 bg-white p-5 shadow-soft sm:p-6 lg:col-span-5" novalidate>
+          <h2 id="tr-form-title" class="text-fluid-h3">New service</h2>
+          <input type="hidden" id="tr-id">
+          <div class="mt-5">
+            <label class="label" for="tr-category">Category</label>
+            <select id="tr-category" class="field" required></select>
+          </div>
+          <div class="mt-4">
+            <label class="label" for="tr-title">Service name</label>
+            <input id="tr-title" class="field" maxlength="120" required>
+          </div>
+          <div class="mt-4">
+            <label class="label" for="tr-package">Cheaper pack (optional)</label>
+            <select id="tr-package" class="field" aria-describedby="tr-package-help"></select>
+            <p id="tr-package-help" class="mt-2 text-sm text-plum-700">If this service has a pack, pick the pack here (create the pack as its own service first, for example in "Massage packs"). The card then shows a line such as "Save €20 with the pack of 4", worked out for you, and it takes the visitor to the pack. The price of the pack is not shown on this card.</p>
+          </div>
+          <div class="mt-4">
+            <label class="label" for="tr-pack-sessions">Sessions in this pack (only for a pack)</label>
+            <input id="tr-pack-sessions" class="field" type="number" min="1" max="50" step="1" inputmode="numeric" placeholder="4" aria-describedby="tr-pack-sessions-help">
+            <p id="tr-pack-sessions-help" class="mt-2 text-sm text-plum-700">Fill this in on the pack itself, for example 4. The saving on the single service is: its price × this number − the price of the pack. Leave it empty (or 1) on a normal service. Typed it in the wrong service? Empty it or type 1 and save.</p>
+          </div>
+          <div class="mt-4">
+            <label class="label" for="tr-description">Description</label>
+            <textarea id="tr-description" class="field" rows="4" maxlength="600"></textarea>
+          </div>
+          <div class="mt-4 rounded-2xl border border-blush-300 bg-blush-50 p-4">
+            <label class="label" for="tr-booking-url">Fresha link for this service (optional)</label>
+            <input id="tr-booking-url" class="field" type="url" inputmode="url" maxlength="2048" placeholder="https://www.fresha.com/..." autocomplete="off" aria-describedby="tr-booking-url-help">
+            <p id="tr-booking-url-help" class="mt-2 text-sm text-plum-700">When a visitor clicks "Book" on this service, they go to this link on Fresha. Leave it empty to use the default link from the Booking tab. Only links on fresha.com are accepted.</p>
+          </div>
+          <div class="mt-4 grid gap-4 xs:grid-cols-2">
+            <div>
+              <label class="label" for="tr-old-price">Old price, "Was:" (optional)</label>
+              <input id="tr-old-price" class="field" maxlength="40" placeholder="30" aria-describedby="tr-old-price-help">
+            </div>
+            <div>
+              <label class="label" for="tr-price">Current price, "Now:" (optional)</label>
+              <input id="tr-price" class="field" maxlength="40" placeholder="25 or from €25">
+            </div>
+          </div>
+          <p id="tr-old-price-help" class="mt-2 text-sm text-plum-700">Only for limited-time offers. If you fill in the old price, the card shows "Was: €30 | Now: €25", with the "Current price" highlighted. Leave it empty to show just the price.</p>
+          <div class="mt-4 grid gap-4 xs:grid-cols-2">
+            <div>
+              <label class="label" for="tr-duration"><svg viewBox="0 0 384 512" class="mr-1.5 inline-block h-[0.8em] w-[0.8em] align-[-0.05em]" fill="currentColor" aria-hidden="true"><path d="M32 0C14.3 0 0 14.3 0 32S14.3 64 32 64V75c0 42.4 16.9 83.1 46.9 113.1L146.7 256 78.9 323.9C48.9 353.9 32 394.6 32 437v11c-17.7 0-32 14.3-32 32s14.3 32 32 32H64 320h32c17.7 0 32-14.3 32-32s-14.3-32-32-32V437c0-42.4-16.9-83.1-46.9-113.1L237.3 256l67.9-67.9c30-30 46.9-70.7 46.9-113.1V64c17.7 0 32-14.3 32-32s-14.3-32-32-32H320 64 32zM288 437v11H96V437c0-25.5 10.1-49.9 28.1-67.9L192 301.3l67.9 67.9c18 18 28.1 42.4 28.1 67.9z"/></svg>Duration in minutes (optional)</label>
+              <input id="tr-duration" class="field" type="number" min="5" max="480" step="5" inputmode="numeric" placeholder="90" aria-describedby="tr-duration-help">
+            </div>
+            <div>
+              <label class="label" for="tr-order">Order</label>
+              <input id="tr-order" class="field" type="number" min="0" step="1" value="1">
+            </div>
+          </div>
+          <p id="tr-duration-help" class="mt-2 text-sm text-plum-700">Shown on the service card (for example "1h 30min"). Leave it empty to show no duration.</p>
+          <fieldset id="tr-visibility" class="mt-6 rounded-2xl border border-blush-300 bg-blush-50 p-4">
+            <legend class="px-1 text-sm font-medium text-plum-800">Availability on the site (optional)</legend>
+
+            <label class="flex cursor-pointer items-start gap-3 font-medium text-plum-900">
+              <input id="tr-hide" type="checkbox" class="mt-0.5 h-5 w-5 shrink-0 accent-plum-700">
+              <span>Hide this service from the site</span>
+            </label>
+            <p class="mt-1 pl-8 text-sm text-plum-700">The service disappears from the menu and comes back by itself at the end of the period. To show it earlier, untick this box.</p>
+
+            <label class="mt-4 flex cursor-pointer items-start gap-3 font-medium text-plum-900">
+              <input id="tr-keep" type="checkbox" class="mt-0.5 h-5 w-5 shrink-0 accent-plum-700">
+              <span>Keep this service on the site</span>
+            </label>
+            <p class="mt-1 pl-8 text-sm text-plum-700">The service is only on the menu during the period and leaves by itself at the end (good for promotions). If you untick it, it has no period and is always on the site.</p>
+            <p class="mt-2 pl-8 text-sm text-plum-700">Only one of the two can be ticked.</p>
+
+            <div id="tr-hide-options" class="mt-4 space-y-2 border-t border-blush-300 pt-4" hidden>
+              <label class="flex cursor-pointer items-center gap-3"><input type="radio" name="tr-hide-mode" value="week" class="h-5 w-5 accent-plum-700" checked> 1 week</label>
+              <label class="flex cursor-pointer items-center gap-3"><input type="radio" name="tr-hide-mode" value="fortnight" class="h-5 w-5 accent-plum-700"> 15 days (fortnight)</label>
+              <label class="flex cursor-pointer items-center gap-3"><input type="radio" name="tr-hide-mode" value="month" class="h-5 w-5 accent-plum-700"> 1 month</label>
+              <label class="flex cursor-pointer items-center gap-3"><input type="radio" name="tr-hide-mode" value="custom" class="h-5 w-5 accent-plum-700"> Specific period (choose the dates)</label>
+              <label id="tr-hide-manual-option" class="flex cursor-pointer items-center gap-3"><input type="radio" name="tr-hide-mode" value="manual" class="h-5 w-5 accent-plum-700"> Until I show it again</label>
+
+              <!-- one date picker under the other: each needs the whole width for Day / Month / Year -->
+              <div id="tr-custom-hide" class="space-y-4 pt-2" hidden>
+                <div><p class="label" id="tr-hide-from-label">Hidden from</p><div id="tr-hide-from" aria-labelledby="tr-hide-from-label"></div></div>
+                <div><p class="label" id="tr-hide-until-label">Shows again on</p><div id="tr-hide-until" aria-labelledby="tr-hide-until-label"></div></div>
+              </div>
+              <div id="tr-custom-keep" class="space-y-4 pt-2" hidden>
+                <div><p class="label" id="tr-keep-from-label">On the site from</p><div id="tr-keep-from" aria-labelledby="tr-keep-from-label"></div></div>
+                <div><p class="label" id="tr-keep-until-label">Leaves the site on</p><div id="tr-keep-until" aria-labelledby="tr-keep-until-label"></div></div>
+              </div>
+
+              <p id="tr-hide-summary" class="pt-1 text-sm font-medium text-plum-800" aria-live="polite"></p>
+              <p id="tr-hide-problem" class="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-800" role="alert" hidden></p>
+            </div>
+          </fieldset>
+
+          <div class="mt-4 rounded-2xl border border-gold-400/70 bg-gold-400/10 p-4">
+            <label class="flex cursor-pointer items-start gap-3 font-medium text-plum-900">
+              <input id="tr-promo" type="checkbox" class="mt-0.5 h-5 w-5 shrink-0 accent-plum-700">
+              <span>Show the "Promotion" tag on this service</span>
+            </label>
+            <p class="mt-1 pl-8 text-sm text-plum-700">A bold gold tag appears on the service card so customers can see it is an offer. If the service is set to "Keep this service on the site", the tag also shows the dates it is valid.</p>
+            <p id="tr-promo-hint" class="mt-2 pl-8 text-sm font-medium text-plum-800" aria-live="polite" hidden></p>
+          </div>
+
+          <div class="mt-6 flex flex-wrap gap-3">
+            <button id="tr-submit" type="submit" class="btn btn-primary">Save service</button>
+            <button id="tr-cancel" type="button" class="btn btn-ghost" hidden>Cancel editing</button>
+          </div>
+        </form>
+
+        <div class="lg:col-span-7">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <h2 class="text-fluid-h3">Services</h2>
+            <div class="flex w-full flex-col gap-3 xs:flex-row sm:w-auto">
+              <div class="w-full xs:w-56">
+                <label class="sr-only" for="tr-search">Search services</label>
+                <input id="tr-search" type="search" class="field !py-2.5" placeholder="Search services…" autocomplete="off" maxlength="60">
+              </div>
+              <div class="w-full xs:w-56">
+                <label class="sr-only" for="tr-filter">Filter by category</label>
+                <select id="tr-filter" class="field !py-2.5"></select>
+              </div>
+            </div>
+          </div>
+          <p class="mt-3 text-sm text-plum-700">Click a service to edit it. Drag the card (or the dotted handle) to change the order inside its category.</p>
+          <p id="tr-order-hint" class="mt-1 text-sm font-medium text-plum-800" hidden>To change the order, clear the search.</p>
+          <p id="tr-count" class="mt-1 text-sm font-medium text-plum-800" role="status" aria-live="polite"></p>
+          <div id="desc-box" class="mt-4 rounded-2xl border border-dashed border-plum-300 bg-blush-50 p-5" hidden>
+            <p class="font-medium text-plum-900">From the old website</p>
+            <p id="desc-text" class="mt-1 text-sm text-plum-700"></p>
+            <button id="desc-btn" type="button" class="btn btn-primary mt-4">Add them to the menu</button>
+          </div>
+          <div id="tr-list" class="mt-4 space-y-6"></div>
+        </div>
+      </section>
+
+      <!-- ============ RESULTS (single photos and before/after pairs) ============ -->
+      <section id="panel-results" role="tabpanel" aria-labelledby="atab-results" class="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-12" hidden>
+        <form id="rs-form" class="h-fit rounded-3xl border border-blush-300 bg-white p-5 shadow-soft sm:p-6 lg:col-span-5" novalidate>
+          <h2 id="rs-form-title" class="text-fluid-h3">New result</h2>
+          <p class="mt-1 text-sm text-plum-700">Add one photo, or a before &amp; after pair. Photos are never cropped: horizontal and vertical ones both show in full. Use photos with the client's permission. Images are shrunk automatically before upload.</p>
+          <input type="hidden" id="rs-id">
+
+          <fieldset class="mt-5">
+            <legend class="label">What are you adding?</legend>
+            <div class="grid gap-2 xs:grid-cols-2">
+              <label class="flex cursor-pointer items-center gap-3 rounded-2xl border border-blush-300 bg-blush-50 p-3 font-medium text-plum-900 has-[:checked]:border-plum-600 has-[:checked]:bg-plum-50 has-[:disabled]:cursor-not-allowed">
+                <input type="radio" name="rs-layout" value="single" class="h-5 w-5 accent-plum-700" checked> One photo
+              </label>
+              <label class="flex cursor-pointer items-center gap-3 rounded-2xl border border-blush-300 bg-blush-50 p-3 font-medium text-plum-900 has-[:checked]:border-plum-600 has-[:checked]:bg-plum-50 has-[:disabled]:cursor-not-allowed">
+                <input type="radio" name="rs-layout" value="pair" class="h-5 w-5 accent-plum-700"> Before &amp; after (2 photos)
+              </label>
+            </div>
+            <p id="rs-layout-note" class="mt-2 text-sm text-plum-700" hidden>The type cannot be changed once saved. To switch, delete this item and add it again.</p>
+          </fieldset>
+
+          <div id="rs-single-fields" class="mt-4">
+            <label class="label" for="rs-photo">Photo</label>
+            <input id="rs-photo" class="field !p-2.5 text-sm" type="file" accept="image/*" multiple>
+            <p class="mt-2 text-sm text-plum-700">Tip: you can select several photos at once. Each one becomes its own result.</p>
+          </div>
+
+          <div id="rs-pair-fields" class="mt-4 grid gap-4 xs:grid-cols-2" hidden>
+            <div>
+              <label class="label" for="rs-before">Before photo</label>
+              <input id="rs-before" class="field !p-2.5 text-sm" type="file" accept="image/*">
+            </div>
+            <div>
+              <label class="label" for="rs-after">After photo</label>
+              <input id="rs-after" class="field !p-2.5 text-sm" type="file" accept="image/*">
+            </div>
+            <div id="rs-bulk-box" class="col-span-full rounded-2xl border border-dashed border-plum-300 bg-blush-50 p-4" data-new-only>
+              <p class="font-medium text-plum-900">Many pairs at once</p>
+              <p class="mt-1 text-sm text-plum-700">Select all the photos together. They are paired by file name: <strong>eyebrow1-before.jpg</strong> goes with <strong>eyebrow1-after.jpg</strong>. The caption is made from the name (you can edit it afterwards).</p>
+              <label class="label mt-3" for="rs-bulk">Photos</label>
+              <input id="rs-bulk" class="field !p-2.5 text-sm" type="file" accept="image/*" multiple>
+              <button id="rs-bulk-submit" type="button" class="btn btn-primary mt-3">Add all pairs</button>
+            </div>
+          </div>
+
+          <div id="rs-live-box" class="mt-5" hidden>
+            <p class="label">How it will look on the site</p>
+            <div id="rs-live" class="max-w-md"></div>
+            <p class="mt-2 text-sm text-plum-700">This is the same card visitors get. Nothing is cut off: wide photos keep their shape, and two wide photos are shown one above the other.</p>
+          </div>
+          <div class="mt-4">
+            <label class="label" for="rs-name">Caption (optional)</label>
+            <input id="rs-name" class="field" maxlength="120" placeholder="e.g. Eyebrow design with tint">
+          </div>
+          <div class="mt-4">
+            <label class="label" for="rs-service">Link the caption to a service (optional)</label>
+            <select id="rs-service" class="field" aria-describedby="rs-service-help"></select>
+            <p id="rs-service-help" class="mt-2 text-sm text-plum-700">If you pick a service, the caption becomes a link on the site that takes the visitor to that service in the menu. Leave it on "None" for plain text.</p>
+          </div>
+          <p id="rs-status" class="mt-4 text-sm text-plum-700" role="status" aria-live="polite"></p>
+          <div class="mt-4 flex flex-wrap gap-3">
+            <button id="rs-submit" type="submit" class="btn btn-primary">Save result</button>
+            <button id="rs-cancel" type="button" class="btn btn-ghost" hidden>Cancel editing</button>
+          </div>
+        </form>
+
+        <div class="lg:col-span-7">
+          <h2 class="text-fluid-h3">Results on the site</h2>
+          <p class="mt-1 text-sm text-plum-700">Click an item to edit it. Drag the card (or the dotted handle) to change the order: the number on each card is its position on the site. A new item goes first. The Results section stays hidden on the site until there is at least one item.</p>
+          <ul id="rs-list" class="mt-4 grid gap-4 xs:grid-cols-2"></ul>
+        </div>
+      </section>
+
+      <!-- ============ GOOGLE RATING + REVIEW COUNT ============ -->
+      <section id="panel-google" role="tabpanel" aria-labelledby="atab-google" class="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-12" hidden>
+        <form id="gs-form" class="h-fit rounded-3xl border border-blush-300 bg-white p-5 shadow-soft sm:p-6 lg:col-span-5" novalidate>
+          <h2 class="text-fluid-h3">Google rating and reviews</h2>
+          <p class="mt-1 text-sm text-plum-700">Open the clinic's profile on Google Maps, check the rating and how many reviews there are, and type them here. The site updates by itself, no code needed. Until you save numbers here, the Google banner is hidden.</p>
+          <div class="mt-5 grid gap-4 xs:grid-cols-2">
+            <div>
+              <label class="label" for="gs-rating">Rating (1 to 5)</label>
+              <input id="gs-rating" class="field" type="number" min="1" max="5" step="0.1" inputmode="decimal" required>
+            </div>
+            <div>
+              <label class="label" for="gs-count">Number of reviews</label>
+              <input id="gs-count" class="field" type="number" min="0" step="1" inputmode="numeric" required>
+            </div>
+          </div>
+          <p id="gs-info" class="mt-4 text-sm text-plum-700" role="status" aria-live="polite"></p>
+          <button id="gs-submit" type="submit" class="btn btn-primary mt-4">Save</button>
+        </form>
+
+        <div class="lg:col-span-7">
+          <h2 class="text-fluid-h3">How it looks on the site</h2>
+          <div id="gs-preview" class="mt-4 flex flex-col items-center gap-4 rounded-[2rem] border border-blush-300 bg-white px-6 py-6 shadow-stagger sm:flex-row sm:gap-7 sm:px-10">
+            <div class="flex items-center gap-4">
+              <span class="font-display text-6xl font-semibold leading-none text-plum-800" data-google-rating>5.0</span>
+              <span data-google-stars></span>
+            </div>
+            <p class="text-center text-plum-800 sm:text-left" data-google-count-text></p>
+          </div>
+          <p class="mt-3 text-sm text-plum-700">The preview follows what you type. It only applies to the site after you click Save.</p>
+        </div>
+      </section>
+
+      <!-- ============ OPENING HOURS ============ -->
+      <section id="panel-hours" role="tabpanel" aria-labelledby="atab-hours" class="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-12" hidden>
+        <form id="hs-form" class="rounded-3xl border border-blush-300 bg-white p-5 shadow-soft sm:p-6 lg:col-span-7" novalidate>
+          <h2 class="text-fluid-h3">Opening hours</h2>
+          <p class="mt-1 text-sm text-plum-700">Tick the days the clinic is open and adjust the times. They are shown in the "Find us" section of the site. (Bookings are made on Fresha, so keep the hours there up to date too.)</p>
+          <div id="hs-days" class="mt-5 space-y-3"></div>
+          <button id="hs-copy" type="button" class="mt-4 text-sm font-medium text-plum-700 underline decoration-blush-500 underline-offset-4">Copy Monday to Tuesday-Friday</button>
+          <p id="hs-error" class="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-800" role="alert" hidden></p>
+          <p id="hs-info" class="mt-4 text-sm text-plum-700" role="status" aria-live="polite"></p>
+          <button id="hs-submit" type="submit" class="btn btn-primary mt-4">Save hours</button>
+        </form>
+
+        <div class="lg:sticky lg:top-24 lg:col-span-5 lg:self-start">
+          <h2 class="text-fluid-h3">How it looks on the site</h2>
+          <dl id="hs-preview" class="mt-4 rounded-3xl border border-blush-300 bg-white px-5 py-2 shadow-stagger"></dl>
+          <p class="mt-2 text-sm text-plum-700">It only applies to the site after you click Save hours.</p>
+        </div>
+      </section>
+
+      <!-- ============ VACATION ============ -->
+      <section id="panel-vacation" role="tabpanel" aria-labelledby="atab-vacation" class="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-12" hidden>
+        <form id="vc-form" class="h-fit rounded-3xl border border-blush-300 bg-white p-5 shadow-soft sm:p-6 lg:col-span-7" novalidate>
+          <h2 class="text-fluid-h3">Holiday</h2>
+          <p class="mt-1 text-sm text-plum-700">Tell visitors when the clinic is closed. With the box ticked, the site shows a notice at the top. Unticked, nothing is shown (the dates stay saved). Remember to block these days in Fresha too.</p>
+
+          <label class="mt-5 flex cursor-pointer items-start gap-3 rounded-2xl border border-blush-300 bg-blush-50 p-4 font-medium text-plum-900">
+            <input id="vc-enabled" type="checkbox" class="mt-0.5 h-5 w-5 shrink-0 accent-plum-700">
+            <span>Show the holiday notice on the site</span>
+          </label>
+
+          <div class="mt-5 grid gap-5 sm:grid-cols-2">
+            <div>
+              <p class="label" id="vc-start-label">Starts on (first closed day)</p>
+              <div id="vc-start" aria-labelledby="vc-start-label"></div>
+            </div>
+            <div>
+              <p class="label" id="vc-back-label">Back on</p>
+              <div id="vc-back" aria-labelledby="vc-back-label"></div>
+            </div>
+          </div>
+          <p class="mt-2 text-sm text-plum-700">The clinic is closed from the first day until the day before the return.</p>
+
+          <div class="mt-5">
+            <div class="flex items-end justify-between gap-3">
+              <label class="label !mb-0" for="vc-message">Message for customers (optional)</label>
+              <span id="vc-count" class="text-xs text-plum-700" aria-hidden="true">0/500</span>
+            </div>
+            <textarea id="vc-message" class="field mt-1.5" rows="4" maxlength="500" placeholder="e.g. I will be away on a training course. Bookings reopen when I am back. Thank you for understanding!"></textarea>
+          </div>
+
+          <p id="vc-error" class="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-800" role="alert" hidden></p>
+          <p id="vc-warning" class="mt-4 rounded-xl bg-blush-100 px-4 py-3 text-sm text-plum-900" hidden></p>
+          <p id="vc-info" class="mt-4 text-sm text-plum-700" role="status" aria-live="polite"></p>
+          <button id="vc-submit" type="submit" class="btn btn-primary mt-4">Save holiday</button>
+        </form>
+
+        <div class="lg:sticky lg:top-24 lg:col-span-5 lg:self-start">
+          <h2 class="text-fluid-h3">How it looks on the site</h2>
+          <div id="vc-preview" class="mt-4">
+            <div data-vacation class="overflow-hidden rounded-3xl bg-plum-800 text-blush-50 shadow-frame" hidden>
+              <div class="px-5 py-4 text-center text-sm">
+                <p data-vacation-text class="font-medium"></p>
+                <p data-vacation-message class="mt-1 whitespace-pre-line text-blush-200"></p>
+              </div>
+            </div>
+            <p id="vc-preview-off" class="rounded-3xl border border-dashed border-plum-300 p-5 text-sm text-plum-700"></p>
+          </div>
+          <p class="mt-3 text-sm text-plum-700">This is the bar that appears at the top of the site. The notice disappears by itself on the day you are back. It only applies to the site after you click Save holiday.</p>
+        </div>
+      </section>
+
+      <!-- ============ BOOKING (default Fresha link) ============ -->
+      <section id="panel-booking" role="tabpanel" aria-labelledby="atab-booking" class="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-12" hidden>
+        <form id="bk-form" class="h-fit rounded-3xl border border-blush-300 bg-white p-5 shadow-soft sm:p-6 lg:col-span-7" novalidate>
+          <h2 class="text-fluid-h3">Booking link (Fresha)</h2>
+          <p class="mt-1 text-sm text-plum-700">Customers book and pay on Fresha. Every "Book" button on the site opens this link, unless the service has its own Fresha link (set in the Services tab).</p>
+          <div class="mt-5">
+            <label class="label" for="bk-url">Default Fresha link</label>
+            <input id="bk-url" class="field" type="url" inputmode="url" maxlength="2048" placeholder="https://www.fresha.com/..." autocomplete="off" required>
+          </div>
+          <p id="bk-error" class="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-800" role="alert" hidden></p>
+          <p id="bk-info" class="mt-4 text-sm text-plum-700" role="status" aria-live="polite"></p>
+          <div class="mt-4 flex flex-wrap items-center gap-3">
+            <button id="bk-submit" type="submit" class="btn btn-primary">Save link</button>
+            <a id="bk-test" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-ghost">Test the link<span class="sr-only"> (opens in a new tab)</span></a>
+          </div>
+        </form>
+        <div class="lg:col-span-5">
+          <h2 class="text-fluid-h3">How it works</h2>
+          <ol class="mt-3 list-decimal space-y-2 pl-5 text-sm text-plum-800">
+            <li>A visitor finds a service on this website (this is what helps Google and Google Maps find the business).</li>
+            <li>They click <strong>Book</strong> and land on Fresha, where they choose a time and pay.</li>
+            <li>To send visitors straight to one service, open that service on Fresha, copy the link from the address bar and paste it in the service's "Fresha link" field.</li>
+          </ol>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <div id="toast" class="pointer-events-none fixed inset-x-0 bottom-4 z-50 flex justify-center px-4" role="status" aria-live="polite"></div>
+
+  <script type="module" src="assets/js/admin-crud.js"></script>
+</body>
+</html>

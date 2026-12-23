@@ -1,0 +1,198 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  /* Admin panel: ten high-contrast colours that tell the categories apart (all at least 3:1 against white).
+     Names and order live in public/assets/js/lib/category-colors.js. */
+  :root {
+    --cat-1: #d32f2f;
+    --cat-2: #e65100;
+    --cat-3: #a67c00;
+    --cat-4: #2e7d32;
+    --cat-5: #00838f;
+    --cat-6: #1565c0;
+    --cat-7: #5e35b1;
+    --cat-8: #c2185b;
+    --cat-9: #6d4c41;
+    --cat-10: #455a64;
+  }
+
+  /* Height of the sticky header bar. The header row in index.html and the logo tab (.header-brand) both read it. */
+  :root { --header-h: 4.5rem; }
+  @media (min-width: 640px) {
+    :root { --header-h: 5rem; }
+  }
+
+  /* ---- Colours --------------------------------------------------------------------------------------------------------
+     Every colour of the site is a variable, "R G B" so that Tailwind's opacity modifiers keep working (see tailwind.config.js).
+     blush = backgrounds, borders and soft pink accents (from the clinic's #ffdde1 / #fbcfd4 / #ee9ca7 / #d68d97 pinks);
+     plum  = text, buttons and deep accents (from the plum of the "JR" logo, #78005f); white = raised surfaces (cards, fields). */
+  :root {
+    --c-blush-50: 255 249 250; --c-blush-100: 255 240 242; --c-blush-200: 255 221 225; --c-blush-300: 251 207 212;
+    --c-blush-400: 242 171 180; --c-blush-500: 214 141 151; --c-blush-600: 169 96 108;
+    --c-plum-50: 251 241 246; --c-plum-100: 245 223 234; --c-plum-200: 231 189 211; --c-plum-300: 208 144 178; --c-plum-400: 179 94 141;
+    --c-plum-500: 154 59 115; --c-plum-600: 126 31 91; --c-plum-700: 102 15 74; --c-plum-800: 75 10 56; --c-plum-900: 49 6 38;
+    --c-white: 255 255 255;
+  }
+
+  html {
+    scroll-behavior: smooth;
+    scroll-padding-top: 5.5rem; /* clears the sticky header (4.5rem on phones, 5rem from 640px) */
+    -webkit-text-size-adjust: 100%;
+  }
+
+  /* Tailwind sizes are rem-based, so scaling the root scales the whole layout up on large screens. */
+  @media (min-width: 1920px) {
+    html { font-size: 112.5%; }
+  }
+  @media (min-width: 2560px) {
+    html { font-size: 137.5%; }
+  }
+  @media (min-width: 3200px) {
+    html { font-size: 162.5%; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+  }
+
+  body {
+    @apply bg-blush-100 font-sans text-plum-900 antialiased;
+    overflow-x: clip;
+  }
+
+  h1, h2, h3, h4 {
+    @apply font-display font-semibold;
+    text-wrap: balance;
+    overflow-wrap: break-word;
+    hyphens: auto;
+  }
+
+  /* Cormorant defaults to old-style figures, which makes "5.0" and "2001" read like letters. */
+  .font-display { font-variant-numeric: lining-nums; }
+
+  p { text-wrap: pretty; }
+
+  /* Utilities like `grid`/`flex` would otherwise win over the UA `[hidden]` rule. */
+  [hidden] { display: none !important; }
+
+  :focus-visible {
+    outline: 2px solid theme("colors.plum.600");
+    outline-offset: 3px;
+    border-radius: 0.25rem;
+  }
+}
+
+@layer components {
+  .container-x {
+    @apply mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-10;
+  }
+
+  .eyebrow {
+    @apply text-xs font-medium uppercase tracking-[0.22em] text-plum-600;
+  }
+
+  .btn {
+    @apply inline-flex min-h-[2.75rem] items-center justify-center gap-2 rounded-full px-6 py-3 text-sm font-medium tracking-wide transition duration-200 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-primary {
+    @apply bg-plum-700 text-blush-50 shadow-soft hover:bg-plum-800;
+  }
+  .btn-ghost {
+    @apply border border-plum-600 text-plum-800 hover:bg-plum-100;
+  }
+  .btn-light {
+    @apply bg-blush-100 text-plum-900 hover:bg-white;
+  }
+
+  /* Header logo on a "tab": the logo is bigger than the header bar, so the bar grows a curved tab downwards behind it
+     (left side only). Everything is anchored to the logo (.header-brand), not to the page width: the flat part of the tab
+     runs from the logo to the left edge of the screen, then an S-curve (the <svg>) rises back to the bar's bottom line.
+     The sizes below are the only numbers to change (logo height, how far the tab hangs, how long the curve is). */
+  .header-brand {
+    --header-drop: 1.75rem; /* how far the tab hangs below the bar */
+    --logo-h: 5.25rem;
+    --curve-w: 3.5rem;      /* length of the S-curve back up to the bar */
+    --brand-gap: 0.75rem;   /* tab beyond the right edge of the logo, before the curve starts */
+    position: relative;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    align-self: flex-start;
+    height: calc(var(--header-h) + var(--header-drop));
+  }
+  @media (min-width: 640px) {
+    .header-brand { --header-drop: 2.5rem; --logo-h: 6rem; --curve-w: 9rem; }
+  }
+  /* The translucent, blurred background shared by the header bar and the logo tab, so they always look the same. */
+  .header-glass {
+    background: theme("colors.blush.100 / 90%");
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+  }
+  /* One element draws the whole tab: a rectangle from the logo to the left edge of the screen, plus the S-curve at its right
+     end. The shape is cut out with a mask (flat part + curve), so the blur and the colour are the same across both. */
+  .header-brand__tab {
+    --curve-shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M0 100C50 100 50 0 100 0L0 0Z'/%3E%3C/svg%3E");
+    position: absolute;
+    top: var(--header-h); /* starts where the bar ends, covering the bar's bottom line so it does not cut through the tab */
+    bottom: 0;
+    left: -100vw;
+    right: calc((var(--brand-gap) + var(--curve-w)) * -1);
+    /* The two parts of the mask overlap by 1px: where two mask layers only touch, anti-aliasing leaves a faint seam on screens
+       with a fractional pixel ratio (most phones). The flat part is also fully opaque under the start of the curve shape. */
+    -webkit-mask: linear-gradient(#000, #000) left top / calc(100% - var(--curve-w) + 1px) 100% no-repeat, var(--curve-shape) right top / var(--curve-w) 100% no-repeat;
+    mask: linear-gradient(#000, #000) left top / calc(100% - var(--curve-w) + 1px) 100% no-repeat, var(--curve-shape) right top / var(--curve-w) 100% no-repeat;
+  }
+  /* The lines. Everything is a 1px SVG stroke of the same kind, so the thickness and the position are identical wherever two
+     pieces meet, on any screen. The tab's line is one path (flat part, S-curve, a short overlap onto the bar's line). Its box
+     is the curve's box; the path starts far to the left (overflow is visible), so it always reaches the edge of the screen. */
+  .header-brand__line {
+    position: absolute;
+    top: calc(var(--header-h) + 0.5px);
+    height: calc(var(--header-drop) - 1px); /* explicit: an <svg> keeps its aspect ratio instead of stretching between top and bottom */
+    left: calc(100% + var(--brand-gap));
+    width: var(--curve-w);
+    overflow: visible;
+    stroke-width: 1px;
+  }
+  .header-line__strong { stop-color: theme("colors.blush.400"); }
+  .header-line__soft { stop-color: theme("colors.blush.300 / 60%"); }
+  /* The bar's own bottom line, full width (the tab covers its left part). */
+  .header-line {
+    position: absolute;
+    left: 0;
+    top: var(--header-h);
+    width: 100%;
+    height: 1px;
+    overflow: visible;
+    stroke: theme("colors.blush.300 / 60%");
+    stroke-width: 1px;
+  }
+  /* While the phone menu is open the panel below the bar has the same colour as the tab, so the tab (and its lines) step
+     aside and the logo simply hangs over the panel. */
+  #site-header:has(#nav-toggle[aria-expanded="true"]) :is(.header-brand__tab, .header-brand__line) {
+    opacity: 0;
+  }
+
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* Before / After tags that sit inside the photo corners. */
+  .glass-badge {
+    @apply absolute top-2 rounded-full border border-blush-50/50 bg-plum-900/40 px-2 py-0.5 text-[0.55rem] font-medium uppercase tracking-[0.16em] text-blush-50 shadow-sm backdrop-blur-md;
+  }
+
+  /* Admin form controls */
+  .field {
+    @apply block w-full rounded-xl border border-plum-300 bg-white px-4 py-3 text-base text-plum-900 placeholder:text-plum-400 focus:border-plum-600 focus:outline-none focus:ring-2 focus:ring-plum-300;
+  }
+  .label {
+    @apply mb-1.5 block text-sm font-medium text-plum-800;
+  }
+}
