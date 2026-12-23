@@ -133,6 +133,10 @@
   .btn-ghost {
     @apply border border-plum-600 text-plum-800 hover:bg-plum-100;
   }
+  /* Outlined button for the dark footer (same shape as .btn-ghost). */
+  .btn-outline-light {
+    @apply border border-blush-300/60 text-blush-50 hover:bg-white/10;
+  }
   .btn-light {
     @apply bg-blush-100 text-plum-900 hover:bg-white;
   }
