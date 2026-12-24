@@ -94,7 +94,25 @@ Fresha is the only complete and trustworthy record of who came: it knows an appo
 6. **Do all clients have an email in Fresha**, and how are same-name clients told apart (email, phone, client id) in the appointments export?
 7. **How does she record the free service** (the 5th eyebrow design / 10th waxing) in Fresha, so the importer does not count it as a normal paid visit or miss it?
 
-## 5. Pieces to build (rough order)
+## 5. Card design (from the sketch, December)
+
+The sketch shows both cards (a pink background with 10 numbered circles) in an empty template version and a fully stamped sample, plus four 15 x 15 mm stamp templates: regular stamp (red) and free stamp (purple), each without and with a date.
+
+Decisions taken from the sketch:
+
+- **The free visit is a circle of its own.** Eyebrows: circles 1-4 regular, **5 free**, 6-9 regular, **10 free**. Waxing: circles 1-9 regular, **10 free**. When all 10 circles are full the client starts a new card; the finished one stays in the history. (This answers the earlier question about the free visit counting.)
+- **Date format DD/MM/YY**, written underlined at the bottom inside the circle, under the logo.
+- **Stamp colour chosen by the system:** red for a regular circle, purple for a free circle.
+
+How it will be built:
+
+- The card template image is the background; each stamp is placed over its circle at a position measured in **percent of the card width**, so it scales on any screen. The numbers stay faintly visible under the stamp, as in the sample (the stamp is blended over the background).
+- The stamp is a transparent image (**PNG or SVG**, red and purple versions, no date). The **date is live text** drawn on top, never baked into the image, so it is always the real visit date.
+- **Hand-stamped look:** a small tilt per stamp. The angle must be **fixed per visit** (derived from the visit's id), not random on each page load, or stamps would move every time the page opens. Start at about ±15° (the sketch suggested ±25°, which makes the date harder to read), tune by eye; a very small position offset can be added too. Easy to turn off.
+- **Small screens:** on a phone a circle is about 60 px wide, so the date is tiny. Tapping a stamp shows the visit (date, service) in larger text, and the history list below the card repeats it.
+- **Artwork needed:** the stamp logo as transparent PNG/SVG in red and purple (the sketch is flattened and cannot be used as is) and the two card backgrounds (with and without numbers if possible).
+
+## 6. Pieces to build (rough order)
 
 1. Data: `clients` (name, email, cards held, created date), `visits` (client, date, service, card, source: `import` / `manual`, Fresha appointment reference), settings for which services count for which card.
 2. Admin: "Clients" tab (import from Fresha, add / edit / delete, search, cards and history), CSV appointments import with a preview before it stamps, manual stamp and un-stamp.
@@ -103,9 +121,25 @@ Fresha is the only complete and trustworthy record of who came: it knows an appo
 5. Optional automation (feed, scheduled export or loyalty add-on) once the checks show what is available, plus a log Jessica can look at.
 6. Privacy notice, deletion on request, tests with a few real clients, then an announcement to clients (Fresha marketing email or our own).
 
-## 6. Open questions for Jessica
+## 7. Open questions for Jessica
 
-- Does a free visit also count as a stamp (cycle of 4+1 and 9+1)? Do old paper cards carry over (starting a client at, say, 3 stamps)?
+Sent to her as a short plain-language list (24 Dec). The ones that matter most: (1) does she always mark an appointment as finished in Fresha, (2) how does she record the free service in Fresha, (3) a sample export of appointments and clients. Also asked: is there an automatic export, how many clients have no email, whether every client gets a card automatically or only on request, privacy OK, paper cards and December visits, one stamp or two for several waxing areas in one visit, and eyebrow design plus tint counting as one eyebrow stamp.
+
+Confirmed by the owner (24 Dec): **stamps never expire** (digital, nothing to lose). **Each service stamps only its own card**: an eyebrow design adds one stamp to the eyebrow card only; waxing adds one to the waxing card only; a visit with both an eyebrow design and a qualifying waxing adds one stamp to each card. Services that count for neither card (tinting alone, lip/chin/nostril alone) add nothing. A card appears for a client automatically at their first qualifying visit.
+
+Rules in detail (owner, 24 Dec):
+
+- **What counts:** a stamp is earned by a *full-priced* service. **Eyebrow card:** eyebrow design counts; tinting does **not**. **Waxing card:** waxing counts, but **lip, chin and nostril do not** (too cheap: a client could collect ten of them and pick the most expensive wax for free). A visit with only excluded services adds nothing; a visit with an excluded service plus a counting one adds one stamp for the counting one. Which services count is a setting on each service in the admin, so it can be changed without code.
+- **The free visit is a booking like any other**, in Fresha, with the price at €0 for that service. It takes the Free circle. The importer decides "free" by **position** (5th and 10th eyebrow circle, 10th waxing circle), and uses the €0 price only as a check: a warning in admin if the free circle was charged, or a €0 service lands on a normal circle.
+- **Services that belong to no card** (massage, facial, lash lift...) never stamp. Example: 5th eyebrow design (free) plus a relaxing body massage in the same visit: the eyebrow card gets its Free stamp, the massage is paid normally and stamps nothing.
+- **Two cards in one visit are independent.** Example: client on eyebrow 4 and waxing 8 books an eyebrow design and one waxing together: the eyebrow card gets circle 5 (Free, no charge for the design) and the waxing card gets circle 9 (paid normally, the 10th is next time).
+- **Full card:** when the last circle (the 10th) is stamped, the card is closed and kept in a **history of completed cards** (the client sees how many they have completed), and a new blank card of the same kind starts at the next qualifying visit. Note the eyebrow card has **two** Free circles (5th and 10th): the card does not close at the 5th, it closes at the 10th. To confirm with Jessica that this matches her intention.
+- **Menu items to classify** (names from the current menu): *Eyebrow design with tint* (counts as an eyebrow design?), *Eye combo* (design with tint + eyelash tint: counts?), *Eyebrow shape wax* (waxing card or eyebrow card or neither?), *Eyebrow tint* and *Eyelash tint* (no), *Lip wax*, *Chin wax*, *Nostril wax* (no), all other waxes (yes; to confirm for Full face wax and Side of face wax).
+
+Defaults used unless she says otherwise: no stamp for cancelled or no-show; the login email's *Reply-To* is her usual business contact address, so a client who presses Reply reaches her (the login codes are sent from a no-reply style address of our own).
+
+Still open:
+
 - Should visits before launch (for example the busy December) be backfilled from Fresha, or does everyone start from zero?
 - What happens to the stamp of a cancelled or no-show appointment? (Proposed: none.)
 - Does a stamp need to expire (cards valid for a year)?
