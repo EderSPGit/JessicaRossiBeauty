@@ -1,5 +1,6 @@
 // Tests for the Fresha appointments importer. Run: npm test
 // All data here is INVENTED. Never paste a real export (client names) into this file.
+import { sameNameHint, describeLine, sortLines } from "../public/assets/js/lib/loyalty-hints.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { parseCsv } from "../public/assets/js/lib/csv.js";
@@ -195,7 +196,7 @@ test("the importer does not change what it is given", () => {
 
 test("readAppointmentLines finds the columns whatever their order or capitals", () => {
   const rows = readAppointmentLines("Service,STATUS,client,Scheduled Date,Appt. ref.\nEyebrow design,Completed,Ana Alpha,\"05 Dec 2026, 9:00am\",R1\n");
-  assert.deepEqual(rows[0], { ref: "R1", client: "Ana Alpha", status: "completed", date: "2026-12-05", category: "", service: "Eyebrow design", netSales: 0 });
+  assert.deepEqual(rows[0], { ref: "R1", client: "Ana Alpha", status: "completed", date: "2026-12-05", time: "09:00", category: "", service: "Eyebrow design", netSales: 0 });
 });
 
 test("an ignored client's appointments are skipped quietly, not reported as unknown", () => {
@@ -229,4 +230,25 @@ test("lines that wait for a decision are returned with a reason, so they can be 
 test("eyebrow threading counts for the eyebrow card; lip and chin threading do not", () => {
   for (const name of ["Eyebrow threading", "Eyebrows threading ", "Threading eyebrows", "Eyebrow shape threading"]) assert.equal(classifyService(name), "eyebrow", name);
   for (const name of ["Lip threading", "Chin threading"]) assert.equal(classifyService(name), "none", name);
+});
+
+test("fresha times are read, in 12 and 24 hour forms", async () => {
+  const { parseFreshaTime } = await import("../public/assets/js/lib/loyalty-import.js");
+  assert.equal(parseFreshaTime("23 Dec 2026, 5:00pm"), "17:00");
+  assert.equal(parseFreshaTime("23 Dec 2026, 12:30am"), "00:30");
+  assert.equal(parseFreshaTime("23 Dec 2026, 12:05pm"), "12:05");
+  assert.equal(parseFreshaTime("2026-12-23 09:15"), "09:15");
+  assert.equal(parseFreshaTime("23 Dec 2026"), "");
+});
+
+test("hints about lines with the same name", () => {
+  const a = { ref: "1", date: "2026-12-05", time: "17:00", service: "Eyebrow design", netSales: 25 };
+  assert.match(sameNameHint([a, { ...a, ref: "2" }]), /same time.*two different people/);
+  assert.match(sameNameHint([a, { ...a, service: "Tint" }]), /one booking with several services/);
+  assert.match(sameNameHint([a, { ...a, ref: "2", time: "10:00" }]), /same day/);
+  assert.match(sameNameHint([a, { ...a, ref: "2", date: "2026-12-12" }]), /different days \(05\/12\/2026, 12\/12\/2026\)/);
+  assert.equal(sameNameHint([a]), "");
+  assert.equal(describeLine(a), "05/12/2026, 17:00 · Eyebrow design · €25");
+  assert.equal(describeLine({ ...a, time: "", netSales: 12.5 }), "05/12/2026 · Eyebrow design · €12.50");
+  assert.deepEqual(sortLines([{ ...a, date: "2026-12-09" }, a]).map((l) => l.date), ["2026-12-05", "2026-12-09"]);
 });

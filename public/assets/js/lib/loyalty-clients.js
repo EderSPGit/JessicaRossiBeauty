@@ -7,6 +7,7 @@
 //  - test records are "ignored"; records with a problem are kept, they just cannot get website access until fixed.
 import { parseCsv } from "./csv.js";
 import { normalizeText } from "./loyalty-import.js";
+import { visitId } from "./loyalty-store.js";
 
 export class ClientListError extends Error {}
 
@@ -205,4 +206,46 @@ export function planClientImport(csvText, existing = [], { ownPhones = [] } = {}
  */
 export function clientsForImport(clients) {
   return clients.flatMap((client) => (client.freshaNames?.length ? client.freshaNames : [client.name]).map((name) => ({ id: client.id, name, ignored: client.status === "ignored" })));
+}
+
+const STATUS_RANK = { client: 0, contact: 1, ignored: 2 };
+
+/**
+ * Two or more records that are the same person (Fresha has the name twice, with two numbers) become one client.
+ * The record with the most stamps is kept (then the first one); it gets every number and Fresha name of the others, and their
+ * stamps and removal records move to it. Returns what to write: { keepId, changes, dropIds, visits: {delete, create}, dismissals: {delete, create} },
+ * or { problem } when it cannot be done (more than 3 numbers).
+ * `records` are the clients, `visits` and `dismissals` everything stored (only the records' own are looked at).
+ */
+export function planClientMerge(records, visits = [], dismissals = []) {
+  const stampCount = (client) => visits.filter((visit) => visit.clientId === client.id).length;
+  const ordered = [...records].sort((a, b) => stampCount(b) - stampCount(a));
+  const keep = ordered[0];
+  const others = ordered.slice(1);
+  const phones = [...new Set(ordered.flatMap((client) => client.phones ?? []))].sort((a, b) => Number(b.startsWith("+353")) - Number(a.startsWith("+353"))); // an Irish number first: it is the one WhatsApp reaches
+  if (phones.length > 3) return { problem: "These records have more than 3 different phone numbers between them. Remove the ones that are no longer used first." };
+  const freshaNames = [...new Set(ordered.flatMap((client) => (client.freshaNames?.length ? client.freshaNames : [client.name])))].slice(0, 5);
+  const notes = [...new Set(ordered.map((client) => client.note).filter(Boolean))];
+  const status = ordered.map((client) => client.status).sort((a, b) => (STATUS_RANK[a] ?? 3) - (STATUS_RANK[b] ?? 3))[0];
+  const changes = { freshaNames, phones, status, ...(notes.length ? { note: notes.join(" · ").slice(0, 500) } : {}) };
+
+  const otherIds = new Set(others.map((client) => client.id));
+  const plan = { keepId: keep.id, changes, dropIds: others.map((client) => client.id), visits: { delete: [], create: [] }, dismissals: { delete: [], create: [] } };
+  const taken = new Set(visits.filter((visit) => visit.clientId === keep.id && visit.date).map((visit) => visit.id));
+  for (const visit of visits.filter((entry) => otherIds.has(entry.clientId))) {
+    plan.visits.delete.push(visit.id);
+    const id = visit.date ? visitId(keep.id, visit.kind, visit.date) : undefined; // paper stamps have no date and get a new random id
+    if (id && taken.has(id)) continue; // the kept client has a stamp that day already
+    if (id) taken.add(id);
+    plan.visits.create.push({ id, clientId: keep.id, kind: visit.kind, date: visit.date ?? "", source: visit.source, refs: visit.refs, note: visit.note });
+  }
+  const dismissed = new Set(dismissals.filter((entry) => entry.clientId === keep.id).map((entry) => entry.id));
+  for (const entry of dismissals.filter((item) => otherIds.has(item.clientId))) {
+    plan.dismissals.delete.push(entry.id);
+    const id = visitId(keep.id, entry.kind, entry.date);
+    if (dismissed.has(id) || taken.has(id)) continue; // already removed, or stamped by the kept client
+    dismissed.add(id);
+    plan.dismissals.create.push({ id, clientId: keep.id, kind: entry.kind, date: entry.date, refs: entry.refs });
+  }
+  return plan;
 }

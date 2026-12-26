@@ -1,0 +1,163 @@
+// Admin "Loyalty" > History: one line for every decision made in the tab (a name remembered, records merged, a stamp left out...),
+// so that a mistake can be traced back to the client it concerns and fixed on their page.
+//
+// withHistory() wraps the store: every change that goes through it is followed by a line in the History (collection `activity`).
+// The screens do not know about it. A line is written after the change succeeded; if writing the line fails, the change stays.
+import { h } from "../utils.js";
+import { formatPhone } from "../lib/loyalty-clients.js";
+import { searchWords, matchesWords } from "../lib/search.js";
+import { KIND_LABEL, SOURCE_LABEL, STATUS_LABEL, fmtDate, fmtMoment, chip, panel, heading, note } from "./loyalty-ui.js";
+import { toDate } from "./loyalty-firestore.js";
+
+const TYPE_LABEL = { client: "Client", stamp: "Stamp", choice: "Choice", upload: "Upload", merge: "Merge", settings: "Setting" };
+const KIND_WORD = (kind) => KIND_LABEL[kind]?.toLowerCase() ?? kind;
+const numbers = (phones) => (phones?.length ? phones.map(formatPhone).join(", ") : "no number");
+
+export function withHistory(store, state) {
+  const nameOf = (id) => state.clientById.get(id)?.name ?? "a client";
+  const describe = (id) => { const c = state.clientById.get(id); return c ? `${c.name} (${numbers(c.phones)})` : "a client that no longer exists"; };
+  const call = (method, ...args) => store[method](...args); // always on the real store, so its own inner calls are not logged twice
+  const log = async (type, text) => { try { await store.logActivity(type, text); } catch (error) { console.error("History line not written", error); } };
+
+  return {
+    ...store,
+
+    async addClient(client) {
+      const id = await call("addClient", client);
+      await log("client", `Added ${client.name} as ${STATUS_LABEL[client.status ?? "client"]?.toLowerCase()} (${numbers(client.phones)}).`);
+      return id;
+    },
+
+    async saveClient(id, changes) {
+      const before = state.clientById.get(id);
+      await call("saveClient", id, changes);
+      if (!before) return;
+      const parts = [];
+      if (changes.name !== undefined && changes.name !== before.name) parts.push(`name ${before.name} → ${changes.name}`);
+      if (changes.status !== undefined && changes.status !== before.status) parts.push(`status ${STATUS_LABEL[before.status]} → ${STATUS_LABEL[changes.status]}`);
+      if (changes.phones && JSON.stringify(changes.phones) !== JSON.stringify(before.phones ?? [])) parts.push(`numbers ${numbers(before.phones)} → ${numbers(changes.phones)}`);
+      if (changes.freshaNames && JSON.stringify(changes.freshaNames) !== JSON.stringify(before.freshaNames ?? [])) parts.push("Fresha names changed");
+      if (parts.length) await log("client", `Details of ${before.name} changed: ${parts.join("; ")}.`);
+    },
+
+    async deleteClient(id, visits, dismissals) {
+      const client = state.clientById.get(id);
+      const stamps = visits.filter((visit) => visit.clientId === id).length;
+      await call("deleteClient", id, visits, dismissals);
+      if (client && client.name.trim().length >= 3) { // a request to be forgotten: the History lines that name the person go too
+        const needle = client.name.trim().toLowerCase();
+        const lines = state.activity.filter((entry) => entry.text.toLowerCase().includes(needle)).map((entry) => entry.id);
+        if (lines.length) { try { await store.deleteActivity(lines); } catch (error) { console.error(error); } }
+      }
+      await log("client", `A client record was deleted, with ${stamps} ${stamps === 1 ? "stamp" : "stamps"} (the name is not kept here).`);
+    },
+
+    async addStamp(args) {
+      const id = await call("addStamp", args);
+      const source = args.source ?? "manual";
+      await log("stamp", `Stamp added (${SOURCE_LABEL[source]?.toLowerCase() ?? source}): ${args.client.name}, ${KIND_WORD(args.kind)}, ${args.date ? fmtDate(args.date) : "no date"}.`);
+      return id;
+    },
+
+    async removeStamp(visit) {
+      await call("removeStamp", visit);
+      await log("stamp", `Stamp removed: ${nameOf(visit.clientId)}, ${KIND_WORD(visit.kind)}, ${fmtDate(visit.date)} (it was ${SOURCE_LABEL[visit.source]?.toLowerCase() ?? visit.source}).`);
+    },
+
+    async moveStamp(visit, date) {
+      await call("moveStamp", visit, date);
+      await log("stamp", `Stamp date changed: ${nameOf(visit.clientId)}, ${KIND_WORD(visit.kind)}, ${fmtDate(visit.date)} → ${fmtDate(date)}.`);
+    },
+
+    async skipVisit(entry) {
+      await call("skipVisit", entry);
+      await log("stamp", `Visit left out with "Don't stamp": ${nameOf(entry.clientId)}, ${KIND_WORD(entry.kind)}, ${fmtDate(entry.date)}.`);
+    },
+
+    async removeDismissal(id) {
+      const entry = state.dismissals.find((item) => item.id === id);
+      await call("removeDismissal", id);
+      if (entry) await log("stamp", `Left-out visit given its stamp: ${nameOf(entry.clientId)}, ${KIND_WORD(entry.kind)}, ${fmtDate(entry.date)}.`);
+    },
+
+    async linkStamp(visit, refs) {
+      await call("linkStamp", visit, refs);
+      await log("stamp", `Stamp kept with its date and matched to the Fresha appointment: ${nameOf(visit.clientId)}, ${KIND_WORD(visit.kind)}, ${fmtDate(visit.date)}.`);
+    },
+
+    async saveSettings(patch) {
+      const before = state.settings;
+      await call("saveSettings", patch);
+      const lines = [];
+      if (patch.nameLinks) {
+        for (const [name, id] of Object.entries(patch.nameLinks)) if (before.nameLinks?.[name] !== id) lines.push(["choice", `The name "${name}" will always be ${describe(id)}.`]);
+        for (const name of Object.keys(before.nameLinks ?? {})) if (!(name in patch.nameLinks)) lines.push(["choice", `Forgot the choice for the name "${name}" (it asks again).`]);
+      }
+      if (patch.serviceCards) {
+        for (const [name, card] of Object.entries(patch.serviceCards)) if (before.serviceCards?.[name] !== card) lines.push(["choice", `The treatment "${name}" counts for: ${KIND_LABEL[card] ?? "no card"}.`]);
+        for (const name of Object.keys(before.serviceCards ?? {})) if (!(name in patch.serviceCards)) lines.push(["choice", `Forgot the choice for the treatment "${name}" (it asks again).`]);
+      }
+      if (patch.since && patch.since !== before.since) lines.push(["settings", `Counting starts on ${fmtDate(patch.since)} (was ${fmtDate(before.since)}).`]);
+      for (const [type, text] of lines) await log(type, text);
+    },
+
+    async importClients(plan) {
+      const created = await call("importClients", plan);
+      await log("upload", `Client list saved: ${plan.create.length} ${plan.create.length === 1 ? "contact" : "contacts"} added, ${plan.update.length} ${plan.update.length === 1 ? "client" : "clients"} updated.`);
+      return created;
+    },
+
+    async importStamps(args) {
+      await call("importStamps", args);
+      const { stamps, pending = [], lastImport } = args;
+      if (!stamps.length && !pending.length) return;
+      const people = new Set(stamps.map((stamp) => stamp.clientId)).size;
+      const dates = stamps.map((stamp) => stamp.date).sort();
+      const range = dates.length ? ` (visits ${fmtDate(dates[0])}${dates.at(-1) !== dates[0] ? ` to ${fmtDate(dates.at(-1))}` : ""})` : "";
+      const kept = pending.length ? ` ${pending.length} ${pending.length === 1 ? "appointment" : "appointments"} kept under To decide.` : "";
+      await log("upload", `${lastImport ? "Appointments uploaded" : "Stamps added from To decide"}: ${stamps.length} ${stamps.length === 1 ? "stamp" : "stamps"} for ${people} ${people === 1 ? "client" : "clients"}${range}.${kept}`);
+    },
+
+    async mergeClients(plan) {
+      const keep = state.clientById.get(plan.keepId);
+      const removed = plan.dropIds.map((id) => state.clientById.get(id)).filter(Boolean);
+      await call("mergeClients", plan);
+      await log("merge", `Merged ${removed.length + 1} records of ${keep?.name ?? "a client"} into one. Numbers now: ${numbers(plan.changes.phones)}. Removed ${removed.length === 1 ? "record" : "records"}: ${removed.map((client) => `${client.name} (${numbers(client.phones)})`).join("; ")}. Stamps moved: ${plan.visits.create.length}.`);
+    },
+  };
+}
+
+export function createHistoryView(ctx) {
+  const { state } = ctx;
+  let query = "";
+  const search = h("input", { class: "field", type: "search", autocomplete: "off", placeholder: "Search by name, number or word", "aria-label": "Search the history", onInput: (event) => { query = event.target.value; update(); } });
+  const list = h("ul", { class: "mt-4 divide-y divide-blush-200 overflow-hidden rounded-2xl border border-blush-300 text-sm" });
+  const empty = h("p", { class: "mt-4 rounded-2xl border border-dashed border-plum-300 p-5 text-sm text-plum-700", hidden: true });
+  const more = h("p", { class: "mt-3 text-sm text-plum-700", hidden: true });
+
+  function update() {
+    const words = searchWords(query);
+    const digits = query.replace(/\D/g, "");
+    const rows = state.activity.filter((entry) => !words.length || matchesWords(words, [entry.text]) || (digits.length >= 4 && entry.text.replace(/\D/g, "").includes(digits)));
+    list.replaceChildren(...rows.map((entry) => {
+      const at = toDate(entry.createdAt);
+      return h("li", { class: "flex flex-wrap items-start gap-x-3 gap-y-1 bg-white px-4 py-3" },
+        h("span", { class: "w-36 shrink-0 text-plum-700" }, at ? fmtMoment(at) : "just now"),
+        h("span", { class: "shrink-0" }, chip(TYPE_LABEL[entry.type] ?? entry.type, "plain")),
+        h("span", { class: "min-w-0 flex-1 text-plum-900" }, entry.text));
+    }));
+    list.hidden = rows.length === 0;
+    empty.hidden = rows.length > 0;
+    empty.textContent = !state.ready ? "Loading…" : query.trim() ? "Nothing found. Try fewer letters." : "Nothing yet. Every decision made in this tab will be listed here.";
+    more.hidden = state.activity.length < 300;
+    more.textContent = "Only the latest 300 lines are shown.";
+  }
+
+  return {
+    el: h("div", {}, panel(
+      heading("History"),
+      note("Every decision made in this tab, newest first: a name remembered, records merged, a stamp added, left out or removed, an upload saved. Search a client's name to see what was decided about them, then fix it on their page."),
+      h("div", { class: "mt-4" }, search), empty, list, more)),
+    update,
+  };
+}

@@ -1,7 +1,7 @@
 // Tests for phone numbers, record problems and the client-list import. All names and numbers are invented.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizePhone, formatPhone, clientProblems, looksLikeTest, displayFirstName, readClientList, planClientImport, clientsForImport, ClientListError, whatsappChatLink } from "../public/assets/js/lib/loyalty-clients.js";
+import { normalizePhone, formatPhone, clientProblems, looksLikeTest, displayFirstName, readClientList, planClientImport, planClientMerge, clientsForImport, ClientListError, whatsappChatLink } from "../public/assets/js/lib/loyalty-clients.js";
 
 const HEADER = '"Client ID","First Name","Last Name","Full Name","Blocked","Block Reason","Gender","Mobile Number","Telephone","Email"';
 const row = (id, first, last, mobile, tel = "") => `"${id}","${first}","${last}","${first} ${last}","No","","","${mobile}","${tel}",""`;
@@ -87,4 +87,32 @@ test("clients for the appointments importer: one entry per Fresha name, ignored 
     { id: "k3", name: "Bia Beta", status: "contact" },
   ];
   assert.deepEqual(clientsForImport(clients), [{ id: "k1", name: "Ana Alpha", ignored: false }, { id: "k1", name: "Ana A.", ignored: false }, { id: "k2", name: "Jane Doe", ignored: true }, { id: "k3", name: "Bia Beta", ignored: false }]);
+});
+
+test("merging two records of one person: numbers and stamps go to the one with most stamps; an Irish number comes first", () => {
+  const clients = [
+    { id: "a", name: "Val", freshaNames: ["Val"], phones: ["+5493534287738"], status: "contact" },
+    { id: "b", name: "Val", freshaNames: ["Val", "Valeria"], phones: ["+353831317221"], status: "client", note: "x" },
+  ];
+  const visits = [
+    { id: "a_eyebrow_2026-12-01", clientId: "a", kind: "eyebrow", date: "2026-12-01", source: "import", refs: ["R1"] },
+    { id: "a_waxing_2026-12-02", clientId: "a", kind: "waxing", date: "2026-12-02", source: "manual" },
+    { id: "p1", clientId: "b", kind: "eyebrow", date: "", source: "paper" },
+    { id: "b_waxing_2026-12-02", clientId: "b", kind: "waxing", date: "2026-12-02", source: "import" },
+  ];
+  const dismissals = [{ id: "b_eyebrow_2026-12-09", clientId: "b", kind: "eyebrow", date: "2026-12-09" }];
+  const plan = planClientMerge(clients, visits, dismissals);
+  assert.equal(plan.keepId, "a");
+  assert.deepEqual(plan.dropIds, ["b"]);
+  assert.deepEqual(plan.changes.phones, ["+353831317221", "+5493534287738"]);
+  assert.deepEqual(plan.changes.freshaNames, ["Val", "Valeria"]);
+  assert.equal(plan.changes.status, "client");
+  assert.equal(plan.changes.note, "x");
+  assert.deepEqual(plan.visits.delete.sort(), ["b_waxing_2026-12-02", "p1"]);
+  assert.equal(plan.visits.create.length, 1, "the paper stamp moves; the 02/12 waxing day is already stamped on the kept client");
+  assert.equal(plan.visits.create[0].id, undefined);
+  assert.equal(plan.visits.create[0].clientId, "a");
+  assert.deepEqual(plan.dismissals.create.map((d) => d.id), ["a_eyebrow_2026-12-09"]);
+  const tooMany = planClientMerge([{ id: "x", name: "N", phones: ["+353831111111", "+353832222222"] }, { id: "y", name: "N", phones: ["+353833333333", "+353834444444"] }]);
+  assert.match(tooMany.problem, /more than 3/);
 });

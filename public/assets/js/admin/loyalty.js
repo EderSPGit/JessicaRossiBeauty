@@ -15,23 +15,24 @@ import { chip, problemChips, progressText, STATUS_LABEL, panel, heading, errorBo
 import { createClientView } from "./loyalty-client.js";
 import { createImportView } from "./loyalty-import.js";
 import { createPendingView } from "./loyalty-pending.js";
+import { createHistoryView, withHistory } from "./loyalty-history.js";
 import { countDecisions } from "./loyalty-preview.js";
 
 const MAX_ROWS = 100;
 
 export function initLoyaltyAdmin({ root, store, todayIso, toast, busy, confirmDialog, ownPhones = [] }) {
-  const state = { clients: [], visits: [], dismissals: [], pending: [], settings: { since: "2026-12-01", serviceCards: {}, nameLinks: {} }, ready: false, byClient: new Map(), clientById: new Map() };
+  const state = { clients: [], visits: [], dismissals: [], pending: [], activity: [], settings: { since: "2026-12-01", serviceCards: {}, nameLinks: {} }, ready: false, byClient: new Map(), clientById: new Map() };
   let stop = null;
   let current = null; // { name, arg, view: { el, update } }
 
-  const ctx = { state, store, toast, busy, confirmDialog, todayIso, ownPhones, go: (name, arg) => show(name, arg) };
+  const ctx = { state, store: withHistory(store, state), toast, busy, confirmDialog, todayIso, ownPhones, go: (name, arg) => show(name, arg) };
 
   const nav = h("div", { class: "flex flex-wrap gap-2", role: "group", "aria-label": "Loyalty screens" });
   const body = h("div", { class: "mt-6" });
   root.replaceChildren(nav, body);
 
   let decisions = 0; // how many names and treatments wait for a decision
-  const NAV = [["clients", "Clients"], ["pending", "To decide"], ["import", "Import from Fresha"]];
+  const NAV = [["clients", "Clients"], ["pending", "To decide"], ["import", "Import from Fresha"], ["history", "History"]];
   function renderNav() {
     nav.replaceChildren(...NAV.map(([name, baseLabel]) => [name, name === "pending" && decisions ? `${baseLabel} (${decisions})` : baseLabel]).map(([name, label]) => h("button", {
       type: "button",
@@ -42,7 +43,7 @@ export function initLoyaltyAdmin({ root, store, todayIso, toast, busy, confirmDi
   }
 
   function show(name, arg) {
-    const view = name === "client" ? createClientView(ctx, arg) : name === "import" ? createImportView(ctx) : name === "pending" ? createPendingView(ctx) : createClientsView(ctx);
+    const view = name === "client" ? createClientView(ctx, arg) : name === "import" ? createImportView(ctx) : name === "pending" ? createPendingView(ctx) : name === "history" ? createHistoryView(ctx) : createClientsView(ctx);
     current = { name, arg, view };
     body.replaceChildren(view.el);
     renderNav();
@@ -55,6 +56,7 @@ export function initLoyaltyAdmin({ root, store, todayIso, toast, busy, confirmDi
     state.visits = data.visits;
     state.dismissals = data.dismissals ?? [];
     state.pending = data.pending ?? [];
+    state.activity = data.activity ?? [];
     state.settings = data.settings;
     state.ready = Object.values(data.ready ?? {}).every(Boolean);
     state.byClient = new Map();
@@ -82,7 +84,7 @@ export function initLoyaltyAdmin({ root, store, todayIso, toast, busy, confirmDi
       stop?.();
       stop = null;
       current = null;
-      state.clients = []; state.visits = []; state.dismissals = []; state.pending = []; decisions = 0; state.byClient = new Map(); state.clientById = new Map(); state.ready = false;
+      state.clients = []; state.visits = []; state.dismissals = []; state.pending = []; state.activity = []; decisions = 0; state.byClient = new Map(); state.clientById = new Map(); state.ready = false;
       body.replaceChildren();
     },
   };

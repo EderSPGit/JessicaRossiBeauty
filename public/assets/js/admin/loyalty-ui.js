@@ -57,9 +57,9 @@ export function showError(box, message) {
   box.textContent = message || "";
 }
 
-/** A small secondary button used in lists. */
-export const smallButton = (text, onClick, { danger = false, type = "button" } = {}) => h("button", {
+/** A small secondary button used in lists. tone: "good" (green, gives something), "danger" (red). */
+export const smallButton = (text, onClick, { danger = false, tone = danger ? "danger" : "plain", type = "button" } = {}) => h("button", {
   type,
-  class: `rounded-full border px-3 py-1.5 text-sm font-medium transition ${danger ? "border-red-300 text-red-800 hover:bg-red-50" : "border-plum-300 text-plum-800 hover:bg-plum-100"}`,
+  class: `rounded-full border px-3 py-1.5 text-sm font-medium transition ${tone === "danger" ? "border-red-300 text-red-800 hover:bg-red-50" : tone === "good" ? "border-emerald-500 bg-emerald-50 text-emerald-900 hover:bg-emerald-100" : "border-plum-300 text-plum-800 hover:bg-plum-100"}`,
   onClick,
 }, text);

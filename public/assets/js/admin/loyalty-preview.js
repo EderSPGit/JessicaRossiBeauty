@@ -5,11 +5,10 @@
 // decide (a name that fits two clients, an unknown client, an unknown service, a stamp that may be the same visit) and saves.
 import { h } from "../utils.js";
 import { importLines, normalizeText } from "../lib/loyalty-import.js";
-import { clientsForImport, formatPhone } from "../lib/loyalty-clients.js";
+import { clientsForImport, formatPhone, planClientMerge } from "../lib/loyalty-clients.js";
 import { stateForImport, placeNew, priceWarnings, findLookalikes, visitId } from "../lib/loyalty-store.js";
+import { describeLine, sameNameHint, sortLines } from "../lib/loyalty-hints.js";
 import { KIND_LABEL, fmtDate, chip, smallButton, plural } from "./loyalty-ui.js";
-
-const SHOW_STAMPS = 40;
 
 /** What importLines() needs from the data in memory. */
 export function importOptions(ctx) {
@@ -22,7 +21,7 @@ export function importOptions(ctx) {
 
 /** The lines kept for a decision, in the shape importLines() reads. */
 export const linesFromPending = (pending) => pending.map((entry) => ({
-  ref: entry.ref, client: entry.client, status: "completed", date: entry.date, category: entry.category ?? "", service: entry.service, netSales: entry.netSales ?? 0,
+  ref: entry.ref, client: entry.client, status: "completed", date: entry.date, time: entry.time ?? "", category: entry.category ?? "", service: entry.service, netSales: entry.netSales ?? 0,
 }));
 
 /** How many decisions wait in the kept lines: names and services, each counted once. */
@@ -32,11 +31,17 @@ export function countDecisions(ctx) {
   return problems.unknownClients.length + problems.ambiguousClients.length + problems.unknownServices.length;
 }
 
-function decision(title, text, ...controls) {
+function decision(title, text, details, ...controls) {
   return h("div", { class: "mt-4 rounded-2xl border border-amber-300 bg-amber-50 p-4" },
     h("p", { class: "font-medium text-plum-900" }, title),
     h("p", { class: "mt-1 text-sm text-plum-800" }, text),
+    details,
     h("div", { class: "mt-3 flex flex-wrap items-center gap-2" }, controls));
+}
+
+/** The appointments behind a decision, oldest first, so Jessica can find them in Fresha. */
+function linesList(lines) {
+  return h("ul", { class: "mt-2 list-disc space-y-0.5 pl-5 text-sm text-plum-800" }, sortLines(lines).slice(0, 12).map((line) => h("li", {}, describeLine(line))), lines.length > 12 ? h("li", {}, `…and ${lines.length - 12} more`) : null);
 }
 
 function listBlock(title, text, lines) {
@@ -84,11 +89,13 @@ export function createAppointmentPreview(ctx, { mode, source, onSaved }) {
     const settled = result.resolvedRefs.filter((ref) => kept.has(ref) && !waitingRefs.has(ref));
     const settledNow = settled.filter((ref) => !stampRefs.has(ref)); // the ones with a stamp are forgotten together with the stamp's save
     const parts = [];
+    const linesOfName = (name) => result.unresolved.filter((line) => normalizeText(line.client) === normalizeText(name));
+    const linesOfService = (service) => result.unresolved.filter((line) => normalizeText(line.service) === normalizeText(service));
 
     const sk = result.skipped;
     parts.push(h("p", { class: "mt-4 text-sm text-plum-900" },
       `Read ${plural(result.linesRead, "line")}. `, h("strong", {}, `${plural(stamps.length, "new stamp")}`), ` for ${plural(new Set(stamps.map((s) => s.clientId)).size, "client")}. `,
-      `Left out: ${sk.notCompleted} not completed, ${sk.noCard} for treatments with no card, ${sk.ignoredClient} for ignored clients, ${sk.alreadyImported + sk.alreadyStamped} already stamped, ${sk.dismissed} you removed earlier, ${sk.beforeStart} before ${fmtDate(state.settings.since)}.`));
+      `Left out: ${sk.notCompleted} not completed, ${sk.noCard} for treatments with no card, ${sk.ignoredClient} for ignored clients, ${sk.alreadyImported + sk.alreadyStamped} already stamped, ${sk.dismissed} left out or removed earlier, ${sk.beforeStart} before ${fmtDate(state.settings.since)}.`));
 
     if (waiting) {
       parts.push(h("p", { class: "mt-3 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900" },
@@ -103,13 +110,30 @@ export function createAppointmentPreview(ctx, { mode, source, onSaved }) {
         h("option", { value: "" }, "Choose the client…"),
         entry.candidates.map((id) => {
           const client = state.clientById.get(id);
-          return h("option", { value: id }, `${client?.name ?? id}${client?.phones?.[0] ? ` · ${formatPhone(client.phones[0])}` : ""}`);
+          const stampCount = (state.byClient.get(id) ?? []).length;
+          return h("option", { value: id }, `${client?.name ?? id}${client?.phones?.length ? ` · ${client.phones.map(formatPhone).join(", ")}` : " · no number"}${stampCount ? ` · ${plural(stampCount, "stamp")}` : ""}`);
         }));
       const button = smallButton("Remember", async () => {
         if (!select.value) return ctx.toast("Choose the client first.", "error");
         await ctx.busy(button, "Saving…", () => ctx.store.saveSettings({ nameLinks: { ...(state.settings.nameLinks ?? {}), [normalizeText(entry.name)]: select.value } }));
       });
-      parts.push(decision(`"${entry.name}" fits ${entry.candidates.length} clients`, `${plural(entry.lines, "line")}. Which one is it? You choose once and it is remembered.`, select, button));
+      const merge = smallButton("Same person: merge into one client", async (event) => {
+        const mergeButton = event.currentTarget; // read before any await
+        const records = entry.candidates.map((id) => state.clientById.get(id)).filter(Boolean);
+        const plan = planClientMerge(records, state.visits, state.dismissals);
+        if (plan.problem) return ctx.toast(plan.problem, "error");
+        const numbers = plan.changes.phones.map(formatPhone).join(", ") || "no number";
+        const sure = await ctx.confirmDialog({
+          title: `Merge ${records.length} records of ${entry.name}?`,
+          message: `They become one client with ${numbers}. Their stamps (${plan.visits.create.length}) move to it, and the other ${records.length - 1 === 1 ? "record is" : "records are"} deleted. Do this only if it is the same person.`,
+          confirmLabel: "Merge",
+        });
+        if (sure) await ctx.busy(mergeButton, "Merging…", () => ctx.store.mergeClients(plan));
+      });
+      parts.push(decision(`"${entry.name}" fits ${entry.candidates.length} clients`,
+        `${plural(entry.lines, "line")}. Fresha only says the name, so we cannot tell which record it is. If they are the same person with two numbers, merge them: that is the usual case when the name is identical. Otherwise choose the one it is (remembered).`,
+        h("div", {}, h("p", { class: "mt-2 text-sm font-medium text-plum-900" }, sameNameHint(linesOfName(entry.name)) || "Appointments under this name:"), linesList(linesOfName(entry.name))),
+        merge, select, button));
     }
 
     // names that fit nobody
@@ -124,7 +148,7 @@ export function createAppointmentPreview(ctx, { mode, source, onSaved }) {
       const later = mode === "file" ? smallButton("Not now", () => { choices.ignoredNames.add(normalizeText(entry.name)); render(); }) : null;
       parts.push(decision(`"${entry.name}" is not in the client list`,
         `${plural(entry.lines, "line")}. Add them as a client (without a phone number, you can add it later). Or add them as ignored, for a test, or a friend you swap services with: no card, no stamps, and the upload never asks about them again.${mode === "file" ? " If the client list is newer than the one saved, save that first." : ""}`,
-        add, ignore, later));
+        linesList(linesOfName(entry.name)), add, ignore, later));
     }
 
     // services that no card knows
@@ -135,17 +159,7 @@ export function createAppointmentPreview(ctx, { mode, source, onSaved }) {
         if (!select.value) return ctx.toast("Choose what it counts for first.", "error");
         await ctx.busy(button, "Saving…", () => ctx.store.saveSettings({ serviceCards: { ...(state.settings.serviceCards ?? {}), [normalizeText(entry.service)]: select.value } }));
       });
-      parts.push(decision(`New treatment: "${entry.service.trim()}"`, `${plural(entry.lines, "line")}${entry.category ? `, category ${entry.category}` : ""}. Which card does it count for?`, select, button));
-    }
-
-    // stamps Jessica removed on purpose, which Fresha still lists as completed: left out, and she decides
-    if (problems.dismissed.length) {
-      parts.push(h("div", { class: "mt-4 rounded-2xl border border-amber-300 bg-amber-50 p-4" },
-        h("p", { class: "font-medium text-plum-900" }, `${plural(problems.dismissed.length, "stamp")} you removed earlier, but Fresha still lists as completed`),
-        h("p", { class: "mt-1 text-sm text-plum-800" }, "They are left out, as you decided. If one should count after all, add it back."),
-        h("ul", { class: "mt-3 space-y-2" }, problems.dismissed.map((entry) => h("li", { class: "flex flex-wrap items-center justify-between gap-2 text-sm text-plum-900" },
-          h("span", {}, h("strong", {}, names.get(entry.clientId) ?? "?"), ` · ${fmtDate(entry.date)} · ${KIND_LABEL[entry.kind]}`),
-          smallButton("Add back", async (event) => { await ctx.busy(event.currentTarget, "Adding…", () => ctx.store.removeDismissal(visitId(entry.clientId, entry.kind, entry.date))); }))))));
+      parts.push(decision(`New treatment: "${entry.service.trim()}"`, `${plural(entry.lines, "line")}${entry.category ? `, category ${entry.category}` : ""}. Which card does it count for?`, linesList(linesOfService(entry.service)), select, button));
     }
 
     // a Fresha visit close to a stamp that Jessica added by hand: the same visit with a different date, or another visit?
@@ -155,7 +169,7 @@ export function createAppointmentPreview(ctx, { mode, source, onSaved }) {
       });
       const different = smallButton("Different visit, add both", () => { choices.addBoth.add(candidate.id); render(); });
       parts.push(decision(`${names.get(candidate.clientId) ?? "?"}: is this the stamp you added?`,
-        `You added a ${KIND_LABEL[candidate.kind].toLowerCase()} stamp on ${fmtDate(existing.date)}. Fresha has a completed appointment on ${fmtDate(candidate.date)}. If it is the same visit, your stamp keeps its date and is matched to the Fresha appointment, so it does not get stamped twice.`, same, different));
+        `You added a ${KIND_LABEL[candidate.kind].toLowerCase()} stamp on ${fmtDate(existing.date)}. Fresha has a completed appointment on ${fmtDate(candidate.date)}. If it is the same visit, your stamp keeps its date and is matched to the Fresha appointment, so it does not get stamped twice.`, null, same, different));
     }
 
     // checks worth a look
@@ -174,16 +188,35 @@ export function createAppointmentPreview(ctx, { mode, source, onSaved }) {
     // the stamps
     const toKeep = mode === "file" ? result.unresolved : [];
     const promote = [...new Set(stamps.map((s) => s.clientId))].filter((id) => state.clientById.get(id)?.status === "contact");
-    if (stamps.length) {
-      const rows = [...stamps].sort((a, b) => a.date.localeCompare(b.date) || (names.get(a.clientId) ?? "").localeCompare(names.get(b.clientId) ?? ""));
+    const leftOut = problems.dismissed;
+    if (stamps.length || leftOut.length) {
+      // the stamps and, in the same list, the visits left out (by a removed stamp or "Don't stamp"): each row can be turned round
+      const rows = [
+        ...stamps.map((stamp) => ({ stamp, clientId: stamp.clientId, date: stamp.date })),
+        ...leftOut.map((entry) => ({ entry, clientId: entry.clientId, date: entry.date })),
+      ].sort((a, b) => a.date.localeCompare(b.date) || (names.get(a.clientId) ?? "").localeCompare(names.get(b.clientId) ?? ""));
+      const give = (entry) => smallButton("Give stamp", async (event) => {
+        const button = event.currentTarget;
+        await ctx.busy(button, "Saving…", () => ctx.store.removeDismissal(visitId(entry.clientId, entry.kind, entry.date)));
+      }, { tone: "good" });
+      const leave = (s) => smallButton("Don't stamp", async (event) => {
+        const button = event.currentTarget; // read before any await: the event forgets its button afterwards
+        await ctx.busy(button, "Saving…", () => ctx.store.skipVisit({ clientId: s.clientId, kind: s.kind, date: s.date, refs: s.refs }));
+      });
       parts.push(h("div", { class: "mt-5" },
-        h("h3", { class: "font-display text-xl font-semibold text-plum-900" }, "Stamps to add"),
+        h("h3", { class: "font-display text-xl font-semibold text-plum-900" }, leftOut.length ? "Stamps" : "Stamps to add"),
+        leftOut.length ? h("p", { class: "mt-1 text-sm text-plum-700" }, `${plural(stamps.length, "stamp")} to add, ${plural(leftOut.length, "visit")} left out (removed earlier, or with "Don't stamp"). "Give stamp" turns a left-out visit back into a stamp; "Don't stamp" leaves one out, now and in later uploads.`) : null,
         h("ul", { class: "mt-2 divide-y divide-blush-200 overflow-hidden rounded-2xl border border-blush-300 text-sm" },
-          rows.slice(0, SHOW_STAMPS).map((s) => h("li", { class: "flex flex-wrap items-center justify-between gap-2 bg-white px-4 py-2" },
-            h("span", {}, h("span", { class: "font-medium text-plum-900" }, names.get(s.clientId) ?? s.clientId), ` · ${fmtDate(s.date)}`),
-            h("span", { class: "flex items-center gap-1.5 text-plum-800" }, `${KIND_LABEL[s.kind]}, circle ${s.circle}${s.cardNumber > 1 ? ` (card ${s.cardNumber})` : ""}`, s.free ? chip("FREE", "free") : null)))),
-        rows.length > SHOW_STAMPS ? h("p", { class: "mt-2 text-sm text-plum-700" }, `…and ${rows.length - SHOW_STAMPS} more.`) : null));
+          rows.map((row) => row.stamp
+            ? h("li", { class: "flex flex-wrap items-center justify-between gap-2 bg-white px-4 py-2" },
+              h("span", {}, h("span", { class: "font-medium text-plum-900" }, names.get(row.clientId) ?? row.clientId), ` · ${fmtDate(row.date)}`),
+              h("span", { class: "flex flex-wrap items-center gap-1.5 text-plum-800" }, `${KIND_LABEL[row.stamp.kind]}, circle ${row.stamp.circle}${row.stamp.cardNumber > 1 ? ` (card ${row.stamp.cardNumber})` : ""}`, row.stamp.free ? chip("FREE", "free") : null, leave(row.stamp)))
+            : h("li", { class: "flex flex-wrap items-center justify-between gap-2 bg-blush-50 px-4 py-2" },
+              h("span", { class: "text-plum-700" }, h("span", { class: "font-medium line-through" }, names.get(row.clientId) ?? row.clientId), ` · ${fmtDate(row.date)}`),
+              h("span", { class: "flex flex-wrap items-center gap-1.5 text-plum-700" }, `${KIND_LABEL[row.entry.kind]}: no stamp`, chip("Left out", "muted"), give(row.entry)))))));
 
+    }
+    if (stamps.length) {
       const saveButton = h("button", { type: "button", class: "btn btn-primary mt-5" }, `Add ${plural(stamps.length, "stamp")}`);
       saveButton.addEventListener("click", async () => {
         const ok = await ctx.busy(saveButton, "Saving…", () => ctx.store.importStamps({

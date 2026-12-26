@@ -2,12 +2,12 @@
 // in a browser page (tests/harness/loyalty-admin.html) without a database. Data passed to it is invented.
 import { visitId, pendingId } from "../../public/assets/js/lib/loyalty-store.js";
 
-export function createMemoryStore({ clients = [], visits = [], dismissals = [], pending = [], settings = {} } = {}) {
-  const data = { clients: structuredClone(clients), visits: structuredClone(visits), dismissals: structuredClone(dismissals), pending: structuredClone(pending), settings: { since: "2026-12-01", serviceCards: {}, nameLinks: {}, ...settings } };
+export function createMemoryStore({ clients = [], visits = [], dismissals = [], pending = [], activity = [], settings = {} } = {}) {
+  const data = { clients: structuredClone(clients), visits: structuredClone(visits), dismissals: structuredClone(dismissals), pending: structuredClone(pending), activity: structuredClone(activity), settings: { since: "2026-12-01", serviceCards: {}, nameLinks: {}, ...settings } };
   const listeners = new Set();
   let counter = 0;
   const nextId = (prefix) => `${prefix}${String(++counter).padStart(4, "0")}`;
-  const emit = () => listeners.forEach((fn) => fn({ clients: [...data.clients], visits: [...data.visits], dismissals: [...data.dismissals], pending: [...data.pending], settings: data.settings, ready: { clients: true, visits: true, dismissals: true, pending: true, settings: true } }));
+  const emit = () => listeners.forEach((fn) => fn({ clients: [...data.clients], visits: [...data.visits], dismissals: [...data.dismissals], pending: [...data.pending], activity: [...data.activity], settings: data.settings, ready: { clients: true, visits: true, dismissals: true, pending: true, activity: true, settings: true } }));
   const find = (id) => data.clients.find((client) => client.id === id);
 
   return {
@@ -17,6 +17,8 @@ export function createMemoryStore({ clients = [], visits = [], dismissals = [], 
       queueMicrotask(emit);
       return () => listeners.delete(onChange);
     },
+    async logActivity(type, text) { data.activity.unshift({ id: nextId("a"), type, text, createdAt: new Date() }); emit(); },
+    async deleteActivity(ids) { data.activity = data.activity.filter((entry) => !ids.includes(entry.id)); emit(); },
     async addClient({ name, phones = [], status = "client", freshaNames, note }) {
       const id = nextId("k");
       data.clients.push({ id, name, freshaNames: freshaNames ?? [name], phones, status, ...(note ? { note } : {}) });
@@ -28,6 +30,17 @@ export function createMemoryStore({ clients = [], visits = [], dismissals = [], 
       data.clients = data.clients.filter((client) => client.id !== id);
       data.visits = data.visits.filter((visit) => visit.clientId !== id);
       data.dismissals = data.dismissals.filter((entry) => entry.clientId !== id);
+      emit();
+    },
+    async mergeClients(plan) {
+      Object.assign(find(plan.keepId), plan.changes);
+      for (const visit of plan.visits.create) data.visits.push({ ...visit, id: visit.id ?? nextId("p") });
+      const gone = new Set(plan.visits.delete);
+      data.visits = data.visits.filter((visit) => !gone.has(visit.id) || plan.visits.create.some((c) => c.id === visit.id));
+      for (const entry of plan.dismissals.create) data.dismissals.push(entry);
+      const goneD = new Set(plan.dismissals.delete);
+      data.dismissals = data.dismissals.filter((entry) => !goneD.has(entry.id) || plan.dismissals.create.some((c) => c.id === entry.id));
+      data.clients = data.clients.filter((client) => !plan.dropIds.includes(client.id));
       emit();
     },
     async addStamp({ client, kind, date = "", source = "manual", note = "", refs = [] }) {
@@ -42,6 +55,12 @@ export function createMemoryStore({ clients = [], visits = [], dismissals = [], 
     async removeStamp(visit) {
       data.visits = data.visits.filter((entry) => entry.id !== visit.id);
       if (visit.date) data.dismissals.push({ id: visitId(visit.clientId, visit.kind, visit.date), clientId: visit.clientId, kind: visit.kind, date: visit.date, refs: visit.refs });
+      emit();
+    },
+    async skipVisit({ clientId, kind, date, refs = [] }) {
+      const id = visitId(clientId, kind, date);
+      data.dismissals = data.dismissals.filter((entry) => entry.id !== id);
+      data.dismissals.push({ id, clientId, kind, date, refs });
       emit();
     },
     async removeDismissal(id) { data.dismissals = data.dismissals.filter((entry) => entry.id !== id); emit(); },

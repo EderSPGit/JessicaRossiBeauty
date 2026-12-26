@@ -118,10 +118,25 @@ test("pendingLines: appointments waiting for a decision are private and validate
   await assertFails(setDoc(doc(admin(), "pendingLines", "x"), { ...line, reason: "because" }));
   await assertFails(setDoc(doc(admin(), "pendingLines", "x"), { ...line, date: "02/12/2026" }));
   await assertFails(setDoc(doc(admin(), "pendingLines", "x"), { ...line, netSales: "60" }));
+  await assertSucceeds(setDoc(doc(admin(), "pendingLines", "withtime"), { ...line, time: "17:05" }));
+  await assertFails(setDoc(doc(admin(), "pendingLines", "x"), { ...line, time: "5:00pm" }));
   await assertFails(setDoc(doc(admin(), "pendingLines", "x"), { ...line, phone: "+353851234567" }), "unknown fields");
   await assertFails(getDoc(doc(stranger(), "pendingLines", "1234567")));
   await assertFails(setDoc(doc(anon(), "pendingLines", "y"), line));
   await assertSucceeds(deleteDoc(doc(admin(), "pendingLines", "1234567")));
+});
+
+test("activity: history lines are private, validated, written once", async () => {
+  const line = { type: "merge", text: "Merged two records of Bia Beta", createdAt: serverTimestamp() };
+  await assertSucceeds(setDoc(doc(admin(), "activity", "a1"), line));
+  await assertSucceeds(getDoc(doc(admin(), "activity", "a1")));
+  await assertFails(setDoc(doc(admin(), "activity", "a1"), { ...line, text: "changed" }), "history is never edited");
+  await assertFails(setDoc(doc(admin(), "activity", "a2"), { ...line, type: "gossip" }));
+  await assertFails(setDoc(doc(admin(), "activity", "a2"), { ...line, text: "" }));
+  await assertFails(setDoc(doc(admin(), "activity", "a2"), { ...line, extra: 1 }));
+  await assertFails(getDoc(doc(stranger(), "activity", "a1")));
+  await assertFails(setDoc(doc(anon(), "activity", "a3"), line));
+  await assertSucceeds(deleteDoc(doc(admin(), "activity", "a1")));
 });
 
 test("settings/loyalty: only valid settings, only for admins", async () => {

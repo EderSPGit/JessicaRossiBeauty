@@ -39,7 +39,7 @@ const visits = [
 ];
 const store = createMemoryStore({ clients, visits });
 const toast = (m) => { document.querySelector("#toast").replaceChildren(h("p", { class: "pointer-events-auto max-w-md rounded-2xl bg-plum-800 px-5 py-3 text-sm text-blush-50" }, m)); };
-const busy = async (button, label, task) => { try { await task(); return true; } catch (e) { console.error(e); toast("error " + e.message); return false; } };
+const busy = async (button, label, task) => { try { if (!(button instanceof HTMLElement)) throw new TypeError("busy() needs the button: it is null after an await if read from event.currentTarget late"); await task(); return true; } catch (e) { console.error(e); toast("error " + e.message); return false; } };
 const loyalty = initLoyaltyAdmin({ root: document.querySelector("#ly-root"), store, todayIso: () => "2026-12-27", toast, busy, confirmDialog, ownPhones: [] });
 loyalty.start();
 const hash = location.hash.slice(1);
@@ -163,8 +163,8 @@ setTimeout(async () => {
       // --- a stamp Jessica removed is not brought back, and she is told
       await upload(H + L("B1", "Ana Alpha", "Completed", "15 Dec 2026, 5:00pm", "Eyebrow design", 25));
       await check("removed stamp is not re-added", () => (!/Add 1 stamp/.test(text()) && /removed earlier/.test(text())), () => `addStamp=${/Add 1 stamp/.test(text())} removedEarlier=${/removed earlier/.test(text())} | ` + text().slice(text().indexOf("Last upload"), text().indexOf("Last upload") + 150));
-      clickText("Add back"); await wait(200);
-      await check("'Add back' brings the stamp into the preview", () => (/Add 1 stamp/.test(text())));
+      clickText("Give stamp"); await wait(200);
+      await check("'Give stamp' brings the stamp into the preview", () => (/Add 1 stamp/.test(text())));
       clickText("Add 1 stamp"); await wait(250);
       await check("and saves it", () => (store.data.visits.some((v) => v.id === "k1_eyebrow_2026-12-15" && v.source === "import")));
 
@@ -190,6 +190,7 @@ setTimeout(async () => {
       // --- decisions kept for Jessica: unknown names are saved with the upload, and decided later
       await upload(H + L("F1", "Zed Unknown", "Completed", "20 Dec 2026, 3:00pm", "Eyebrow design", 25) + L("F2", "Friend Swap", "Completed", "21 Dec 2026, 3:00pm", "Hollywood wax", 0) + L("F3", "Zed Unknown", "Completed", "18 Dec 2026, 3:00pm", "Eyebrow threading", 20));
       await check("unknown names are asked about", () => (/"Zed Unknown" is not in the client list/.test(text()) && /"Friend Swap" is not in the client list/.test(text())));
+      await check("the decision lists the appointments with date and time", () => (/20\/12\/2026, 15:00 · Eyebrow design/.test(text()) && /18\/12\/2026, 15:00 · Eyebrow threading/.test(text())), () => text().slice(0, 900));
       await check("the choice 'Add as ignored' is offered", () => ([...document.querySelectorAll("button")].some((b) => b.textContent === "Add as ignored (no stamps)")));
       await check("a button keeps the decisions", () => ([...document.querySelectorAll("button")].some((b) => b.textContent === "Keep 2 decisions for Jessica")));
       clickText("Keep 2 decisions for Jessica"); await wait(250);
@@ -205,7 +206,45 @@ setTimeout(async () => {
       await check("the other name is a client and its two stamps are previewed (eyebrow threading counts)", () => (/Add 2 stamps/.test(text())), () => text().slice(0, 700));
       clickText("Add 2 stamps"); await wait(300);
       await check("stamps saved and nothing is left to decide", () => (store.data.pending.length === 0 && store.data.visits.filter((v) => store.data.clients.find((c) => c.id === v.clientId)?.name === "Zed Unknown").length === 2 && /Nothing waits for a decision/.test(text())), () => JSON.stringify(store.data.pending));
+      // --- the same person written twice by Fresha (two numbers): merged into one client
+      const t1 = await store.addClient({ name: "Merge Twin", phones: ["+353831110001"], status: "contact" });
+      await store.addClient({ name: "Merge Twin", phones: ["+5511912345678"], status: "contact" });
+      loyalty.ctx.go("import"); await wait();
+      await upload(H + L("G1", "Merge Twin", "Completed", "19 Dec 2026, 3:00pm", "Eyebrow design", 25));
+      await check("same name, two records: merge is offered", () => (/fits 2 clients/.test(text()) && [...document.querySelectorAll("button")].some((b) => b.textContent === "Same person: merge into one client")));
+      clickText("Same person: merge into one client"); await wait(200);
+      await check("a confirmation names the numbers", () => (/become one client/.test(document.querySelector("dialog")?.textContent ?? "")), () => document.body.textContent.slice(-300));
+      for (let i = 0; i < 10 && $("dialog"); i += 1) { clickText("Merge", $("dialog")); await wait(150); }
+      await check("one client with both numbers, the other record gone", () => {
+        const twins = store.data.clients.filter((c) => c.name === "Merge Twin");
+        return twins.length === 1 && twins[0].phones.length === 2 && twins[0].phones[0] === "+353831110001";
+      }, () => JSON.stringify(store.data.clients.filter((c) => c.name === "Merge Twin")));
+      await check("and the appointment is now previewed as a stamp", () => (/Add 1 stamp/.test(text())), () => text().slice(0, 600));
+      // --- clues, "Don't stamp" and forgetting a remembered choice
+      await upload(H + L("H1", "Eva Epsilon", "Completed", "10 Dec 2026, 9:00am", "Eyebrow design", 25));
+      await check("a stamp can be left out before saving", () => ([...document.querySelectorAll("button")].some((b) => b.textContent === "Don't stamp")));
+      clickText("Don't stamp"); await wait(200);
+      await check("it is recorded as left out and not stamped", () => (store.data.dismissals.some((d) => d.id === "k7_eyebrow_2026-12-10") && !/Add 1 stamp/.test(text()) && /left out or removed earlier/.test(text()) && /no stamp/.test(text()) && [...document.querySelectorAll("button")].some((b) => b.textContent === "Give stamp" && /emerald/.test(b.className))), () => text().slice(0, 600));
+      clickText("Give stamp"); await wait(200);
+      await check("and it can be added back", () => (!store.data.dismissals.some((d) => d.id === "k7_eyebrow_2026-12-10") && /Add 1 stamp/.test(text())));
+      await check("remembered choices are listed", () => (/The name "duda delta" is Duda Delta/.test(text())), () => text().slice(0, 800));
+      clickText("Forget", [...document.querySelectorAll("li")].find((li) => li.textContent.includes("duda delta"))); await wait(150);
+      for (let i = 0; i < 10 && $("dialog"); i += 1) { clickText("Forget it", $("dialog")); await wait(150); }
+      await check("a forgotten choice is gone", () => (!store.data.settings.nameLinks["duda delta"]), () => JSON.stringify(store.data.settings.nameLinks));
       await check("the menu shows no number any more", () => ([...document.querySelectorAll("button")].some((b) => b.textContent === "To decide")));
+
+      // --- History: every decision leaves a line, searchable by name; a deleted client's name leaves it
+      const said = (re) => store.data.activity.some((a) => re.test(a.text));
+      await check("history: merge line names both numbers", () => (said(/Merged 2 records of Merge Twin into one\. Numbers now: .*\+353 83 111 0001.*Removed record: Merge Twin \(.*\+55/)), () => JSON.stringify(store.data.activity.map((a) => a.text).slice(0, 4)));
+      await check("history: remembered and forgotten names, left-out visits, uploads", () => (said(/The name "duda delta" will always be Duda Delta/) && said(/Forgot the choice for the name "duda delta"/) && said(/Visit left out with "Don't stamp": Eva Epsilon/) && said(/Appointments uploaded: 2 stamps for 2 clients/)));
+      await check("history: stamps added by hand are listed", () => (said(/Stamp added \(added by hand\): Ana Alpha, eyebrow card, 20\/12\/2026/)));
+      loyalty.ctx.go("history"); await wait(100);
+      await check("History screen lists the lines, newest first", () => (/Merged 2 records of Merge Twin/.test(text()) && text().indexOf("Merged 2 records") < text().indexOf("Stamp added (added by hand)")));
+      typeInto($('input[aria-label="Search the history"]'), "twin"); await wait(100);
+      await check("History search by name", () => (/Merge Twin/.test(text()) && !/Duda/.test(text())), () => text().slice(0, 400));
+      const zed = store.data.clients.find((c) => c.name === "Zed Unknown");
+      await loyalty.ctx.store.deleteClient(zed.id, store.data.visits, store.data.dismissals); await wait(100);
+      await check("deleting a client removes the lines that name them and says so without the name", () => (!store.data.activity.some((a) => /Zed Unknown/.test(a.text)) && said(/A client record was deleted, with 2 stamps/)), () => JSON.stringify(store.data.activity.map((a) => a.text).slice(0, 3)));
     } catch (e) { out.push("ERROR " + e.message + " " + e.stack); }
     document.body.append(Object.assign(document.createElement("pre"), { id: "out", textContent: out.join("\n") }));
   }

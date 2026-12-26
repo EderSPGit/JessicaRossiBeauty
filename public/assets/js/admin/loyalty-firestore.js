@@ -5,11 +5,12 @@
 // Everything is read once into memory and kept live with onSnapshot; the screens work on those lists. The listeners only start
 // when the Loyalty tab is first opened, so the rest of the admin never pays for these reads.
 import {
-  collection, doc, setDoc, updateDoc, writeBatch, onSnapshot, serverTimestamp, Timestamp,
+  collection, doc, setDoc, updateDoc, writeBatch, onSnapshot, serverTimestamp, Timestamp, query, orderBy, limit,
 } from "https://www.gstatic.com/firebasejs/12.14.0/firebase-firestore.js";
 import { visitId, pendingId } from "../lib/loyalty-store.js";
 
 export const DEFAULT_SETTINGS = { since: "2026-12-01", serviceCards: {}, nameLinks: {} };
+export const ACTIVITY_LIMIT = 300; // the History screen shows the latest lines
 const BATCH = 400; // Firestore allows 500 operations per batch
 
 export function createFirestoreStore({ db }) {
@@ -29,7 +30,7 @@ export function createFirestoreStore({ db }) {
   return {
     /** onChange({ clients, visits, settings, ready }) on every change. Returns the function that stops listening. */
     listen(onChange, onError) {
-      const data = { clients: [], visits: [], dismissals: [], pending: [], settings, ready: { clients: false, visits: false, dismissals: false, pending: false, settings: false } };
+      const data = { clients: [], visits: [], dismissals: [], pending: [], activity: [], settings, ready: { clients: false, visits: false, dismissals: false, pending: false, activity: false, settings: false } };
       const push = () => onChange({ ...data, settings });
       const read = (snap) => snap.docs.map((d) => ({ ...d.data(), id: d.id }));
       const stops = [
@@ -37,12 +38,23 @@ export function createFirestoreStore({ db }) {
         onSnapshot(collection(db, "visits"), (snap) => { data.visits = read(snap); data.ready.visits = true; push(); }, onError),
         onSnapshot(collection(db, "dismissals"), (snap) => { data.dismissals = read(snap); data.ready.dismissals = true; push(); }, onError),
         onSnapshot(collection(db, "pendingLines"), (snap) => { data.pending = read(snap); data.ready.pending = true; push(); }, onError),
+        onSnapshot(query(collection(db, "activity"), orderBy("createdAt", "desc"), limit(ACTIVITY_LIMIT)), (snap) => { data.activity = read(snap); data.ready.activity = true; push(); }, onError),
         onSnapshot(doc(db, "settings", "loyalty"), (snap) => {
           settings = snap.exists() ? { ...DEFAULT_SETTINGS, ...snap.data() } : { ...DEFAULT_SETTINGS };
           data.ready.settings = true; push();
         }, onError),
       ];
       return () => stops.forEach((stop) => stop());
+    },
+
+    /** One line of the History: `type` is client, stamp, choice, upload, merge or settings. Never changes an existing line. */
+    async logActivity(type, text) {
+      await setDoc(doc(collection(db, "activity")), { type, text: String(text).slice(0, 600), createdAt: serverTimestamp() });
+    },
+
+    /** Removes History lines (ids): used when a person asks to be forgotten. */
+    async deleteActivity(ids) {
+      await inBatches(ids, (batch, id) => batch.delete(doc(db, "activity", id)));
     },
 
     /** A new client (a walk-in added by hand). Returns its id. */
@@ -62,6 +74,23 @@ export function createFirestoreStore({ db }) {
       const mine = [...visits, ...dismissals].filter((entry) => entry.clientId === id);
       await inBatches(mine, (batch, entry) => batch.delete(doc(db, visits.includes(entry) ? "visits" : "dismissals", entry.id)));
       await inBatches([id], (batch, clientId) => batch.delete(doc(db, "clients", clientId)));
+    },
+
+    /**
+     * Makes one client of several records (planClientMerge). Order matters: the kept client learns the numbers, the stamps are
+     * created under it, and only then are the old stamps and records deleted, so a failure half way never loses a stamp.
+     */
+    async mergeClients(plan) {
+      await updateDoc(doc(db, "clients", plan.keepId), { ...plan.changes, updatedAt: serverTimestamp() });
+      await inBatches(plan.visits.create, (batch, visit) => batch.set(visit.id ? doc(db, "visits", visit.id) : doc(collection(db, "visits")), stripEmpty({
+        clientId: visit.clientId, kind: visit.kind, date: visit.date, source: visit.source, refs: visit.refs?.length ? visit.refs : undefined, note: visit.note, createdAt: serverTimestamp(),
+      })));
+      await inBatches(plan.dismissals.create, (batch, entry) => batch.set(doc(db, "dismissals", entry.id), stripEmpty({
+        clientId: entry.clientId, kind: entry.kind, date: entry.date, refs: entry.refs?.length ? entry.refs : undefined, createdAt: serverTimestamp(),
+      })));
+      await inBatches(plan.visits.delete, (batch, id) => batch.delete(doc(db, "visits", id)));
+      await inBatches(plan.dismissals.delete, (batch, id) => batch.delete(doc(db, "dismissals", id)));
+      await inBatches(plan.dropIds, (batch, id) => batch.delete(doc(db, "clients", id)));
     },
 
     /**
@@ -92,6 +121,13 @@ export function createFirestoreStore({ db }) {
         }));
       }
       await batch.commit();
+    },
+
+    /** "Do not stamp this one": records that the visit is left out, so no upload stamps it (the same record a removed stamp leaves). */
+    async skipVisit({ clientId, kind, date, refs = [] }) {
+      await setDoc(doc(db, "dismissals", visitId(clientId, kind, date)), stripEmpty({
+        clientId, kind, date, refs: refs.length ? refs.slice(0, 10) : undefined, createdAt: serverTimestamp(),
+      }));
     },
 
     /** The upload may stamp this visit again (undoes a removal). */
@@ -155,7 +191,7 @@ export function createFirestoreStore({ db }) {
      */
     async savePending(lines, settledRefs = []) {
       await inBatches(lines.filter((line) => line.ref), (batch, line) => batch.set(doc(db, "pendingLines", pendingId(line.ref)), {
-        ref: line.ref, client: line.client, date: line.date, service: line.service, ...(line.category ? { category: line.category } : {}),
+        ref: line.ref, client: line.client, date: line.date, ...(line.time ? { time: line.time } : {}), service: line.service, ...(line.category ? { category: line.category } : {}),
         netSales: Number(line.netSales) || 0, reason: line.reason, createdAt: serverTimestamp(),
       }));
       await inBatches(settledRefs, (batch, ref) => batch.delete(doc(db, "pendingLines", pendingId(ref))));

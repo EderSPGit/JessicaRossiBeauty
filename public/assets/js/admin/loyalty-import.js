@@ -7,8 +7,8 @@ import { h } from "../utils.js";
 import { enhanceFileInput } from "../components/file-picker.js";
 import { createDateField } from "../components/date-field.js";
 import { readAppointmentLines, ImportError } from "../lib/loyalty-import.js";
-import { planClientImport, ClientListError } from "../lib/loyalty-clients.js";
-import { fmtDate, fmtMoment, plural, panel, heading, note, errorBox, showError } from "./loyalty-ui.js";
+import { planClientImport, formatPhone, ClientListError } from "../lib/loyalty-clients.js";
+import { KIND_LABEL, fmtDate, fmtMoment, plural, smallButton, panel, heading, note, errorBox, showError } from "./loyalty-ui.js";
 import { createAppointmentPreview } from "./loyalty-preview.js";
 import { toDate } from "./loyalty-firestore.js";
 
@@ -92,6 +92,27 @@ export function createImportView(ctx) {
     if (ok) ctx.toast("Saved.");
   } }, "Save date");
 
+  /* ===================== remembered choices ===================== */
+  const rememberedList = h("div", {});
+  async function forget(event, key, value) {
+    const button = event.currentTarget;
+    const sure = await ctx.confirmDialog({ title: "Forget this choice?", message: "From the next upload on, it asks again. Stamps already saved are not changed: fix those on the client's page.", confirmLabel: "Forget it" });
+    if (sure) await ctx.busy(button, "Saving…", () => ctx.store.saveSettings({ [key]: Object.fromEntries(Object.entries(state.settings[key] ?? {}).filter(([name]) => name !== value)) }));
+  }
+  function renderRemembered() {
+    const links = Object.entries(state.settings.nameLinks ?? {});
+    const services = Object.entries(state.settings.serviceCards ?? {});
+    const row = (text, key, value) => h("li", { class: "flex flex-wrap items-center justify-between gap-2 text-sm text-plum-900" }, h("span", {}, text), smallButton("Forget", (event) => forget(event, key, value)));
+    rememberedList.replaceChildren(
+      links.length || services.length ? h("ul", { class: "mt-3 space-y-2" },
+        links.map(([name, id]) => {
+          const client = state.clientById.get(id);
+          return row(`The name "${name}" is ${client ? `${client.name}${client.phones?.[0] ? ` (${formatPhone(client.phones[0])})` : ""}` : "a client that no longer exists"}`, "nameLinks", name);
+        }),
+        services.map(([name, card]) => row(`"${name}" counts for: ${KIND_LABEL[card] ?? "no card"}`, "serviceCards", name)))
+        : h("p", { class: "mt-3 text-sm text-plum-700" }, "Nothing yet. When you press Remember on a decision, it is listed here."));
+  }
+
   /* ===================== layout ===================== */
   enhanceFileInput(clientsInput, { buttonLabel: "Choose the client list", emptyLabel: "No file chosen" });
   enhanceFileInput(apptInput, { buttonLabel: "Choose the appointments file", emptyLabel: "No file chosen" });
@@ -120,6 +141,10 @@ export function createImportView(ctx) {
         h("p", { class: "mt-1 text-sm text-plum-700" }, "Visits before this day are ignored by the upload. Stamps from the paper cards are added by hand on the client's page."),
         h("div", { class: "mt-4 flex flex-wrap items-center gap-3" }, sinceField, sinceButton), sinceError),
       panel(
+        heading("Remembered choices"),
+        h("p", { class: "mt-1 text-sm text-plum-700" }, "What you chose with Remember. Forgetting a choice only makes the next upload ask again."),
+        rememberedList),
+      panel(
         heading("How the upload decides"),
         h("ul", { class: "mt-3 list-disc space-y-1.5 pl-5 text-sm text-plum-800" },
           h("li", {}, "Only appointments Fresha marks as Completed get a stamp."),
@@ -135,6 +160,7 @@ export function createImportView(ctx) {
     const last = state.settings.lastImport;
     const at = last?.at ? toDate(last.at) : null;
     lastLine.textContent = last ? `Last upload: ${at ? fmtMoment(at) : "just now"}${last.upTo ? `, appointments up to ${fmtDate(last.upTo)}` : ""}${last.stamps !== undefined ? `, ${plural(last.stamps, "stamp")} added` : ""}.` : "No appointments uploaded yet.";
+    renderRemembered();
     if (apptLines) appointments.render(); // a choice (a name, a service) or a new client changes the preview
     if (clientsText) previewClients();
   }

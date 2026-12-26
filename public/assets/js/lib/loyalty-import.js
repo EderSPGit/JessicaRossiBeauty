@@ -47,6 +47,18 @@ export function parseFreshaDate(value) {
   return `${match[3]}-${String(month).padStart(2, "0")}-${String(match[1]).padStart(2, "0")}`;
 }
 
+/** The time of day of a Fresha date ("23 Dec 2026, 5:00pm" -> "17:00"; "2026-12-23 17:00" too); "" when there is none. */
+export function parseFreshaTime(value) {
+  const match = /(\d{1,2}):(\d{2})\s*([ap]m)?\s*$/i.exec(String(value ?? "").trim());
+  if (!match) return "";
+  let hour = Number(match[1]);
+  const meridiem = match[3]?.toLowerCase();
+  if (meridiem === "pm" && hour < 12) hour += 12;
+  if (meridiem === "am" && hour === 12) hour = 0;
+  if (hour > 23 || Number(match[2]) > 59) return "";
+  return `${String(hour).padStart(2, "0")}:${match[2]}`;
+}
+
 /** "25.60", "25,60", "€ 25" -> 25.6; anything else -> 0. */
 export function parseMoney(value) {
   let text = String(value ?? "").replace(/[^\d.,-]/g, "");
@@ -126,6 +138,7 @@ export function readAppointmentLines(csvText) {
       client: get("client"),
       status: normalizeText(get("status")),
       date: parseFreshaDate(get("date")),
+      time: parseFreshaTime(get("date")),
       category: get("category"),
       service: get("service"),
       netSales: parseMoney(get("netSales")),
@@ -224,7 +237,7 @@ export function importLines(lines, { clients = [], nameLinks = {}, state = {}, s
     if (kind === null) note(unknownServices, normalizeText(line.service), () => ({ service: line.service, category: line.category, lines: 0 }));
 
     if (!clientId || kind === null) { // reported; nothing is guessed. The line is kept for the decision.
-      unresolved.push({ ref: line.ref, client: line.client, date: line.date, service: line.service, category: line.category, netSales: line.netSales, reason: clientReason || "unknown-service" });
+      unresolved.push({ ref: line.ref, client: line.client, date: line.date, time: line.time ?? "", service: line.service, category: line.category, netSales: line.netSales, reason: clientReason || "unknown-service" });
       continue;
     }
     if (line.ref) newRefs.push(line.ref);
