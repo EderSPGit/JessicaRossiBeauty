@@ -1,6 +1,6 @@
 # Version 2: client login and loyalty cards
 
-Status (27 Dec 2026): **requirements, research, security design and strategy are done. Phase 0 (website tweaks) is built locally; the client login and the stamps are not built.** The owner said the manual CSV upload (Phase 1) does not have to wait for Fresha's answer about automation, but asked for each step to be confirmed before building it. Version 1 (services menu with Fresha booking, Results, reviews, admin) is live on https://jessicarossibeauty.com.
+Status (27 Dec 2026): **requirements, research, security design and strategy are done. Phase 0 (website tweaks) is live; the stamp importer module is built and tested (branch `v2-loyalty`); the client login, the admin screens and the QR check-out are not built.** The owner said the manual CSV upload (Phase 1) does not have to wait for Fresha's answer about automation, but asked for each step to be confirmed before building it. Version 1 (services menu with Fresha booking, Results, reviews, admin) is live on https://jessicarossibeauty.com.
 
 What changed in this revision (after the owner's answers of 25-26 Dec):
 
@@ -10,6 +10,7 @@ What changed in this revision (after the owner's answers of 25-26 Dec):
 - Every WhatsApp button on the site gets a ready-made message in English, a different one for each place, so the client only presses send.
 - New: a public **information section about the loyalty cards** (section 7), and the **new SVG logos** (section 8).
 - New: the **client record design and the rules for bad client-list records** (section 5).
+- New (27 Dec): the **QR check-out** (section 14): at the end of a treatment Jessica shows a one-time QR code and the client taps it with their phone to collect the stamp, instantly and for free. The weekly Fresha CSV becomes the **safety net and the cross-check**. The admin also gets a **manual stamp with a date** (for when she forgets, section 9).
 
 ## 1. What Jessica wants
 
@@ -27,8 +28,8 @@ Wishes for the website:
 1. **Client login.** The client's **mobile phone number is the username** and the client chooses a **password**. Getting access and resetting a password are done with a **code that Jessica sends on WhatsApp** (section 2). No SMS.
 2. **A page ("My card") where the client sees their card(s)**, drawn like the physical card: numbered circles, and a **stamp with the date** in the circle of every visit.
 3. **A history** of visits: **dates and which card only, never the treatment names** (privacy: someone looking over a shoulder or on a shared phone learns nothing about the treatments).
-4. **Stamps must be automatic**, or as close to automatic as is really possible (section 3).
-5. **A manual fallback in the admin panel**: add a stamp, remove a stamp, fix a date, see who is close to a free service. A safety net, never required.
+4. **Stamps must be automatic**, or as close to automatic as is really possible (section 3). **Decided 27 Dec:** the instant stamp is the client scanning Jessica's one-time QR code when the treatment is done (section 14); the weekly Fresha upload is the safety net.
+5. **A manual fallback in the admin panel**: add a stamp (with any past date, for when Jessica forgets the QR and remembers a few days later), remove a stamp, fix a date, see who is close to a free service. A safety net, never required.
 6. **Everything driven by taps.** The client and Jessica should never have to type a message, copy a code or work out what to do next: each screen has one obvious button, and each button opens WhatsApp with the message already written.
 7. **A public section about the loyalty cards** so that clients who do not know about them, and people browsing, find them attractive (section 7).
 8. **Digital first.** Clients keep losing the paper cards, so the online card becomes *the* card for Jessica and for the client, available anywhere, any time. The paper card stays in use until the online one works; afterwards the business card is a normal business card (the loyalty design on its back may stay as marketing, pointing to the website). Paper stamps already collected are typed into the online card by Jessica.
@@ -98,7 +99,7 @@ The hard part is knowing, without Jessica typing anything, that a client **atten
 - **Fresha's "50 emails" limit is about marketing emails only** (to check on Fresha's pricing page): it does not restrict any automation we need, and it is useful for one thing: announcing the new client area through a Fresha marketing campaign (about 50 free, then about €0.02 each), or by WhatsApp.
 - **Fresha has manual exports.** Sales → Appointments exports a CSV for any date range, and the client list can be exported too ([export reports](https://www.fresha.com/en-GB/help-center/knowledge-base/reports/191-export-reports), [export client list](https://www.fresha.com/en-GB/help-center/knowledge-base/clients/58-export-your-client-list)). Nothing found about scheduled or automatic exports.
 - **Fresha's own Client Loyalty add-on** ([overview](https://www.fresha.com/help-center/knowledge-base/clients/101619-client-loyalty-overview)): points and tiers, paid, and the card would live in Fresha, not on our website. Probably cannot reproduce "every 5th eyebrow design is free, without tinting" exactly.
-- **Fresha Data Connector** (paid reporting add-on) and **Zapier / Make:** not confirmed for a one-person salon.
+- **Fresha Data Connector** (paid reporting add-on that, according to one unverified source, copies Fresha's tables including client phone numbers into a Snowflake database) and **Zapier / Make:** not confirmed for a one-person salon. **Rejected for cost** unless Fresha says it is free on her plan.
 
 ### The core problem
 
@@ -115,7 +116,8 @@ Fresha is the only complete and trustworthy record of who came: it knows an appo
 1. **Build the CSV import first (route 2).** In admin, Jessica uploads the appointments export whenever she likes (weekly is enough). The system stamps every appointment Fresha marks as **completed**; cancelled and no-show get no stamp. Each Fresha appointment has a reference number, so re-uploading overlapping dates never double-stamps.
 2. **Seed the client list from Fresha's client export** (name and mobile number; no email is imported), as described in section 5.
 3. **Keep one-tap manual stamping in admin**: corrections, paper-card clients, a client who asks "where is my stamp?".
-4. If Fresha support confirms a scheduled export or a working integration, the weekly upload becomes automatic with the same importer behind it.
+4. If Fresha support confirms a scheduled export or a working integration **at no extra cost**, the weekly upload becomes automatic with the same importer behind it. **Paid add-ons are out** (decision of 27 Dec: Jessica avoids recurring costs, the same reason SMS and automatic WhatsApp codes were dropped).
+5. **The instant stamp comes from the QR check-out** (section 14), so the Fresha upload is no longer the only source: it fills in for clients who did not scan and it checks the scanned stamps.
 
 ### Questions every option has to answer
 
@@ -220,6 +222,8 @@ Notes for when this is applied:
 ## 9. Admin panel for the loyalty system
 
 - **Client page:** search by name or number; see the card(s), the visit history and the access state; add or remove a stamp; enter paper-card starting stamps; edit name and phone numbers; mark as ignored.
+- **Add a stamp by hand, with a date** (for when Jessica forgets to show the QR and remembers hours or days later): on the client page, "Add stamp" asks for the **card** (Eyebrow or Waxing), and the **date**, which starts as today and can be moved back (never into the future). Before saving it shows what will happen ("Circle 5 of 10 on the eyebrow card: FREE"). It warns if that client already has a stamp on that card for that day (one stamp per card per visit). Each stamp keeps its source (`qr`, `import` or `manual`), who added it and when, and can later be removed or have its date corrected. If the Fresha upload later contains the same visit, it is matched to the stamp (same client, same day, same card) and does not stamp again. Circles are always worked out from the stamps **in date order**, so a stamp added with an earlier date slots into its right place and the later circles (and which one is free) are recalculated.
+- **QR check-out screen** (section 14): a big "Stamp" button on the admin home, one tap away on her phone.
 - **"Send access code" / "Send reset code"** buttons: create the one-time code and open WhatsApp to the client's number with the ready message and link (section 2). They work on her phone or on desktop with WhatsApp Web.
 - **"Switch access off"** (a lost phone, a request to leave) and **"Delete my data"** for GDPR requests.
 - **"Access requests" list (optional):** when a client enters their number on the login page and taps "I don't have access yet", the site (through a protected function, only for known numbers, rate limited) records a request that appears in the admin with the client's name and a **one-tap "Send code"** button, so Jessica does not need to search. It is a convenience only: the WhatsApp message is the real request, and the page shows the same neutral text whether the number is known or not.
@@ -272,7 +276,8 @@ Decisions:
 
 4. Firestore: `clients` (internal id, names, phones, Fresha name, status, access state, linked user), `cards` (client, type, number, open or closed), `visits` (client, card, circle, free yes/no, date, service group, Fresha appointment reference, source `import` or `manual`), settings (which Fresha service names count for which card, import cut-off date 1 December 2026), `accessCodes` (hashed, server only). Rules: browser writes denied except admin.
 5. A pure, tested module that reads the Fresha CSV (UTF-8, quoted fields, dates like "23 Dec 2026, 5:00pm", names normalised) and works out the stamps. Tested offline with a made-up CSV (real files are never committed).
-6. Admin "Loyalty" area (section 9): imports with preview, client page, manual stamps, paper-card entry, "Needs attention", "Appointments still open".
+6. Admin "Loyalty" area (section 9): imports with preview, client page, **manual stamps with a date**, paper-card entry, "Needs attention", "Appointments still open".
+   - **Importer module: done** (`public/assets/js/lib/csv.js`, `loyalty-import.js`, 21 tests in `tests/`, run with `npm test`). Rule for the admin that feeds it: the list of already-stamped visits it is given must include **every** stamp whatever its source (`qr`, `manual`, `import`), so a visit is never stamped twice.
 7. Card drawing: the SVG card as background, stamps placed by the percentages in section 10, live dates, fixed tilt.
 
 **Phase 2: client access**
@@ -280,17 +285,68 @@ Decisions:
 8. Cloud Functions (code redeem and password setting, claim `clientId`, rate limits, App Check), the "Send access code" / "Send reset code" admin buttons, the login, "Choose your password", "Forgot password?" and "My card" pages, rules based on the claim.
 9. Privacy notice, deletion on request, tests with a few real clients, then the announcement to clients (WhatsApp broadcast or a Fresha marketing email).
 
-**Phase 3 (only if worth it):** automatic import if Fresha offers a scheduled export; automatic WhatsApp codes (section 2) if the manual taps are annoying.
+**Phase 3: QR check-out** (section 14; needs the login of Phase 2)
+
+10. Cloud Functions: create a one-time stamp code (admin only) and redeem it (client only, with App Check), with the one-stamp-per-card-per-day rule and the transaction that marks the code used.
+11. Admin "Stamp" screen: choose Eyebrow, Waxing or Both, show the QR with a countdown, show "Stamped for <first name>" when it is used. Client side: the page that receives the scan, with the stamp animation.
+12. Cross-check after each Fresha upload: scanned or manual stamps with no completed appointment go to "Needs attention".
+
+**Phase 4 (only if worth it and free):** automatic import if Fresha offers a scheduled export at no cost; automatic WhatsApp codes (section 2) if the manual taps are annoying.
 
 ## 13. Decisions and what is still open
 
-**Decided** (owner, 24-26 Dec): no SMS and no Twilio; phone number + password with a code sent by Jessica on WhatsApp; Jessica never sees passwords; neutral wording that never confirms whether a number is registered; client record with its own id and phone as a field; no treatment names on "My card"; every WhatsApp button with its own prefilled message (option A wording); information section about the loyalty cards; new SVG logos with the vertical one in the footer; the weekly CSV import; every client gets a card automatically; December 2026 counts; the card rules in section 11.
+**Decided** (owner, 24-26 Dec): no SMS and no Twilio; phone number + password with a code sent by Jessica on WhatsApp; Jessica never sees passwords; neutral wording that never confirms whether a number is registered; client record with its own id and phone as a field; no treatment names on "My card"; every WhatsApp button with its own prefilled message (option A wording); information section about the loyalty cards; new SVG logos with the vertical one in the footer; the weekly CSV import; every client gets a card automatically; December 2026 counts; the card rules in section 11; **QR check-out as the instant stamp, with a one-time code (no static QR), and the weekly CSV as safety net and cross-check (27 Dec)**; no paid add-ons (Fresha Data Connector rejected for cost); a manual stamp with a past date in the admin.
 
 **Still open or to check**
 
 - Jessica's answers to the earlier question list (the owner will ask later): one December waxing visit had four lines at €0 (gift, voucher or pack? does it count? when waxing is free, is it one service or the whole visit?); does **eyebrow threading** count for the eyebrow card (lip threading is assumed not to); which countries clients' phones come from (the importer accepts +353, +55 and others anyway).
-- Reply from Fresha support about automatic export.
+- Reply from Fresha support about automatic export (now a nice-to-have, and only interesting if it is free).
+- Jessica to confirm she is happy to open the Stamp screen and show the code at each checkout (about 10 seconds), and to choose the exact wording of the scan page.
+- QR check-out details to settle when building: code lifetime (3 to 5 minutes proposed), how long a "stamp with no completed appointment" may wait for the next upload before it is flagged, and which small QR-drawing library to keep in the repository.
 - Technical points to confirm in the official documentation when building: App Check with callable functions, Auth password policy and email enumeration protection, custom claims, how long to keep the sign-in.
 - Automatic WhatsApp codes: Meta's own rate card for Ireland, and whether coexistence is available in Ireland (only if we ever go that way).
 - Where exactly the loyalty section goes on the home page, and whether the footer background suits the black lettering of the logo.
 - The Fresha confirmation email says free cancellation at any time, which may contradict the site's policy (to align in Fresha's settings).
+
+## 14. QR check-out: the client taps to collect the stamp (decided 27 Dec)
+
+The idea came from Jessica: she knows a business where, when the treatment is finished, the client scans a QR code to collect a loyalty stamp, and the client finds it fun and meaningful. That business uses one fixed QR code, which anyone could photograph and use from home. This design keeps the fun and removes that weakness.
+
+### What the client sees
+
+1. The eyebrow design or the wax is finished. Jessica opens **Stamp** on her phone (admin) and taps **Eyebrow**, **Waxing** or **Both**.
+2. A large QR code appears with a small countdown. The client points their normal phone camera at it (no app needed) and taps the link.
+3. The client's card opens (they stay logged in on their phone) and the **stamp lands in the next circle**, with the date, the tilt and a small animation; a free circle gets a bigger celebration.
+4. Jessica's screen changes to **"Stamped for <first name>"**, so she sees who it was and knows it worked.
+
+### Why a one-time code is safe enough (and a static code is not)
+
+- Each code is **random, single use and short-lived** (3 to 5 minutes proposed). A screenshot taken while Jessica is not looking is useless once the code has been used or has expired, and there is no printed code on the table to photograph.
+- **Jessica chooses the card** (Eyebrow, Waxing or Both) when she makes the code, so the client cannot stamp the wrong card or the card of a service they did not have.
+- The stamp is written **only by a Cloud Function** (App Check on), for the **logged-in client**; the browser can never write a stamp. The code travels in the part of the link after `#`, so it does not appear in server logs.
+- The existing rule still holds: **one stamp per card per client per day**. A second scan the same day says "Already stamped today" and changes nothing.
+- The day is the **Dublin** date at the moment of the scan.
+
+### What the code does underneath
+
+- Admin tap: a function creates a document in `stampCodes` (the code stored hashed, the card kind(s), expiry, used-by empty) and returns the link `https://jessicarossibeauty.com/card/#stamp=<code>`; the page draws the QR from it (a small library kept in the repository, no external service) and listens to the document to show "Stamped for ...".
+- Client scan: the page sends the code to a redeem function, which in **one transaction** checks that the code is unused and not expired, takes the client from the sign-in (never from the request), applies the one-per-day rule, creates the visit (source `qr`) and marks the code used.
+- The circle number and whether it is free are **worked out from the client's stamps in date order**, the same way as for the imports and manual stamps.
+
+### When it does not go to plan (all covered)
+
+- **The client has no access yet:** the scan page offers "Get my access" (the WhatsApp request, section 2). Best moment to onboard: Jessica gives the access code right there, the client picks a password, and then scans. A code that has expired is simply replaced by a new one.
+- **Jessica forgets to show the code, or the client has no battery or data:** the stamp is added later by hand with its real date (section 9), or the weekly Fresha upload adds it.
+- **The client does not scan** (does not want an account yet, or forgets): the Fresha upload still gives them the stamp, a few days late. Nobody loses a stamp.
+
+### Fresha stays as the safety net and the cross-check
+
+- Visits in Fresha (completed) without a scan still become stamps at the next upload.
+- A scan and the Fresha line for the same visit (same client, same day, same card) are **one stamp**: the Fresha reference is attached to the visit that already exists.
+- After each upload, any **scanned or manual stamp with no completed appointment in Fresha** (after a grace period for the next upload) appears in "Needs attention", so a mistaken stamp is noticed and removed.
+- The decision that **Fresha Data Connector and other paid automation are out** (cost) makes this combination the main design: instant and free from the QR, complete and checked from the CSV.
+
+### Public wording at launch
+
+The loyalty section (section 7) gets one more step: "**Scan at the end of your treatment** and your stamp appears on your card".
+
