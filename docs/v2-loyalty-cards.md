@@ -1,6 +1,15 @@
 # Version 2: client login and loyalty cards
 
-Status: **requirements, research and strategy only, nothing built.** Version 1 (services menu with Fresha booking, Results, reviews, admin) is live on https://jessicarossibeauty.com. Version 2 starts after version 1 is accepted and the checks in section 4 are done.
+Status (26 Dec 2026): **requirements, research, security design and strategy are done; nothing is built yet and nothing will be built until the owner says go.** Version 1 (services menu with Fresha booking, Results, reviews, admin) is live on https://jessicarossibeauty.com.
+
+What changed in this revision (after the owner's answers of 25-26 Dec):
+
+- **SMS and Twilio are dropped.** Jessica found about 5 to 6 cents per verified login too expensive, and every client has WhatsApp.
+- **Login is phone number + password**, chosen by the client. The password is kept by Firebase Authentication (stored as a salted hash, free; neither we nor Jessica can read it).
+- **Access is activated by a one-time code that Jessica sends from her own WhatsApp** with one tap in the admin. The same flow resets a forgotten password. Cost: €0.
+- Every WhatsApp button on the site gets a ready-made message in English, a different one for each place, so the client only presses send.
+- New: a public **information section about the loyalty cards** (section 7), and the **new SVG logos** (section 8).
+- New: the **client record design and the rules for bad client-list records** (section 5).
 
 ## 1. What Jessica wants
 
@@ -11,36 +20,70 @@ Jessica's business card is a double-sided card. The **front is the same for ever
 | Eyebrows | The 5th eyebrow design is free. The card has 10 circles: 1, 2, 3, 4, **Free**, 6, 7, 8, 9, **Free**. | Does not include tinting. |
 | Waxing | The 10th waxing procedure is free. The card has 10 circles: 1 to 9, then **Free**. | Does not include lip, chin and nostril. |
 
-(To confirm with Jessica: the "Free" circle is itself the 5th / 10th visit, so the cycle is 4 paid visits then 1 free for eyebrows, 9 paid then 1 free for waxing. Does a client who holds both cards get both counters? Assumed yes.)
+(Confirmed: the "Free" circle is itself the 5th / 10th visit, so the cycle is 4 paid visits then 1 free for eyebrows, 9 paid then 1 free for waxing. A client who holds both cards gets both counters.)
 
 Wishes for the website:
 
-1. **Client login.** Each client has their **email address as the username**. No passwords to remember: the client types their email, receives a **6-digit one-time code** by email, and types the code to enter.
-2. **A page where the client sees their card(s)**, drawn like the physical card: numbered circles, and a **stamp with the logo and the date** appearing in the circle of every visit.
-3. **A history** of visits (date, service, which card it counted for).
-4. **Stamps must be automatic**, or as close to automatic as is really possible. Jessica does not want to stamp by hand, and the system must not depend on her checking it. See section 3 for what "as close as possible" means.
+1. **Client login.** The client's **mobile phone number is the username** and the client chooses a **password**. Getting access and resetting a password are done with a **code that Jessica sends on WhatsApp** (section 2). No SMS.
+2. **A page ("My card") where the client sees their card(s)**, drawn like the physical card: numbered circles, and a **stamp with the date** in the circle of every visit.
+3. **A history** of visits: **dates and which card only, never the treatment names** (privacy: someone looking over a shoulder or on a shared phone learns nothing about the treatments).
+4. **Stamps must be automatic**, or as close to automatic as is really possible (section 3).
 5. **A manual fallback in the admin panel**: add a stamp, remove a stamp, fix a date, see who is close to a free service. A safety net, never required.
+6. **Everything driven by taps.** The client and Jessica should never have to type a message, copy a code or work out what to do next: each screen has one obvious button, and each button opens WhatsApp with the message already written.
+7. **A public section about the loyalty cards** so that clients who do not know about them, and people browsing, find them attractive (section 7).
 
 ### Scale (from Jessica, December)
 
-In the 18 days to mid-December she had about **108 clients**, in an unusually busy end of year; she then closed her diary except **30 December**. So a normal month is probably a few dozen to 100 clients, and several appointments a day in busy weeks. Consequences:
+In the 18 days to mid-December she had about **108 clients**, in an unusually busy end of year; she then closed her diary except **30 December**. A normal month is probably a few dozen to 100 clients. Consequences:
 
 - Manual stamping would be a real chore in busy weeks, so the weekly import (section 3) is the main path and manual stamping is only the safety net.
-- Adding clients one by one is not acceptable: the client list is imported from Fresha (section 3, step 2).
-- The email-code login and the invitation emails stay far inside the free tiers of any email service.
-- December visits can be **backfilled** from a Fresha export at launch, if Jessica wants them to count (open question in section 5).
+- Adding clients one by one is not acceptable: the client list is imported from Fresha (section 5).
+- Access codes: one tap from Jessica per client who asks, about 10 seconds each, spread over months. Nothing is paid per login.
+- December visits are **backfilled** from a Fresha export at launch (decided: December 2026 counts).
 
-## 2. Login with a 6-digit code
+## 2. Login: phone number + password, activated with a WhatsApp code from Jessica
 
-- Firebase Authentication has **email link** sign-in (the email contains a link), but **no built-in 6-digit code by email** (from my knowledge of Firebase; check again before building). A 6-digit code needs a small piece of our own code:
-  1. The client enters their email on the site.
-  2. A Cloud Function checks that this email is in the `clients` collection, creates a random 6-digit code, stores only a hash of it with a 10-minute expiry and a limit of 5 attempts, and sends the email.
-  3. The client types the code. A second Cloud Function checks it and returns a Firebase **custom token**; the site signs the client in with it.
-- It needs an email-sending service of **our own** (for example Resend, SendGrid or Postmark; free tiers are enough) and the domain's email records (SPF/DKIM) so the codes don't land in spam. This is separate from Fresha's emails and is not affected by any Fresha limit (section 3).
-- The Firebase project is already on the **Blaze plan**, which Cloud Functions need. Cost expected to be close to nothing at this size.
-- Security rules: a client can only read their own card and visits; only the automatic importer (a Cloud Function) and Jessica's admin account can write stamps, never the browser of a client.
-- If a client's email is not in the list, the site answers the same way ("If this email is registered, a code was sent") so nobody can discover who is a client.
-- Privacy: this stores names, emails and visit history of clients. Needs a short privacy notice on the site and a way for a client to ask for deletion (GDPR, Ireland).
+### Why not SMS, and why not "anyone registers with number + password"
+
+- Firebase's built-in phone sign-in costs about $0.06 per SMS in Ireland (first 10 per day free, Blaze plan only), and as far as I know it sends the SMS before we can check the number against our client list, so anybody could make us pay by typing random numbers ("SMS pumping"). Twilio Verify is about $0.05 per verification plus channel fees. **Both rejected (cost and abuse).**
+- If anyone could register with just a number and a password, whoever registers first owns the account: a stranger who knows a client's number could see her visit dates and lock her out. A forgot-password form with only "number + new password" would let anyone reset anyone. **A registration or reset needs proof that the person is the client.**
+- The proof is a **one-time code that only Jessica can issue**, delivered by WhatsApp to that number. Receiving it also shows the person controls the number. It costs nothing because it is a normal chat message from Jessica's own phone, not a paid API.
+
+### The flows (all tap-driven)
+
+**A. First access ("Get my access")**
+
+1. On the "My card" page the client sees the login form and under it a big button **"I don't have access yet"**. Tapping it opens WhatsApp to Jessica with the message already written (section 6: "Access request").
+2. Jessica sees the message with the client's number. In the admin she opens the client (search by name or number; the "Access requests" list in section 9 makes this faster) and taps **"Send access code"**.
+3. The admin creates a one-time code and opens her WhatsApp with the client's chat and a ready message: *"Hi Ana! Here is your access to your loyalty card: <link>. Tap it and choose a password. Your code is 482913."* She only taps send.
+4. The client taps the link. The link opens the site on the "Choose your password" screen with the number and the code **already filled in** (carried in the part of the address after `#`, which browsers do not send to servers). The client types a password twice (with a show/hide toggle) and taps **"Create my access"**. The site then signs them straight in and shows their card.
+
+**B. Login afterwards:** number + password, plus a "Keep me signed in" default (Firebase keeps the device signed in for a long time). The client never needs Jessica again unless they forget the password.
+
+**C. Forgot password.** On the login form: **"Forgot password?"**. It opens a screen with the number field and a single button **"Ask Jessica for a reset code"** that opens WhatsApp with the message already written ("Reset request"). Jessica taps **"Send reset code"** on the client in the admin and sends the WhatsApp message with a link. The link opens "Choose a new password" (new password and confirm) with the number and code already filled in. This is the "enter number, new password, confirm" screen the owner asked for, made safe by the code that arrives with the link.
+
+**D. Jessica never sees or sets a password.** She only issues codes (and can switch a client's access off). A password typed by an admin would be seen by her and reused by clients elsewhere, so it is deliberately not offered.
+
+All failures use **one neutral wording** that never says whether a number is registered: for example *"We couldn't sign you in. If you need help, message Jessica on WhatsApp"* with the WhatsApp button. A wrong code, an expired code, an unknown number and a rate limit all look the same to the client.
+
+### How it works underneath (to confirm in Firebase's documentation when building)
+
+- **Firebase Authentication with email and password**, using a hidden address built from the phone number (for example `35385…@clients.jessicarossibeauty.com`; never shown, never used for email). The browser signs in with `signInWithEmailAndPassword`. Firebase stores the password hash and slows down repeated wrong attempts. Turn on **email enumeration protection** and a **password policy** (minimum 8 characters).
+- **Accounts are created only by a Cloud Function** (callable, with **App Check** enforced), never by the browser: it checks number + code, creates or updates the Auth user with the chosen password, and sets a **custom claim `clientId`** on it. Cloud Functions need the Blaze plan, which the project already has; the free allowance covers this volume.
+- **Authorisation comes from the claim, not from being logged in.** Firestore rules let a user read a card or visit only if `request.auth.token.clientId` matches the record. Anyone can create junk Auth accounts with the public Firebase key; they have no claim and can read nothing.
+- **Codes:** 6 digits, stored **hashed**, single use, valid for a limited time (7 days proposed, because the client may reply hours later), **locked after 5 wrong tries**, a new code replaces the old one, per-number and per-device rate limits on the function.
+- **If a client changes number:** the admin edits the phone on the client record, and the server updates the hidden login address. History stays, because the record has its own internal id (section 5).
+- **Browser is untrusted.** Firestore rules deny every write from the browser except the admin account; all sensitive actions happen in functions. Someone using the browser inspector can see the code of the site but gains nothing: no data is readable without a valid claim and no money is spent by anyone's clicks.
+- **Cost exposure:** no SMS and no per-message fees, so there is no way to run up a bill by guessing numbers. A Google Cloud **budget alert** is still set as a general safety net.
+- **Optional later:** the client adds a real email in "My card" so Firebase's free reset email works; automatic WhatsApp codes (below).
+
+### Optional later: automatic WhatsApp codes (about 1 cent each)
+
+Only if Jessica finds the manual taps annoying. Needs Meta's WhatsApp Business Platform (Cloud API), business verification and an approved "authentication" message template; Meta's price for Ireland was about €0.014 to €0.017 per code on third-party sources (to confirm on Meta's own rate card). A number normally cannot be used in the normal WhatsApp apps and on the Cloud API at once. Meta's "coexistence" feature allows both on one number, but **I could not confirm it is available in Ireland**, so Jessica's current number **+353 83 011 0511** must not be moved to the API** unless coexistence is confirmed. The safe route is a separate number (prepaid SIM or virtual number). Not part of the first release.
+
+### Privacy
+
+Stores name, phone number(s) and visit dates (plus, internally, the service group that counted: eyebrow or waxing). No email, no payment data. "My card" never shows treatment names. Needs a short privacy notice on the site and a way to ask for deletion (GDPR, Ireland). The client list and the check document contain real names and are **never committed to the repository**.
 
 ## 3. How to make the stamps (research and strategy)
 
@@ -49,17 +92,16 @@ The hard part is knowing, without Jessica typing anything, that a client **atten
 ### What I found (web research, to be verified with Jessica's own account)
 
 - **Fresha has no public API and no webhooks.** Several sources agree (the Fresha rows in [Supergood's API report card](https://supergood.ai/api-report-card/fresha), [Cotlet](https://cotlet.dev/integrations/fresha-api-mcp-server) and [Carly](https://www.usecarly.com/blog/fresha-api/)), and they say there is no developer program either. Most of these sources sell Fresha integrations themselves, so treat the claim with some care. Unofficial tools that log in to a Fresha account through a browser exist; they break easily, put her account at risk and probably go against Fresha's terms, so **not recommended**.
-- **Google Calendar sync does not carry the information we need.** [Fresha's help](https://fresha.com/help-center/knowledge-base/calendar/208-sync-your-fresha-calendar) says synced appointments show only the start and end times, with client and service details left out for privacy. Jessica believes names appear for online bookings, which needs checking on one real event. Either way, an event cannot tell us whether the client came (completed vs cancelled vs no-show) or which card the service counts for.
-- **Fresha's emails to the business probably cover only online bookings.** The business notification setting I found is tied to *online booking* notifications, so appointments Jessica creates herself most likely send her nothing (to confirm in Fresha Settings → Notifications). The emails sent to *clients* (confirmation, reminder, receipt) go to the client's inbox, not to us.
-- **Fresha's "50 emails" limit is about marketing emails only** (from a pasted AI-generated answer, to be checked on Fresha's pricing page and in Jessica's account): the Independent plan (about €14.95/month + VAT, one bookable person) includes 50 free *marketing* emails per month; confirmations, reminders, rescheduling notices and receipts are unlimited. Beyond 50, marketing emails are pay-as-you-go (about €0.02 each). Consequences: (a) the limit does **not** restrict any automation we want, since we need no marketing emails for stamping and our login codes go through our own email service; (b) it also is **not a data channel for us**: those emails go to clients; (c) it is useful for one thing: announcing the new client area to her clients through a Fresha marketing campaign (for example 108 clients is about 50 free + 58 x €0.02, roughly €1.20), or by sending our own email.
-- **Fresha has manual exports.** Sales → Appointments exports a CSV (PDF/XLSX also) for any date range, and the client list can be exported too ([export reports](https://www.fresha.com/en-GB/help-center/knowledge-base/reports/191-export-reports), [export client list](https://www.fresha.com/en-GB/help-center/knowledge-base/clients/58-export-your-client-list)). I found nothing about scheduled or automatic exports.
-- **Fresha's own Client Loyalty add-on** ([overview](https://www.fresha.com/help-center/knowledge-base/clients/101619-client-loyalty-overview)): points and tiers, clients enrolled automatically when they book, balance in the Fresha Wallet. Paid per Fresha's pricing page. Points based, so it may not reproduce "every 5th eyebrow design is free, without tinting" exactly. No development needed, but the card would live in Fresha, not on our website.
-- **Fresha Data Connector** (paid reporting add-on). Per one source it is read-only reporting. Availability and price for a one-person salon unknown.
-- **Zapier / Make:** my search did not confirm a Fresha app. Check Zapier's site and Fresha's integrations list.
+- **Google Calendar sync does not carry the information we need** ([Fresha's help](https://fresha.com/help-center/knowledge-base/calendar/208-sync-your-fresha-calendar): only start and end times). **Dropped.**
+- **Fresha's emails to the business probably cover only online bookings**, and the emails to clients go to the client's inbox. Not a data channel.
+- **Fresha's "50 emails" limit is about marketing emails only** (to check on Fresha's pricing page): it does not restrict any automation we need, and it is useful for one thing: announcing the new client area through a Fresha marketing campaign (about 50 free, then about €0.02 each), or by WhatsApp.
+- **Fresha has manual exports.** Sales → Appointments exports a CSV for any date range, and the client list can be exported too ([export reports](https://www.fresha.com/en-GB/help-center/knowledge-base/reports/191-export-reports), [export client list](https://www.fresha.com/en-GB/help-center/knowledge-base/clients/58-export-your-client-list)). Nothing found about scheduled or automatic exports.
+- **Fresha's own Client Loyalty add-on** ([overview](https://www.fresha.com/help-center/knowledge-base/clients/101619-client-loyalty-overview)): points and tiers, paid, and the card would live in Fresha, not on our website. Probably cannot reproduce "every 5th eyebrow design is free, without tinting" exactly.
+- **Fresha Data Connector** (paid reporting add-on) and **Zapier / Make:** not confirmed for a one-person salon.
 
 ### The core problem
 
-Fresha is the only complete and trustworthy record of who came: it knows an appointment was *completed* rather than cancelled or a no-show, and it contains the appointments Jessica creates herself. Everything that watches Fresha from outside (Google Calendar, notification emails) sees at best the online bookings. If we built on those, some clients would get stamps and others would not, and nobody would know why. So there are only three honest routes to "no manual work":
+Fresha is the only complete and trustworthy record of who came: it knows an appointment was *completed* rather than cancelled or a no-show, and it contains the appointments Jessica creates herself. So there are only three honest routes:
 
 | Route | Effort for Jessica | Covers all bookings? | Matches the printed cards? |
 |---|---|---|---|
@@ -67,81 +109,179 @@ Fresha is the only complete and trustworthy record of who came: it knows an appo
 | 2. **Fresha CSV import into our admin** | About 30 seconds a week | Yes | Yes |
 | 3. Unofficial login to her Fresha account | None | Yes | Yes, but fragile and risky: **rejected** |
 
-### Strategy (decided as the working plan, subject to the checks in section 4)
+### Strategy (decided)
 
 1. **Build the CSV import first (route 2).** In admin, Jessica uploads the appointments export whenever she likes (weekly is enough). The system stamps every appointment Fresha marks as **completed**; cancelled and no-show get no stamp. Each Fresha appointment has a reference number, so re-uploading overlapping dates never double-stamps.
-2. **Seed the client list from Fresha's client export** (name, email), so nobody types 100+ emails by hand. The same list is what the login code is checked against; new clients appear with the next import.
+2. **Seed the client list from Fresha's client export** (name and mobile number; no email is imported), as described in section 5.
 3. **Keep one-tap manual stamping in admin**: corrections, paper-card clients, a client who asks "where is my stamp?".
-4. **Calendar or email feed only if it proves worth it.** It would give instant stamps for online bookers, but the CSV is still needed for the rest. Skipped unless the weekly upload turns out to be annoying.
-5. **Route 1 stays a decision for Jessica.** If the Fresha loyalty add-on is cheap and she accepts points instead of the printed-card design, it needs no development at all.
-6. If Fresha support confirms a scheduled export, a Data Connector or an integration that works for her plan, the weekly upload becomes fully automatic with the same importer behind it.
+4. If Fresha support confirms a scheduled export or a working integration, the weekly upload becomes automatic with the same importer behind it.
 
 ### Questions every option has to answer
 
-- **Did the client actually come?** Use Fresha's status (completed only). A no-show or cancelled appointment must not stamp; the manual list lets Jessica remove a stamp.
-- **Which card does a service count for?** A mapping in the admin: services that count for the eyebrow card (eyebrow design, not tinting) and for the waxing card (all waxing except lip, chin and nostril). The service names come from the menu we already have; unknown names in an export are listed for Jessica to map once.
-- **Who is the client?** Decided: the **email is the username and the key**, because several clients share the same name. If the appointments export has no email, match by name (and phone if present) against the client list, and ask Jessica to confirm when the match is unsure (two clients with the same name, a name spelled differently).
-- **Several services in one booking** (eyebrow design plus tint, two waxing areas): one stamp per visit per card, not per service. Rule to confirm.
+- **Did the client actually come?** Fresha status "Completed" only. A no-show or cancelled appointment never stamps; the admin lets Jessica remove a stamp.
+- **Which card does a service count for?** A setting per service in the admin (rules in section 11). Unknown service names in an export are listed for Jessica to classify once.
+- **Who is the client?** The appointments export has only a name (no phone, no id), so the name is matched against the client list (section 5), never guessed.
+- **Several services in one booking:** one stamp per card per visit.
 - **No double stamps:** each appointment's Fresha reference is the unique id of the visit.
 
-## 4. Checks before building (about 15 minutes in total)
+## 4. What the real appointments export shows
 
-1. **Export one CSV.** Jessica exports last month from Sales → Appointments, and the client list. We check the columns: client name, email or phone, service, status, date and a unique reference. This decides whether route 2 works as designed.
-2. **Check the loyalty add-on:** price, and whether it supports "every 5th is free" with exclusions.
-3. **Ask Fresha support:** (a) is there a scheduled or automatic export? (b) does the Data Connector or a Zapier-type integration exist for her plan? (c) do appointments she creates herself trigger any email or webhook to her? (d) confirm the 50-email limit is marketing only.
-4. **Confirmed by Jessica (24 Dec):** appointments she creates herself do **not** reach her Google Calendar (only online bookings do), but they **do** send the confirmation email to the client. So the Google Calendar feed is dropped: it misses most appointments.
-5. **Is every finished appointment marked completed (checked out) in Fresha?** If she leaves appointments as "booked", the export has no reliable "attended" signal.
-6. **Do all clients have an email in Fresha**, and how are same-name clients told apart (email, phone, client id) in the appointments export?
-7. **How does she record the free service** (the 5th eyebrow design / 10th waxing) in Fresha, so the importer does not count it as a normal paid visit or miss it?
+Jessica sent a real export (24 Nov to 23 Dec 2026: 185 lines, kept outside the repository because it contains client names):
 
-## 5. Card design (from the sketch, December)
+- **Columns:** appointment ref., client, team member, status, created date, scheduled date, cancelled date, category, service, duration, created by, net sales, cancellation reason, fees, prepayments. **No email, phone or client id: the client is a name only.**
+- **Names are messy:** 94 different name strings in a month, 39 with a trailing space, 44 ending in "Cliente", many with a first name only.
+- **Statuses:** Completed 144, Cancelled 32, New 7, No Show 2. Only Completed stamps. Cancelled includes many "Cancelado automaticamente - cliente não confirmou".
+- **One line per service**, each with its own reference: the 144 completed lines are only **97 visits** (client + day).
+- **Forgotten checkouts are visible:** 7 lines still "New" with a date in the past. Extra feature: an **"Appointments still open" warning** after each upload, listing past appointments that are neither completed, cancelled nor no-show, so she can complete them in Fresha. The next upload stamps them (same reference).
+- **Free services show as net sales 0** (12 completed lines), but 0 also appears in other situations and many prices are discounted. So the price is only a **check**; the free circle is decided by position.
+- **Service names:** Fresha prints "Eyebrows shape wax" (our menu says "Eyebrow shape wax"), trailing spaces, accents, a "Threading" category. The mapping uses the **normalised Fresha name**.
 
-The sketch shows both cards (a pink background with 10 numbered circles) in an empty template version and a fully stamped sample, plus four 15 x 15 mm stamp templates: regular stamp (red) and free stamp (purple), each without and with a date.
+## 5. The client list: records, rules and what the real export shows
 
-Decisions taken from the sketch:
+### What the real client list contains (export of 24 Dec, 439 records, kept outside the repository)
 
-- **The free visit is a circle of its own.** Eyebrows: circles 1-4 regular, **5 free**, 6-9 regular, **10 free**. Waxing: circles 1-9 regular, **10 free**. When all 10 circles are full the client starts a new card; the finished one stays in the history. (This answers the earlier question about the free visit counting.)
-- **Date format DD/MM/YY**, written underlined at the bottom inside the circle, under the logo.
-- **Stamp colour chosen by the system:** red for a regular circle, purple for a free circle.
+| Finding | Records | Note |
+|---|---|---|
+| Valid mobile numbers (Irish 08x, Brazilian) | 413 | normalised to international format on import |
+| Foreign numbers (ES, FR, IT, UK, TR, PL, UY, CL, US, AR) | 16 | not a problem |
+| No mobile number | 3 | |
+| Landline numbers | 7 | cannot receive WhatsApp |
+| Test records ("Eu Teste" is Jessica's own number, Everson Eder, Jane Doe, John Doe) | 4 | ignored |
+| Business-like names (Dental, Tattoo, Advogado, Passion Beauty...) | 48 | keyword guess, nothing deleted |
+| Odd names (emoji, a phone number as the name) | 7 | |
+| Same phone on two records | 3 pairs | different names, so they merge by phone without causing name ambiguity |
+| Same name with different phones | 13 groups | the only source of ambiguity |
 
-How it will be built:
+Origin: 369 records came from one bulk import on 26 Aug 2026, 67 are walk-ins, 1 from Fresha Marketplace, 2 blank. 45 have an email. 249 names end in "Cliente". Country prefixes: 379 Irish, 41 Brazilian, the rest other.
 
-- The card template image is the background; each stamp is placed over its circle at a position measured in **percent of the card width**, so it scales on any screen. The numbers stay faintly visible under the stamp, as in the sample (the stamp is blended over the background).
-- The stamp is a transparent image (**PNG or SVG**, red and purple versions, no date). The **date is live text** drawn on top, never baked into the image, so it is always the real visit date.
-- **Hand-stamped look:** a small tilt per stamp. The angle must be **fixed per visit** (derived from the visit's id), not random on each page load, or stamps would move every time the page opens. Start at about ±15° (the sketch suggested ±25°, which makes the date harder to read), tune by eye; a very small position offset can be added too. Easy to turn off.
-- **Small screens:** on a phone a circle is about 60 px wide, so the date is tiny. Tapping a stamp shows the visit (date, service) in larger text, and the history list below the card repeats it.
-- **Artwork needed:** the stamp logo as transparent PNG/SVG in red and purple (the sketch is flattened and cannot be used as is) and the two card backgrounds (with and without numbers if possible).
+**Matched against the appointments of 24 Nov to 23 Dec:** 86 different clients completed a visit. 82 match exactly one client, **4 are ambiguous** (Liza Campos, Valeria Romero Cliente, Bianca Carvalho Cliente, Marley Cliente), none is unmatched; 136 of the 144 completed lines resolve automatically. Only 1 of the 86 had another problem (no mobile number). **So Jessica does not need to clean Fresha.** A Word document with the details for Jessica was produced (kept outside the repository, it holds real names).
 
-## 6. Pieces to build (rough order)
+### Client record: its own internal id
 
-1. Data: `clients` (name, email, cards held, created date), `visits` (client, date, service, card, source: `import` / `manual`, Fresha appointment reference), settings for which services count for which card.
-2. Admin: "Clients" tab (import from Fresha, add / edit / delete, search, cards and history), CSV appointments import with a preview before it stamps, manual stamp and un-stamp.
-3. Email code login (two Cloud Functions + email service) and rules so each client can only read their own data.
-4. Client page "My card": the two cards drawn like the printed ones with logo stamps and dates, history list, "X visits to your free eyebrow design".
-5. Optional automation (feed, scheduled export or loyalty add-on) once the checks show what is available, plus a log Jessica can look at.
-6. Privacy notice, deletion on request, tests with a few real clients, then an announcement to clients (Fresha marketing email or our own).
+`clients/{clientId}`: the **id is an internal identifier**, not the phone number, so a client who changes number keeps their cards and history. Fields: first name, last name (or display name), Fresha name exactly as in the exports, **phone numbers** (a list; one is the main, normalised E.164, e.g. +353851234567), status (below), access state (none, active, switched off), linked Auth user, notes, created date. The website greeting strips a trailing "Cliente". `cards` and `visits` point to the `clientId`.
 
-## 7. Open questions for Jessica
+### Rules so that bad records never bother Jessica
 
-Sent to her as a short plain-language list (24 Dec). The ones that matter most: (1) does she always mark an appointment as finished in Fresha, (2) how does she record the free service in Fresha, (3) a sample export of appointments and clients. Also asked: is there an automatic export, how many clients have no email, whether every client gets a card automatically or only on request, privacy OK, paper cards and December visits, one stamp or two for several waxing areas in one visit, and eyebrow design plus tint counting as one eyebrow stamp.
+- **The phone number is the identity.** Two records with the same number are merged automatically.
+- **Same name, different numbers** stay separate. The first time an appointment appears under such a name, Jessica is asked once to pick the right client; the choice is remembered. If the numbers differ by a single digit (like Liza Campos) the admin suggests "probably the same person".
+- **Every record is imported as a "contact".** A contact becomes a **"client"** (it gets a card) at its first completed appointment, or when Jessica adds or promotes it in the admin. Contacts never get access to the site.
+- **Records with a problem** (no mobile, landline, business-like name, odd name) are never deleted and never lose stamps. They simply **cannot get website access** until fixed, because a code cannot be sent to them.
+- **Test records are "ignored"**: no card, never listed.
+- **"Needs attention" list in the admin:** shows only the problem records that have a **real completed appointment** or a **client who asked for access** (the case where a client really wants an account). Jessica fixes them one at a time: add the right number, pick between duplicates, or mark as ignored. If nobody is affected, the list is empty.
+- **Jessica is not asked to clean Fresha.**
 
-Confirmed by the owner (24 Dec): **stamps never expire** (digital, nothing to lose). **Each service stamps only its own card**: an eyebrow design adds one stamp to the eyebrow card only; waxing adds one to the waxing card only; a visit with both an eyebrow design and a qualifying waxing adds one stamp to each card. Services that count for neither card (tinting alone, lip/chin/nostril alone) add nothing. A card appears for a client automatically at their first qualifying visit.
+## 6. WhatsApp messages (prefilled, one per place)
 
-Rules in detail (owner, 24 Dec):
+The site's WhatsApp number is +353 83 011 0511 (in `site-config.js`). Today the buttons send "Hello Jessica Rossi Beauty!" or "Hello! I would like to know more about your treatments.", which a client will not send as it is. New rule: **every button sends a friendly, complete message in English that says the client comes from the website** (so Jessica can credit the site), and **each place has its own wording** so Jessica can tell from which button the client came, and the client only presses send. Option A (the owner's choice) is the base:
 
-- **What counts:** a stamp is earned by a *full-priced* service. **Eyebrow card:** eyebrow design counts; tinting does **not**. **Waxing card:** waxing counts, but **lip, chin and nostril do not** (too cheap: a client could collect ten of them and pick the most expensive wax for free). A visit with only excluded services adds nothing; a visit with an excluded service plus a counting one adds one stamp for the counting one. Which services count is a setting on each service in the admin, so it can be changed without code.
-- **The free visit is a booking like any other**, in Fresha, with the price at €0 for that service. It takes the Free circle. The importer decides "free" by **position** (5th and 10th eyebrow circle, 10th waxing circle), and uses the €0 price only as a check: a warning in admin if the free circle was charged, or a €0 service lands on a normal circle.
-- **Services that belong to no card** (massage, facial, lash lift...) never stamp. Example: 5th eyebrow design (free) plus a relaxing body massage in the same visit: the eyebrow card gets its Free stamp, the massage is paid normally and stamps nothing.
-- **Two cards in one visit are independent.** Example: client on eyebrow 4 and waxing 8 books an eyebrow design and one waxing together: the eyebrow card gets circle 5 (Free, no charge for the design) and the waxing card gets circle 9 (paid normally, the 10th is next time).
-- **Full card:** when the last circle (the 10th) is stamped, the card is closed and kept in a **history of completed cards** (the client sees how many they have completed), and a new blank card of the same kind starts at the next qualifying visit. Note the eyebrow card has **two** Free circles (5th and 10th): the card does not close at the 5th, it closes at the 10th. **Confirmed by the owner (24 Dec):** the two rows only exist to use the printed paper well; the rule is simply "every 5th eyebrow design is free", and on paper the client threw the full card away and asked for a new one. The digital card keeps the two-row design of the sketch and, being digital, wastes nothing.
-- **Menu items to classify** (names from the current menu): *Eyebrow design with tint* (counts as an eyebrow design?), *Eye combo* (design with tint + eyelash tint: counts?), *Eyebrow shape wax* (waxing card or eyebrow card or neither?), *Eyebrow tint* and *Eyelash tint* (no), *Lip wax*, *Chin wax*, *Nostril wax* (no), all other waxes (yes; to confirm for Full face wax and Side of face wax).
+| Place | Message |
+|---|---|
+| Floating button (widget) | Hi Jessica Rossi Beauty! I found you on your website and I'd like to know more about your treatments. |
+| Footer | Hi Jessica Rossi Beauty! I found you on your website and I have a question. |
+| Location section | Hi Jessica Rossi Beauty! I found you on your website and I'd like to ask about visiting you in Temple Bar. |
+| Gift card | Hi Jessica Rossi Beauty! I found you on your website and I'd like to buy a gift card. |
+| Loyalty cards section | Hi Jessica Rossi Beauty! I saw the loyalty cards on your website and I'd like to know more. |
+| Access request (My card) | Hi Jessica! I'd like access to my loyalty card on your website, please. |
+| Reset request (Forgot password) | Hi Jessica! I forgot the password for my loyalty card on your website. Could you send me a reset code, please? |
 
-Defaults used unless she says otherwise: no stamp for cancelled or no-show; the login email's *Reply-To* is her usual business contact address, so a client who presses Reply reaches her (the login codes are sent from a no-reply style address of our own).
+The wording can be tuned; what matters is that the texts differ. Later, per-treatment buttons could add the treatment name ("...I'd like to ask about Hollywood wax"). The tap on the button itself can also be counted, but it does not prove a message was sent, so the wording is the better signal. All messages live in one place in the code (a small table), so changing a sentence is one edit.
 
-Still open:
+## 7. Public information section about the loyalty cards
 
-- Should visits before launch (for example the busy December) be backfilled from Fresha, or does everyone start from zero?
-- What happens to the stamp of a cancelled or no-show appointment? (Proposed: none.)
-- Does a stamp need to expire (cards valid for a year)?
-- Can she accept the monthly cost of an email service and (if chosen) the Fresha loyalty add-on?
-- Is a weekly 30-second upload acceptable if nothing fully automatic exists?
+Goal: clients who have never done an eligible treatment, and new people browsing, see why it is worth coming. A section on the site (placement decided when building; likely after the services menu on the home page, plus a link from the menu and the footer) with:
+
+- A short heading and one line: "Your 5th eyebrow design is on us" / "Every 10th wax is on us".
+- The two cards drawn as in the artwork, with a few sample stamps (and the free circles in purple), so the idea is understood at a glance.
+- The rules in plain words: how many visits, what counts, what does not (tinting; lip, chin and nostril), that **stamps never expire**, that a **new card starts automatically** when one is full, that earlier visits since December count.
+- Two buttons: **"Ask Jessica about it"** (WhatsApp, "Loyalty cards section" message) and **"See my card"** (goes to the login).
+- Optional small badge on eligible services in the menu ("Counts for your eyebrow card"). To decide when the menu is touched.
+
+This section is **public, needs no login and no Cloud Function**, so it can be released **before** the login, even before the stamps exist, as an announcement.
+
+## 8. Logos (new SVG files received 26 Dec)
+
+Two SVG versions of the Jessica Rossi Beauty logo were supplied: a **horizontal** one (viewBox 7051828 x 1645860, ratio about 4.3:1) and a **vertical / stacked** one (viewBox 4470000 x 2767374, ratio about 1.6:1: the script mark above the name and the line below). Plan: use the **vertical logo in the footer**, and consider the horizontal one for the header and the admin if it fits better than the current image.
+
+Notes for when this is applied:
+
+- Both files use a gradient with the same internal id (`id0`), so they must be loaded as **images (`<img src>`)**, not pasted inline in the same page, or the gradients could clash.
+- The lettering is **black** with a purple script mark: check how it reads on the footer's background colour (a light version may be needed on a dark footer).
+- Files are CorelDRAW exports with a DOCTYPE and metadata; a quick clean-up (remove the DOCTYPE, keep the viewBox, add a `title`) is optional and keeps the size small.
+- This is a Version 1 UI change, independent of the loyalty cards.
+
+## 9. Admin panel for the loyalty system
+
+- **Client page:** search by name or number; see the card(s), the visit history and the access state; add or remove a stamp; enter paper-card starting stamps; edit name and phone numbers; mark as ignored.
+- **"Send access code" / "Send reset code"** buttons: create the one-time code and open WhatsApp to the client's number with the ready message and link (section 2). They work on her phone or on desktop with WhatsApp Web.
+- **"Switch access off"** (a lost phone, a request to leave) and **"Delete my data"** for GDPR requests.
+- **"Access requests" list (optional):** when a client enters their number on the login page and taps "I don't have access yet", the site (through a protected function, only for known numbers, rate limited) records a request that appears in the admin with the client's name and a **one-tap "Send code"** button, so Jessica does not need to search. It is a convenience only: the WhatsApp message is the real request, and the page shows the same neutral text whether the number is known or not.
+- **Import screens:** client list and appointments (with a preview before saving), "Needs attention" and "Appointments still open" (sections 4 and 5).
+- **Who is close to a free service** (for example "2 left").
+
+## 10. Card design
+
+Artwork received (24 and 25 Dec), as **SVG**: both card backs, the regular stamp (red) and the free stamp (purple), with no date. The earlier 148 px PNG stamps are replaced. Files supplied: `eyebrow-loyalty-card-back-svg.svg`, `waxing-loyalty-card-back-svg.svg`, `regular-stamp-no-date-svg.svg`, `free-stamp-no-date-svg.svg` (the original files are kept outside the repository until the build copies the final ones in).
+
+Facts measured from the card SVGs (both are 1075 x 720 px, viewBox 6950671 x 4659241, ratio about 1.49, the same as the old 895 x 600 image; the card text is converted to outlines, so no fonts are needed):
+
+- Circle centres, as a share of the card: **x = 13.4 %, 31.8 %, 50.1 %, 68.5 %, 86.9 %** (five per row); **y = 43.4 % (row 1) and 70.6 % (row 2)**. Circle diameter about **14.4 % of the card width**. Circles are numbered left to right, row 1 then row 2.
+- Stamps are 177 x 177 px SVGs: regular red `#DD0000`, free purple `#AC2683`, with a soft pink fill.
+
+Decisions:
+
+- **The free visit is a circle of its own.** Eyebrows: circles 1-4 regular, **5 free**, 6-9 regular, **10 free**. Waxing: circles 1-9 regular, **10 free**. When the 10th circle is stamped the card closes into the history and a new one starts (the eyebrow card does **not** close at the 5th).
+- **Date format DD/MM/YY**, as **live text** at the bottom of the circle, never baked into the image. Stamp colour chosen by the system: red for a regular circle, purple for a free circle.
+- **Hand-stamped look:** a tilt of about ±15° per stamp, **fixed per visit** (derived from the visit id, not random at each load), and optionally a tiny position offset. Easy to turn off.
+- **Small screens:** a circle is about 60 px on a phone, so **tapping a stamp** shows a larger view of the date (date only, no treatment). The history list below the card repeats dates and which card.
+- **Privacy:** no treatment names anywhere on "My card".
+- The numbers stay faintly visible under the stamp, as on the sample.
+
+## 11. Rules of the cards (confirmed by the owner, 24-25 Dec)
+
+- **What counts:** a stamp is earned by a *full-priced* service. **Eyebrow card:** eyebrow design counts; tinting does **not**. **Waxing card:** waxing counts, but **lip, chin and nostril do not**. A visit with only excluded services adds nothing; with an excluded service plus a counting one it adds one stamp for the counting one. Which services count is a setting in the admin, so it can change without code.
+- **The free visit is a booking like any other**, in Fresha, with the price at €0 for that service. It takes the Free circle. The importer decides "free" by **position**, and uses the €0 price only as a check: a warning if the free circle was charged, or a €0 service lands on a normal circle.
+- **Services that belong to no card** (massage, facial, lash lift...) never stamp.
+- **Two cards in one visit are independent** (eyebrow 5 free plus waxing 9 paid, for example).
+- **One stamp per card per visit**, never two on the same card in the same visit. A visit is one client on one day.
+- **Each service stamps only its own card.** Stamps **never expire**. A card appears for a client automatically at their first qualifying visit. **Paper stamps count** (typed in by Jessica) and **visits since December 2026** are imported.
+- **Services classified by Jessica** (names as Fresha prints them):
+  - **Eyebrow card:** Eyebrow design, Eyebrow design with tint, Eye combo, and **Eyebrows shape wax**.
+  - **Waxing card:** all other waxing (Hollywood, Brazilian, Californian, Full leg, Half leg, Full arm, Underarm, Full face, Side of face...).
+  - **No card:** Lip wax, Chin wax, Nostril wax, Lip threading, tinting on its own, lash lift, facials, massage, radiofrequency, lymphatic drainage.
+- No stamp for cancelled, no-show or still-open ("New") appointments.
+- **Data we keep:** name, mobile number(s), visit dates (and which card each counted for). No email, no payment data.
+
+## 12. Pieces to build (rough order)
+
+**Phase 0: website tweaks, no login and no database changes (can be released first)**
+
+1. The new WhatsApp messages (section 6): one table of messages, different per place, including gift card.
+2. The public loyalty cards section (section 7), with the two cards drawn from the SVGs.
+3. The new SVG logos (section 8).
+
+**Phase 1: manual upload, no client login yet**
+
+4. Firestore: `clients` (internal id, names, phones, Fresha name, status, access state, linked user), `cards` (client, type, number, open or closed), `visits` (client, card, circle, free yes/no, date, service group, Fresha appointment reference, source `import` or `manual`), settings (which Fresha service names count for which card, import cut-off date 1 December 2026), `accessCodes` (hashed, server only). Rules: browser writes denied except admin.
+5. A pure, tested module that reads the Fresha CSV (UTF-8, quoted fields, dates like "23 Dec 2026, 5:00pm", names normalised) and works out the stamps. Tested offline with a made-up CSV (real files are never committed).
+6. Admin "Loyalty" area (section 9): imports with preview, client page, manual stamps, paper-card entry, "Needs attention", "Appointments still open".
+7. Card drawing: the SVG card as background, stamps placed by the percentages in section 10, live dates, fixed tilt.
+
+**Phase 2: client access**
+
+8. Cloud Functions (code redeem and password setting, claim `clientId`, rate limits, App Check), the "Send access code" / "Send reset code" admin buttons, the login, "Choose your password", "Forgot password?" and "My card" pages, rules based on the claim.
+9. Privacy notice, deletion on request, tests with a few real clients, then the announcement to clients (WhatsApp broadcast or a Fresha marketing email).
+
+**Phase 3 (only if worth it):** automatic import if Fresha offers a scheduled export; automatic WhatsApp codes (section 2) if the manual taps are annoying.
+
+## 13. Decisions and what is still open
+
+**Decided** (owner, 24-26 Dec): no SMS and no Twilio; phone number + password with a code sent by Jessica on WhatsApp; Jessica never sees passwords; neutral wording that never confirms whether a number is registered; client record with its own id and phone as a field; no treatment names on "My card"; every WhatsApp button with its own prefilled message (option A wording); information section about the loyalty cards; new SVG logos with the vertical one in the footer; the weekly CSV import; every client gets a card automatically; December 2026 counts; the card rules in section 11.
+
+**Still open or to check**
+
+- Jessica's answers to the earlier question list (the owner will ask later): one December waxing visit had four lines at €0 (gift, voucher or pack? does it count? when waxing is free, is it one service or the whole visit?); does **eyebrow threading** count for the eyebrow card (lip threading is assumed not to); which countries clients' phones come from (the importer accepts +353, +55 and others anyway).
+- Reply from Fresha support about automatic export.
+- Technical points to confirm in the official documentation when building: App Check with callable functions, Auth password policy and email enumeration protection, custom claims, how long to keep the sign-in.
+- Automatic WhatsApp codes: Meta's own rate card for Ireland, and whether coexistence is available in Ireland (only if we ever go that way).
+- Where exactly the loyalty section goes on the home page, and whether the footer background suits the black lettering of the logo.
+- The Fresha confirmation email says free cancellation at any time, which may contradict the site's policy (to align in Fresha's settings).
