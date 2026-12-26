@@ -374,7 +374,7 @@ Three admin-only places in Firestore. **Nothing is public** (names and phone num
 
 **Not done yet in this tab:** access codes and "Switch access off" (Phase 2, they need the login), the cross-check of QR and manual stamps against Fresha (Phase 3), "who asked for access" in Needs attention.
 
-**To use it, the rules must be published** (`firebase deploy --only firestore:rules`). They are project-wide, not per branch, but additive: only the new collections and `settings/loyalty` are opened to the admin. Until then the tab shows a message saying the rules are not published.
+**The rules were published on 27 Dec 2026** (`firebase deploy --only firestore:rules`, nothing else was deployed). They are project-wide, not per branch, but additive: only the new collections (`clients`, `visits`, `dismissals`) and `settings/loyalty` are opened, to the admin only. Checked live afterwards: the public menu still reads (200) and the four new places answer 403 to the public. The tab itself is only on the `v2-loyalty` branch; the live site's hosting has not been redeployed, so it does not show the tab yet (try it on localhost with `npm run serve`, then sign in at /admin).
 
 ### What the Fresha upload may and may not do to Jessica's manual fixes (decided 27 Dec)
 
