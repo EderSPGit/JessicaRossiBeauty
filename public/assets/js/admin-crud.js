@@ -279,7 +279,6 @@ function boot() {
     root: $("#ly-root"),
     store: createFirestoreStore({ db }),
     todayIso: () => { const t = clinicToday(CLINIC.timeZone); return `${t.y}-${pad2(t.m)}-${pad2(t.d)}`; },
-    years: () => [...new Set([2026, clinicToday(CLINIC.timeZone).y])],
     toast, busy, confirmDialog,
     ownPhones: [normalizePhone(SITE.whatsappNumber)?.e164].filter(Boolean),
   });

@@ -4,7 +4,7 @@
 // The screens are in loyalty-client.js (one client) and loyalty-import.js (the Fresha uploads). Nothing here talks to
 // Firestore directly: everything goes through `store` (loyalty-firestore.js, or tests/helpers/memory-store.mjs).
 //
-//   const loyalty = initLoyaltyAdmin({ root, store, todayIso, years, toast, busy, confirmDialog, ownPhones });
+//   const loyalty = initLoyaltyAdmin({ root, store, todayIso, toast, busy, confirmDialog, ownPhones });
 //   loyalty.start();   // starts listening to the data, the first time the tab is opened
 //   loyalty.stop();    // when the person signs out
 import { h } from "../utils.js";
@@ -14,23 +14,26 @@ import { clientProblems, formatPhone, normalizePhone } from "../lib/loyalty-clie
 import { chip, problemChips, progressText, STATUS_LABEL, panel, heading, errorBox, showError } from "./loyalty-ui.js";
 import { createClientView } from "./loyalty-client.js";
 import { createImportView } from "./loyalty-import.js";
+import { createPendingView } from "./loyalty-pending.js";
+import { countDecisions } from "./loyalty-preview.js";
 
 const MAX_ROWS = 100;
 
-export function initLoyaltyAdmin({ root, store, todayIso, years, toast, busy, confirmDialog, ownPhones = [] }) {
-  const state = { clients: [], visits: [], dismissals: [], settings: { since: "2026-12-01", serviceCards: {}, nameLinks: {} }, ready: false, byClient: new Map(), clientById: new Map() };
+export function initLoyaltyAdmin({ root, store, todayIso, toast, busy, confirmDialog, ownPhones = [] }) {
+  const state = { clients: [], visits: [], dismissals: [], pending: [], settings: { since: "2026-12-01", serviceCards: {}, nameLinks: {} }, ready: false, byClient: new Map(), clientById: new Map() };
   let stop = null;
   let current = null; // { name, arg, view: { el, update } }
 
-  const ctx = { state, store, toast, busy, confirmDialog, todayIso, years, ownPhones, go: (name, arg) => show(name, arg) };
+  const ctx = { state, store, toast, busy, confirmDialog, todayIso, ownPhones, go: (name, arg) => show(name, arg) };
 
   const nav = h("div", { class: "flex flex-wrap gap-2", role: "group", "aria-label": "Loyalty screens" });
   const body = h("div", { class: "mt-6" });
   root.replaceChildren(nav, body);
 
-  const NAV = [["clients", "Clients"], ["import", "Import from Fresha"]];
+  let decisions = 0; // how many names and treatments wait for a decision
+  const NAV = [["clients", "Clients"], ["pending", "To decide"], ["import", "Import from Fresha"]];
   function renderNav() {
-    nav.replaceChildren(...NAV.map(([name, label]) => h("button", {
+    nav.replaceChildren(...NAV.map(([name, baseLabel]) => [name, name === "pending" && decisions ? `${baseLabel} (${decisions})` : baseLabel]).map(([name, label]) => h("button", {
       type: "button",
       "aria-pressed": String(current?.name === name || (name === "clients" && current?.name === "client")),
       class: "rounded-full border px-4 py-2 text-sm font-medium transition aria-pressed:border-plum-700 aria-pressed:bg-plum-700 aria-pressed:text-blush-50 border-plum-300 text-plum-800 hover:bg-plum-100",
@@ -39,7 +42,7 @@ export function initLoyaltyAdmin({ root, store, todayIso, years, toast, busy, co
   }
 
   function show(name, arg) {
-    const view = name === "client" ? createClientView(ctx, arg) : name === "import" ? createImportView(ctx) : createClientsView(ctx);
+    const view = name === "client" ? createClientView(ctx, arg) : name === "import" ? createImportView(ctx) : name === "pending" ? createPendingView(ctx) : createClientsView(ctx);
     current = { name, arg, view };
     body.replaceChildren(view.el);
     renderNav();
@@ -51,12 +54,15 @@ export function initLoyaltyAdmin({ root, store, todayIso, years, toast, busy, co
     state.clients = data.clients;
     state.visits = data.visits;
     state.dismissals = data.dismissals ?? [];
+    state.pending = data.pending ?? [];
     state.settings = data.settings;
     state.ready = Object.values(data.ready ?? {}).every(Boolean);
     state.byClient = new Map();
     for (const visit of state.visits) state.byClient.set(visit.clientId, [...(state.byClient.get(visit.clientId) ?? []), visit]);
     state.clientById = new Map(state.clients.map((client) => [client.id, client]));
     if (current?.name === "client" && !state.clientById.has(current.arg) && state.ready) { show("clients"); return; } // the client was deleted
+    decisions = countDecisions(ctx);
+    renderNav();
     current?.view.update();
   }
 
@@ -76,7 +82,7 @@ export function initLoyaltyAdmin({ root, store, todayIso, years, toast, busy, co
       stop?.();
       stop = null;
       current = null;
-      state.clients = []; state.visits = []; state.dismissals = []; state.byClient = new Map(); state.clientById = new Map(); state.ready = false;
+      state.clients = []; state.visits = []; state.dismissals = []; state.pending = []; decisions = 0; state.byClient = new Map(); state.clientById = new Map(); state.ready = false;
       body.replaceChildren();
     },
   };

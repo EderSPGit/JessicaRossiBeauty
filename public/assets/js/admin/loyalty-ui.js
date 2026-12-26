@@ -1,20 +1,21 @@
 // Small shared pieces of the admin "Loyalty" tab: wording, date and number formatting, chips.
 import { h } from "../utils.js";
 import { PROBLEM_TEXT } from "../lib/loyalty-clients.js";
+import { isoToDmy, formatMoment } from "../lib/date-format.js";
 
 export const KIND_LABEL = { eyebrow: "Eyebrow card", waxing: "Waxing card" };
 export const KIND_SHORT = { eyebrow: "Eyebrow", waxing: "Waxing" };
 export const SOURCE_LABEL = { import: "Fresha upload", manual: "Added by hand", paper: "Paper card", qr: "QR scan" };
 export const STATUS_LABEL = { client: "Client", contact: "Contact", ignored: "Ignored" };
 
-/** "2026-12-23" -> "23 Dec 2026". Empty or invalid input gives "no date". */
-export function fmtDate(iso) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(iso))) return "no date";
-  return new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-IE", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
-}
+/** "2026-12-23" -> "23/12/2026". Empty or invalid input gives "no date". Every date of the admin is dd/mm/yyyy. */
+export const fmtDate = (iso) => isoToDmy(iso) || "no date";
 
-/** A moment (Date) as "27 Dec 2026, 14:10". */
-export const fmtMoment = (date) => date.toLocaleString("en-IE", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+/** "1 stamp", "3 stamps". */
+export const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** A moment (Date) as "27/12/2026, 14:10". */
+export const fmtMoment = formatMoment;
 
 const TONES = {
   plain: "bg-plum-100 text-plum-800",

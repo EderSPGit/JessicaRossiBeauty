@@ -197,3 +197,36 @@ test("readAppointmentLines finds the columns whatever their order or capitals", 
   const rows = readAppointmentLines("Service,STATUS,client,Scheduled Date,Appt. ref.\nEyebrow design,Completed,Ana Alpha,\"05 Dec 2026, 9:00am\",R1\n");
   assert.deepEqual(rows[0], { ref: "R1", client: "Ana Alpha", status: "completed", date: "2026-12-05", category: "", service: "Eyebrow design", netSales: 0 });
 });
+
+test("an ignored client's appointments are skipped quietly, not reported as unknown", () => {
+  const clients = [{ id: "c1", name: "Ana Alpha" }, { id: "c9", name: "Friend With Business", ignored: true }];
+  const r = importAppointments(csv(
+    line("A1", "Friend With Business", "Completed", day(2), "Hollywood wax", 0),
+    line("A2", "Ana Alpha", "Completed", day(3), "Hollywood wax"),
+  ), { clients, since: "2026-12-01" });
+  assert.equal(r.stamps.length, 1);
+  assert.equal(r.skipped.ignoredClient, 1);
+  assert.deepEqual(r.problems.unknownClients, []);
+  assert.deepEqual(r.unresolved, []);
+  assert.deepEqual(r.resolvedRefs.sort(), ["A1", "A2"]);
+});
+
+test("lines that wait for a decision are returned with a reason, so they can be kept", () => {
+  const clients = [{ id: "c1", name: "Ana Alpha" }, { id: "c3", name: "Duplo Name" }, { id: "c4", name: "Duplo Name" }];
+  const r = importAppointments(csv(
+    line("U1", "Stranger Name", "Completed", day(2), "Hollywood wax"),
+    line("U2", "Duplo Name", "Completed", day(3), "Hollywood wax"),
+    line("U3", "Ana Alpha", "Completed", day(4), "Mystery treatment"),
+    line("U4", "Ana Alpha", "Completed", day(5), "Eyebrow design"),
+    line("U5", "Stranger Name", "Cancelled", day(6), "Hollywood wax"),
+  ), { clients, since: "2026-12-01" });
+  assert.deepEqual(r.unresolved.map((l) => [l.ref, l.reason]), [["U1", "unknown-client"], ["U2", "ambiguous-client"], ["U3", "unknown-service"]]);
+  assert.equal(r.unresolved[0].service, "Hollywood wax");
+  assert.deepEqual(r.resolvedRefs, ["U4"]);
+  assert.equal(r.stamps.length, 1);
+});
+
+test("eyebrow threading counts for the eyebrow card; lip and chin threading do not", () => {
+  for (const name of ["Eyebrow threading", "Eyebrows threading ", "Threading eyebrows", "Eyebrow shape threading"]) assert.equal(classifyService(name), "eyebrow", name);
+  for (const name of ["Lip threading", "Chin threading"]) assert.equal(classifyService(name), "none", name);
+});

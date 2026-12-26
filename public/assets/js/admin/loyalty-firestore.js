@@ -7,7 +7,7 @@
 import {
   collection, doc, setDoc, updateDoc, writeBatch, onSnapshot, serverTimestamp, Timestamp,
 } from "https://www.gstatic.com/firebasejs/12.14.0/firebase-firestore.js";
-import { visitId } from "../lib/loyalty-store.js";
+import { visitId, pendingId } from "../lib/loyalty-store.js";
 
 export const DEFAULT_SETTINGS = { since: "2026-12-01", serviceCards: {}, nameLinks: {} };
 const BATCH = 400; // Firestore allows 500 operations per batch
@@ -29,13 +29,14 @@ export function createFirestoreStore({ db }) {
   return {
     /** onChange({ clients, visits, settings, ready }) on every change. Returns the function that stops listening. */
     listen(onChange, onError) {
-      const data = { clients: [], visits: [], dismissals: [], settings, ready: { clients: false, visits: false, dismissals: false, settings: false } };
+      const data = { clients: [], visits: [], dismissals: [], pending: [], settings, ready: { clients: false, visits: false, dismissals: false, pending: false, settings: false } };
       const push = () => onChange({ ...data, settings });
       const read = (snap) => snap.docs.map((d) => ({ ...d.data(), id: d.id }));
       const stops = [
         onSnapshot(collection(db, "clients"), (snap) => { data.clients = read(snap); data.ready.clients = true; push(); }, onError),
         onSnapshot(collection(db, "visits"), (snap) => { data.visits = read(snap); data.ready.visits = true; push(); }, onError),
         onSnapshot(collection(db, "dismissals"), (snap) => { data.dismissals = read(snap); data.ready.dismissals = true; push(); }, onError),
+        onSnapshot(collection(db, "pendingLines"), (snap) => { data.pending = read(snap); data.ready.pending = true; push(); }, onError),
         onSnapshot(doc(db, "settings", "loyalty"), (snap) => {
           settings = snap.exists() ? { ...DEFAULT_SETTINGS, ...snap.data() } : { ...DEFAULT_SETTINGS };
           data.ready.settings = true; push();
@@ -139,12 +140,25 @@ export function createFirestoreStore({ db }) {
      * Saves the stamps of an appointments import, makes clients of the contacts that got their first stamp, and notes the
      * upload ("Updated up to ..."). `lastImport` is { upTo, lines, stamps }.
      */
-    async importStamps({ stamps, promote = [], lastImport }) {
+    async importStamps({ stamps, promote = [], lastImport, pending = [], settledRefs = [] }) {
       await inBatches(stamps, (batch, stamp) => batch.set(doc(db, "visits", stamp.id), stripEmpty({
         clientId: stamp.clientId, kind: stamp.kind, date: stamp.date, source: "import", refs: stamp.refs?.length ? stamp.refs.slice(0, 10) : undefined, createdAt: serverTimestamp(),
       })));
       await inBatches(promote, (batch, clientId) => batch.update(doc(db, "clients", clientId), { status: "client", updatedAt: serverTimestamp() }));
-      await this.saveSettings({ lastImport: { ...lastImport, at: serverTimestamp() } });
+      if (lastImport) await this.saveSettings({ lastImport: { ...lastImport, at: serverTimestamp() } });
+      await this.savePending(pending, settledRefs);
+    },
+
+    /**
+     * Keeps appointment lines that wait for a decision (`lines`, from importLines().unresolved) and forgets the ones that are
+     * settled now (`settledRefs`). The id is the Fresha reference, so keeping the same line twice changes nothing.
+     */
+    async savePending(lines, settledRefs = []) {
+      await inBatches(lines.filter((line) => line.ref), (batch, line) => batch.set(doc(db, "pendingLines", pendingId(line.ref)), {
+        ref: line.ref, client: line.client, date: line.date, service: line.service, ...(line.category ? { category: line.category } : {}),
+        netSales: Number(line.netSales) || 0, reason: line.reason, createdAt: serverTimestamp(),
+      }));
+      await inBatches(settledRefs, (batch, ref) => batch.delete(doc(db, "pendingLines", pendingId(ref))));
     },
   };
 }

@@ -16,6 +16,9 @@ export const SOURCES = ["import", "manual", "paper", "qr"];
  */
 export const visitId = (clientId, kind, date) => `${clientId}_${kind}_${date}`;
 
+/** A Fresha appointment reference as a Firestore document id (for the lines kept for a later decision). */
+export const pendingId = (ref) => String(ref).replace(/[^A-Za-z0-9_-]/g, "_");
+
 /** "client|day|kind", the form the appointments importer uses to recognise a visit that already has its stamp. */
 export const visitKey = (clientId, date, kind) => `${clientId}|${date}|${kind}`;
 

@@ -212,6 +212,19 @@ service cloud.firestore {
         && (!("refs" in data) || validRefs(data.refs));
     }
 
+    // pendingLines/{ref}: an appointment line of a Fresha upload that could not be stamped yet (a name that fits nobody or two
+    // clients, a treatment no card knows). It is kept until Jessica has decided, so she does not need the file again.
+    function validPendingLine(data) {
+      return data.keys().hasOnly(["ref", "client", "date", "service", "category", "netSales", "reason", "createdAt"])
+        && isText(data.ref, 1, 40)
+        && isText(data.client, 1, 200)
+        && validIsoDate(data.date)
+        && isText(data["service"], 1, 200)
+        && (!("category" in data) || isText(data.category, 0, 100))
+        && data.netSales is number
+        && data.reason in ["unknown-client", "ambiguous-client", "unknown-service"];
+    }
+
     // settings/loyalty: when counting starts, which Fresha service counts for which card, names Jessica has matched by hand.
     function validLoyaltySettings(data) {
       return data.keys().hasOnly(["since", "serviceCards", "nameLinks", "lastImport", "updatedAt"])
@@ -285,6 +298,12 @@ service cloud.firestore {
     match /dismissals/{dismissalId} {
       allow read: if isAdmin();
       allow create, update: if isAdmin() && validDismissal(dismissalId, request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /pendingLines/{lineId} {
+      allow read: if isAdmin();
+      allow create, update: if isAdmin() && validPendingLine(request.resource.data);
       allow delete: if isAdmin();
     }
 

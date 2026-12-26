@@ -250,7 +250,7 @@ Decisions:
 
 ## 11. Rules of the cards (confirmed by the owner, 24-25 Dec)
 
-- **What counts:** a stamp is earned by a *full-priced* service. **Eyebrow card:** eyebrow design counts; tinting does **not**. **Waxing card:** waxing counts, but **lip, chin and nostril do not**. A visit with only excluded services adds nothing; with an excluded service plus a counting one it adds one stamp for the counting one. Which services count is a setting in the admin, so it can change without code.
+- **What counts:** a stamp is earned by a *full-priced* service. **Eyebrow card:** eyebrow design counts, and **eyebrow threading counts too** (Jessica, 27 Dec); tinting alone does **not**. **Waxing card:** waxing counts, but **lip, chin and nostril do not**. A visit with only excluded services adds nothing; with an excluded service plus a counting one it adds one stamp for the counting one. Which services count is a setting in the admin, so it can change without code.
 - **The free visit is a booking like any other**, in Fresha, with the price at €0 for that service. It takes the Free circle. The importer decides "free" by **position**, and uses the €0 price only as a check: a warning if the free circle was charged, or a €0 service lands on a normal circle.
 - **Services that belong to no card** (massage, facial, lash lift...) never stamp.
 - **Two cards in one visit are independent** (eyebrow 5 free plus waxing 9 paid, for example).
@@ -258,8 +258,8 @@ Decisions:
 - **Each service stamps only its own card.** Stamps **never expire**. A card appears for a client automatically at their first qualifying visit. **Paper stamps count** (typed in by Jessica) and **visits since December 2026** are imported.
 - **Services classified by Jessica** (names as Fresha prints them):
   - **Eyebrow card:** Eyebrow design, Eyebrow design with tint, Eye combo, and **Eyebrows shape wax**.
-  - **Waxing card:** all other waxing (Hollywood, Brazilian, Californian, Full leg, Half leg, Full arm, Underarm, Full face, Side of face...).
-  - **No card:** Lip wax, Chin wax, Nostril wax, Lip threading, tinting on its own, lash lift, facials, massage, radiofrequency, lymphatic drainage.
+  - **Waxing card:** all other waxing. When a client has several waxing areas on one day it is **one stamp**, and **the cheapest area is the free one** (Jessica, 27 Dec; the price check warns if no area was at €0). (Hollywood, Brazilian, Californian, Full leg, Half leg, Full arm, Underarm, Full face, Side of face...).
+  - **No card:** Lip wax, Chin wax, Nostril wax, Lip and chin threading, tinting on its own, lash lift, facials, massage, radiofrequency, lymphatic drainage.
 - No stamp for cancelled, no-show or still-open ("New") appointments.
 - **Data we keep:** name, mobile number(s), visit dates (and which card each counted for). No email, no payment data.
 
@@ -299,7 +299,8 @@ Decisions:
 
 **Still open or to check**
 
-- Jessica's answers to the earlier question list (the owner will ask later): one December waxing visit had four lines at €0 (gift, voucher or pack? does it count? when waxing is free, is it one service or the whole visit?); does **eyebrow threading** count for the eyebrow card (lip threading is assumed not to); which countries clients' phones come from (the importer accepts +353, +55 and others anyway).
+- **Answered by Jessica on 27 Dec:** (1) clients with several lines at €0 who are **friends or business owners she swaps services with** (they stay in Fresha for her diary) are not loyalty clients: they are set to **Ignored**, and the upload skips them without asking; (2) when a client has several waxing areas in a visit, the **cheapest area is the free one**; (3) **eyebrow threading counts** for the eyebrow card (lip and chin threading do not).
+- Still to ask Jessica: which countries clients' phones come from (the importer accepts +353, +55 and others anyway).
 - Reply from Fresha support about automatic export (now a nice-to-have, and only interesting if it is free).
 - Jessica to confirm she is happy to open the Stamp screen and show the code at each checkout (about 10 seconds), and to choose the exact wording of the scan page.
 - QR check-out details to settle when building: code lifetime (3 to 5 minutes proposed), how long a "stamp with no completed appointment" may wait for the next upload before it is flagged, and which small QR-drawing library to keep in the repository.
@@ -352,24 +353,26 @@ The loyalty section (section 7) gets one more step: "**Scan at the end of your t
 
 ## 15. Firestore data layout and the admin Loyalty tab (built 27 Dec, Phase 1)
 
-Three admin-only places in Firestore. **Nothing is public** (names and phone numbers), and nothing of version 1 changed: the rules were only added to (`firestore.rules`, one block marked "Loyalty cards (V2)").
+Four admin-only places in Firestore, plus the settings document. **Nothing is public** (names and phone numbers), and nothing of version 1 changed: the rules were only added to (`firestore.rules`, one block marked "Loyalty cards (V2)").
 
 | Where | What | Notes |
 |---|---|---|
 | `clients/{clientId}` | `name`, `freshaNames` (the names exactly as Fresha writes them, up to 5), `freshaId`, `phones` (up to 3, "+353851234567"), `status`, `note`, `createdAt`, `updatedAt` | The id is an automatic internal id, never the phone number. `status`: `contact` (a record of Fresha's list), `client` (has had a stamp, or was added by hand), `ignored` (test record, or asked to be left out). |
 | `visits/{visitId}` | `clientId`, `kind` (`eyebrow` or `waxing`), `date` ("2026-12-23", or empty for a paper stamp), `source` (`import`, `manual`, `paper`, `qr`), `refs` (Fresha appointment references), `note`, `createdAt` | **One document is one stamp.** A dated stamp has the id `<clientId>_<kind>_<date>`, so the database itself refuses a second stamp for the same card and day. |
 | `dismissals/{visitId}` | `clientId`, `kind`, `date`, `refs`, `createdAt` | "This visit's stamp was removed on purpose." Same id as the stamp it replaced. Written when a stamp is removed; deleted when a stamp is added for that visit again, or with "Add back". |
+| `pendingLines/{ref}` | `ref` (the Fresha appointment reference, also the id), `client` (the name as Fresha writes it), `date`, `service`, `category`, `netSales`, `reason` (`unknown-client`, `ambiguous-client`, `unknown-service`), `createdAt` | **Completed appointments that waited for a decision** when a file was saved, kept so Jessica can decide later without the file (see "To decide" below). Deleted once settled. |
 | `settings/loyalty` | `since` (counting starts, "2026-12-01"), `serviceCards` (services Jessica classified), `nameLinks` (a name matched by hand to a client), `lastImport` (when, up to which date, how many stamps) | Not public, unlike the other `settings/*` documents. |
 
 **The circle of a stamp is never stored.** For one client and one card kind, the stamps are put in date order and numbered: stamp *n* is circle ((n-1) mod 10)+1 of card floor((n-1)/10)+1, and it is free if that circle is a Free one. So a stamp added with an earlier date slides into place and the later circles (and which one is free) are recalculated by themselves; removing a stamp moves the later ones back. Stamps from a paper card have no date and count first. This lives in `lib/loyalty-store.js` (tested), and the future "My card" page will use the same functions.
 
-**Rules** (checked by Firebase's compiler with `firebase deploy --only firestore:rules --dry-run`; not yet run against the emulator because Java is not installed here): admin only, for reading too; every document is validated (allowed fields, lengths, phone format, dates, `status`, `kind` and `source` values); a visit may only be created for an existing client; a visit may only change its `refs` and `note` after creation (to move it to another day it is deleted and created again, in one step); a paper stamp may have no date, any other must have a date and the id above.
+**Rules** (checked by Firebase's compiler and against the Firestore emulator, `npm run test:rules`): admin only, for reading too; every document is validated (allowed fields, lengths, phone format, dates, `status`, `kind` and `source` values); a visit may only be created for an existing client; a visit may only change its `refs` and `note` after creation (to move it to another day it is deleted and created again, in one step); a paper stamp may have no date, any other must have a date and the id above.
 
 **The tab** (`public/assets/js/admin/loyalty*.js`; the data is loaded only when the tab is first opened):
 
 - **Clients:** search by name or phone (digits are matched wherever they sit in the number), filters Clients / Close to a free visit / Needs attention / Contacts / Ignored, each with its count. A row shows the progress on each card ("Eyebrow 7/10") and "next is FREE". "Add a client" is for walk-ins (refuses a number another client already has).
 - **One client:** details (edit name, phones, Fresha names, status, note; "Open in WhatsApp"), the card(s) drawn like the paper ones with the stamp dates (arrows to see earlier, full cards), **Add a stamp** with the card and the date (starts as today, can go back, never forward; a live line says "Eyebrow card: circle 5 of 10, a FREE visit" and warns about a duplicate day and about later stamps that will move along), **Stamps from a paper card**, the list of visits with **Change date** and **Remove** (with a confirmation), and "Delete this client" (for a request to be forgotten).
 - **Import from Fresha:** appointments (choose the CSV, then a preview of the stamps with their real circles, and **decisions** for a name that fits two clients, a name that fits nobody, and a new treatment; past appointments still open; price checks; then "Add N stamps") and the client list (preview of new contacts, merges and test records, then save). Saving a stamp for a contact makes it a client. Uploading the same file twice, or overlapping files, adds nothing. "Counting starts on" is editable. Shows when the last upload was and up to which date.
+- **To decide (N):** the person who loads the files does not have to decide everything. When an upload is saved ("Add N stamps", or "Keep N decisions for Jessica" when there is nothing to stamp) the completed appointments that cannot be stamped yet (a name that fits nobody, a name that fits two clients, a treatment no card knows) are **kept in `pendingLines`**. The menu shows "To decide (N)" (N counts names and treatments, not lines) and that screen shows the same decisions as the upload, without a file. For a name that is not in the client list there are three choices: **Add as a client**, **Add as ignored (no stamps)** (a test record, a friend she swaps services with, someone who asked to be left out: the upload never asks again) and, in an upload, **Not now**. Each decision is remembered (`nameLinks`, `serviceCards`, or the new client) and the appointments are stamped when she presses "Add N stamps"; kept lines that need nothing any more (the client was set to Ignored, the treatment has no card) are forgotten by the screen itself. Saving the same file again changes nothing, because a kept line has the Fresha reference as its id. Saving the client list first removes most of the "not in the client list" decisions.
 - **Needs attention** is the filter of clients with a problem (no mobile, only a landline, business-like or odd name). Open appointments and price checks show in the preview after each upload.
 
 **Not done yet in this tab:** access codes and "Switch access off" (Phase 2, they need the login), the cross-check of QR and manual stamps against Fresha (Phase 3), "who asked for access" in Needs attention.
@@ -387,5 +390,10 @@ So there is no "edited" flag on a stamp: what the system needs to know is whethe
 
 ### Tests
 
-`npm test` (pure logic: importer, cards, clients, 42 tests), `npm run test:rules` (the security rules against the Firestore emulator; needs Java, 9 tests), `npm run test:ui` (the admin tab clicked through in a real Chrome on an in-memory store with invented data, `tests/harness/loyalty-admin.html`, 27 checks; the same page can be opened by hand, see the comment at its top).
+`npm test` (pure logic: importer, cards, clients, dates, 49 tests), `npm run test:rules` (the security rules against the Firestore emulator; needs Java, 10 tests), `npm run test:ui` (the admin tab clicked through in a real Chrome on an in-memory store with invented data, `tests/harness/loyalty-admin.html`, 41 checks; the same page can be opened by hand, see the comment at its top).
 
+
+
+### Dates (decided 27 Dec)
+
+Every date shown or typed anywhere in the admin is **dd/mm/yyyy** (27/12/2026), never month names and never the browser's own date format. Dates are stored as "2026-12-27". `lib/date-format.js` converts and `components/date-field.js` is the date box (text box with slashes added while typing, plus a calendar button). The Holiday and Services tabs still use the older month-name selects (`components/date-select.js`); switching them is pending the owner's answer.

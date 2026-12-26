@@ -111,6 +111,19 @@ test("dismissals: a removed visit is remembered under the same id", async () => 
   await assertFails(setDoc(doc(anon(), "dismissals", VISIT_ID), d));
 });
 
+test("pendingLines: appointments waiting for a decision are private and validated", async () => {
+  const line = { ref: "1234567", client: "Stranger Name", date: "2026-12-02", service: "Hollywood wax ", category: "Hair removal", netSales: 60, reason: "unknown-client", createdAt: serverTimestamp() };
+  await assertSucceeds(setDoc(doc(admin(), "pendingLines", "1234567"), line));
+  await assertSucceeds(getDoc(doc(admin(), "pendingLines", "1234567")));
+  await assertFails(setDoc(doc(admin(), "pendingLines", "x"), { ...line, reason: "because" }));
+  await assertFails(setDoc(doc(admin(), "pendingLines", "x"), { ...line, date: "02/12/2026" }));
+  await assertFails(setDoc(doc(admin(), "pendingLines", "x"), { ...line, netSales: "60" }));
+  await assertFails(setDoc(doc(admin(), "pendingLines", "x"), { ...line, phone: "+353851234567" }), "unknown fields");
+  await assertFails(getDoc(doc(stranger(), "pendingLines", "1234567")));
+  await assertFails(setDoc(doc(anon(), "pendingLines", "y"), line));
+  await assertSucceeds(deleteDoc(doc(admin(), "pendingLines", "1234567")));
+});
+
 test("settings/loyalty: only valid settings, only for admins", async () => {
   const ok = { since: "2026-12-01", serviceCards: { "eyebrow design": "eyebrow" }, nameLinks: { "duda delta": "c2" }, lastImport: { at: serverTimestamp(), upTo: "2026-12-23", lines: 185, stamps: 80 }, updatedAt: serverTimestamp() };
   await assertSucceeds(setDoc(doc(admin(), "settings", "loyalty"), ok));

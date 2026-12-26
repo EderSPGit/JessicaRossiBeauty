@@ -40,7 +40,7 @@ const visits = [
 const store = createMemoryStore({ clients, visits });
 const toast = (m) => { document.querySelector("#toast").replaceChildren(h("p", { class: "pointer-events-auto max-w-md rounded-2xl bg-plum-800 px-5 py-3 text-sm text-blush-50" }, m)); };
 const busy = async (button, label, task) => { try { await task(); return true; } catch (e) { console.error(e); toast("error " + e.message); return false; } };
-const loyalty = initLoyaltyAdmin({ root: document.querySelector("#ly-root"), store, todayIso: () => "2026-12-27", years: () => [2026], toast, busy, confirmDialog, ownPhones: [] });
+const loyalty = initLoyaltyAdmin({ root: document.querySelector("#ly-root"), store, todayIso: () => "2026-12-27", toast, busy, confirmDialog, ownPhones: [] });
 loyalty.start();
 const hash = location.hash.slice(1);
 const pick = async (selector, text) => {
@@ -87,8 +87,9 @@ setTimeout(async () => {
     };
     const $ = (sel, root = document) => root.querySelector(sel);
     const text = () => document.querySelector("#ly-root").textContent + document.querySelectorAll("dialog").length; // the app only, not this script
-    const setSel = (label, value) => { const el = $(`select[aria-label="${label}"]`); el.value = value; el.dispatchEvent(new Event("change", { bubbles: true })); };
-    const setDate = (y, m, d) => { setSel("Date of the visit: day", String(d)); setSel("Date of the visit: month", String(m)); setSel("Date of the visit: year", String(y)); };
+    const typeInto = (el, value) => { el.value = value; el.dispatchEvent(new Event("input", { bubbles: true })); };
+    // dates are typed as dd/mm/yyyy, like Jessica does
+    const setDate = (y, m, d) => typeInto($('input[aria-label="Date of the visit"]'), `${String(d).padStart(2, "0")}/${String(m).padStart(2, "0")}/${y}`);
     const clickText = (label, root = document) => { const b = [...root.querySelectorAll("button")].find((x) => x.textContent.trim() === label); if (!b) throw new Error("no button " + label); b.click(); };
     const status = () => $("[role=status]").textContent;
     // pick a file, then wait (up to ~5 s) until a fresh preview appears: the old one is cleared first so it cannot be mistaken
@@ -112,14 +113,20 @@ setTimeout(async () => {
       clickText("Add stamp"); await wait(150);
       await check("backdated stamp is the first", () => (store.data.visits.filter((v) => v.clientId === "k1" && v.kind === "eyebrow").map((v) => v.date).sort()[0] === "2026-01-02"));
       setDate(2026, 12, 31); await wait();
+      setDate(2026, 2, 31); await wait();
+      await check("31/02 is not accepted", () => /not valid/.test(status()), () => status());
+      await check("dates are shown as dd/mm/yyyy, never with month names", () => {
+        const page = document.querySelector("#ly-root").textContent;
+        return /[0-9]{2}[/][0-9]{2}[/][0-9]{4}/.test(page) && !/[0-9] (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]* [0-9]{4}/.test(page);
+      });
+      setDate(2026, 12, 31); await wait();
       await check("future date blocked", () => (/future/.test(status())), () => status());
       $("#lp-count").value = "2"; clickText("Add paper stamps"); await wait(200);
       await check("two paper stamps", () => (store.data.visits.filter((v) => v.clientId === "k1" && v.source === "paper").length === 2));
       const row = [...document.querySelectorAll("li")].find((li) => li.textContent.includes("20 Dec 2026"));
       clickText("Change date", row); await wait();
-      const picker = [...document.querySelectorAll("select[aria-label^='New date']")];
-      const pickDate = (kind, value) => { const el = picker.find((s) => s.getAttribute("aria-label").endsWith(kind)); el.value = value; el.dispatchEvent(new Event("change", { bubbles: true })); };
-      pickDate("day", "15"); pickDate("month", "12"); pickDate("year", "2026");
+      typeInto($('input[aria-label="New date"]'), "15122026"); // digits only: the slashes are added
+      await check("slashes are added while typing", () => $('input[aria-label="New date"]').value === "15/12/2026");
       clickText("Save date"); await wait(150);
       await check("date moved", () => (!store.data.visits.some((v) => v.id === "k1_eyebrow_2026-12-20") && store.data.visits.some((v) => v.id === "k1_eyebrow_2026-12-15")));
       const row2 = [...document.querySelectorAll("li")].find((li) => li.textContent.includes("15 Dec 2026"));
@@ -179,6 +186,26 @@ setTimeout(async () => {
       await upload(H + L("E1", "Carol Gamma", "Completed", "03 Dec 2026, 3:00pm", "Hollywood wax", 60));
       clickText("Different visit, add both"); await wait(150);
       await check("different visit: both are kept", () => (/Add 1 stamp/.test(text())));
+
+      // --- decisions kept for Jessica: unknown names are saved with the upload, and decided later
+      await upload(H + L("F1", "Zed Unknown", "Completed", "20 Dec 2026, 3:00pm", "Eyebrow design", 25) + L("F2", "Friend Swap", "Completed", "21 Dec 2026, 3:00pm", "Hollywood wax", 0) + L("F3", "Zed Unknown", "Completed", "18 Dec 2026, 3:00pm", "Eyebrow threading", 20));
+      await check("unknown names are asked about", () => (/"Zed Unknown" is not in the client list/.test(text()) && /"Friend Swap" is not in the client list/.test(text())));
+      await check("the choice 'Add as ignored' is offered", () => ([...document.querySelectorAll("button")].some((b) => b.textContent === "Add as ignored (no stamps)")));
+      await check("a button keeps the decisions", () => ([...document.querySelectorAll("button")].some((b) => b.textContent === "Keep 2 decisions for Jessica")));
+      clickText("Keep 2 decisions for Jessica"); await wait(250);
+      await check("the 3 lines are kept", () => (store.data.pending.length === 3 && store.data.pending.every((p) => p.reason === "unknown-client")), () => JSON.stringify(store.data.pending));
+      await check("'To decide (2)' shows in the menu", () => ([...document.querySelectorAll("button")].some((b) => b.textContent === "To decide (2)")));
+      clickText("To decide (2)"); await wait(200);
+      await check("the kept names are listed again, without the file", () => (/"Zed Unknown" is not in the client list/.test(text()) && /"Friend Swap" is not in the client list/.test(text()) && !document.querySelector("#li-appts-file")));
+      const boxOf = (name) => [...document.querySelectorAll("div.rounded-2xl")].find((d) => d.textContent.includes(`"${name}" is not in the client list`));
+      clickText("Add as ignored (no stamps)", boxOf("Friend Swap")); await wait(300);
+      await check("an ignored friend is added and its line forgotten", () => (store.data.clients.some((c) => c.name === "Friend Swap" && c.status === "ignored") && store.data.pending.length === 2 && !store.data.visits.some((v) => v.clientId && store.data.clients.find((c) => c.id === v.clientId)?.name === "Friend Swap")), () => JSON.stringify(store.data.pending));
+      await check("the menu counts one decision now", () => ([...document.querySelectorAll("button")].some((b) => b.textContent === "To decide (1)")));
+      clickText("Add as a client", boxOf("Zed Unknown")); await wait(300);
+      await check("the other name is a client and its two stamps are previewed (eyebrow threading counts)", () => (/Add 2 stamps/.test(text())), () => text().slice(0, 700));
+      clickText("Add 2 stamps"); await wait(300);
+      await check("stamps saved and nothing is left to decide", () => (store.data.pending.length === 0 && store.data.visits.filter((v) => store.data.clients.find((c) => c.id === v.clientId)?.name === "Zed Unknown").length === 2 && /Nothing waits for a decision/.test(text())), () => JSON.stringify(store.data.pending));
+      await check("the menu shows no number any more", () => ([...document.querySelectorAll("button")].some((b) => b.textContent === "To decide")));
     } catch (e) { out.push("ERROR " + e.message + " " + e.stack); }
     document.body.append(Object.assign(document.createElement("pre"), { id: "out", textContent: out.join("\n") }));
   }

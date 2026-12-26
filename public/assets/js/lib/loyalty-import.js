@@ -68,6 +68,8 @@ const NO_CARD_SERVICES = new Set([
   "eyebrow tint", "eyelash tint", "eyebrows tint", "eyelashes tint",
   "lash lift", "lash lift with tint", "consultation", "foot spa",
 ]);
+// Eyebrow threading counts for the eyebrow card (Jessica, 27 Dec). Lip and chin threading do not (listed above).
+const EYEBROW_THREADING = /\b(eyebrows?\b.*\bthreading|threading\b.*\beyebrows?)\b/;
 const NO_CARD_WORDS = /\b(facial|hydraface|bio clean|glowing skin|massage|drainage|radiofrequency|liporedux|pack of \d+)\b/;
 
 /**
@@ -79,7 +81,7 @@ export function classifyService(service, overrides = {}) {
   const name = normalizeText(service);
   if (!name) return null;
   if (Object.hasOwn(overrides, name)) return overrides[name];
-  if (EYEBROW_SERVICES.has(name)) return "eyebrow";
+  if (EYEBROW_SERVICES.has(name) || EYEBROW_THREADING.test(name)) return "eyebrow";
   if (NO_CARD_SERVICES.has(name) || NO_CARD_WORDS.test(name)) return "none";
   if (/ wax$/.test(name)) return "waxing"; // every other wax
   return null;
@@ -141,7 +143,7 @@ const counterKey = (clientId, kind) => `${clientId}|${kind}`;
 /**
  * @param {string} csvText   the appointments export
  * @param {object} options
- * @param {{id: string, name: string}[]} options.clients       clients; `name` is the name as Fresha writes it
+ * @param {{id: string, name: string, ignored?: boolean}[]} options.clients   clients; `name` is the name as Fresha writes it; an `ignored` client's appointments are skipped quietly (test records, friends Jessica swaps services with)
  * @param {Record<string,string>} [options.nameLinks]          normalised name -> clientId, chosen once by Jessica for names that match several clients
  * @param {object} [options.state]                             what is already stored:
  *        counts         { "clientId|kind": number of stamps the client already has on that card kind, paper stamps included }
@@ -152,22 +154,34 @@ const counterKey = (clientId, kind) => `${clientId}|${kind}`;
  * @param {string} [options.today]     "YYYY-MM-DD", to tell a past appointment still "New" from a future one
  * @param {Record<string,string>} [options.serviceCards]       overrides for classifyService()
  */
-export function importAppointments(csvText, { clients = [], nameLinks = {}, state = {}, since = "", today = "", serviceCards = {} } = {}) {
-  const lines = readAppointmentLines(csvText);
+export function importAppointments(csvText, options = {}) {
+  return importLines(readAppointmentLines(csvText), options);
+}
 
+/**
+ * The same, for lines that are already read: from a file (importAppointments) or the lines kept for a later decision.
+ * Lines are { ref, client, status ("completed"...), date, category, service, netSales }.
+ * Besides what importAppointments returns:
+ *   unresolved    completed lines that cannot be stamped yet, each with a `reason`: "unknown-client", "ambiguous-client" or
+ *                 "unknown-service". The admin keeps them until Jessica has decided, so she does not need the file again.
+ *   resolvedRefs  references of lines that are settled now (stamped, no card, already stamped, client ignored)
+ */
+export function importLines(lines, { clients = [], nameLinks = {}, state = {}, since = "", today = "", serviceCards = {} } = {}) {
   const counts = { ...(state.counts ?? {}) };
   const stampedVisits = new Set(state.stampedVisits ?? []);
   const processedRefs = new Set(state.processedRefs ?? []);
   const dismissedVisits = new Set(state.dismissedVisits ?? []);
   const dismissedFound = new Map();   // visit key -> { clientId, date, kind } for removed stamps that Fresha still lists as completed
   const clientIds = new Set(clients.map((client) => client.id));
+  const ignoredIds = new Set(clients.filter((client) => client.ignored).map((client) => client.id));
+  const unresolved = [];
   const byName = new Map();
   for (const client of clients) {
     const key = normalizeText(client.name);
     if (key && !(byName.get(key) ?? []).includes(client.id)) byName.set(key, [...(byName.get(key) ?? []), client.id]); // one client may list the same name twice
   }
 
-  const skipped = { notCompleted: 0, alreadyImported: 0, beforeStart: 0, noCard: 0, alreadyStamped: 0, badDate: 0, dismissed: 0 };
+  const skipped = { notCompleted: 0, alreadyImported: 0, beforeStart: 0, noCard: 0, alreadyStamped: 0, badDate: 0, dismissed: 0, ignoredClient: 0 };
   const unknownClients = new Map();   // normalised name -> { name, lines }
   const ambiguousClients = new Map(); // normalised name -> { name, candidates, lines }
   const unknownServices = new Map();  // normalised service -> { service, category, lines }
@@ -197,19 +211,24 @@ export function importAppointments(csvText, { clients = [], nameLinks = {}, stat
     const nameKey = normalizeText(line.client);
     let clientId = nameLinks[nameKey];
     if (clientId && !clientIds.has(clientId)) clientId = undefined; // a link to a client that no longer exists is ignored
+    let clientReason = "";
     if (!clientId) {
       const candidates = byName.get(nameKey) ?? [];
       if (candidates.length === 1) clientId = candidates[0];
-      else if (candidates.length > 1) { note(ambiguousClients, nameKey, () => ({ name: line.client, candidates, lines: 0 })); }
-      else note(unknownClients, nameKey, () => ({ name: line.client, lines: 0 }));
+      else if (candidates.length > 1) { clientReason = "ambiguous-client"; note(ambiguousClients, nameKey, () => ({ name: line.client, candidates, lines: 0 })); }
+      else { clientReason = "unknown-client"; note(unknownClients, nameKey, () => ({ name: line.client, lines: 0 })); }
     }
 
     // Which card?
     const kind = classifyService(line.service, serviceCards);
     if (kind === null) note(unknownServices, normalizeText(line.service), () => ({ service: line.service, category: line.category, lines: 0 }));
 
-    if (!clientId || kind === null) continue; // reported; nothing is guessed
+    if (!clientId || kind === null) { // reported; nothing is guessed. The line is kept for the decision.
+      unresolved.push({ ref: line.ref, client: line.client, date: line.date, service: line.service, category: line.category, netSales: line.netSales, reason: clientReason || "unknown-service" });
+      continue;
+    }
     if (line.ref) newRefs.push(line.ref);
+    if (ignoredIds.has(clientId)) { skipped.ignoredClient += 1; continue; }
     if (kind === "none") { skipped.noCard += 1; continue; }
 
     const key = visitKey(clientId, line.date, kind);
@@ -266,6 +285,8 @@ export function importAppointments(csvText, { clients = [], nameLinks = {}, stat
       stampedVisits: [...stampedVisits, ...stamps.map((stamp) => visitKey(stamp.clientId, stamp.date, stamp.kind))],
       processedRefs: [...processedRefs, ...newRefs],
     },
+    unresolved,
+    resolvedRefs: newRefs,
     linesRead: lines.length,
   };
 }

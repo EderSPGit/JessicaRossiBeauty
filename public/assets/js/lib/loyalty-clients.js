@@ -200,10 +200,9 @@ export function planClientImport(csvText, existing = [], { ownPhones = [] } = {}
 
 /**
  * The clients as the appointments importer wants them: one entry per name a client has in Fresha, so a client whose name is
- * written in two ways is found under both. Ignored records are left out.
+ * written in two ways is found under both. Ignored clients are included but marked, so their appointments are skipped quietly
+ * instead of being reported as unknown names every week.
  */
 export function clientsForImport(clients) {
-  return clients
-    .filter((client) => client.status !== "ignored")
-    .flatMap((client) => (client.freshaNames?.length ? client.freshaNames : [client.name]).map((name) => ({ id: client.id, name })));
+  return clients.flatMap((client) => (client.freshaNames?.length ? client.freshaNames : [client.name]).map((name) => ({ id: client.id, name, ignored: client.status === "ignored" })));
 }

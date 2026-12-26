@@ -80,11 +80,11 @@ test("client list: running it again changes nothing; new names and numbers are l
   assert.equal(byPhoneOnly.update[0].changes.freshaId, "77", "matched by phone, the Fresha id is learned");
 });
 
-test("clients for the appointments importer: one entry per Fresha name, ignored ones left out", () => {
+test("clients for the appointments importer: one entry per Fresha name, ignored ones marked", () => {
   const clients = [
     { id: "k1", name: "Ana Alpha", freshaNames: ["Ana Alpha", "Ana A."], status: "client" },
     { id: "k2", name: "Jane Doe", freshaNames: ["Jane Doe"], status: "ignored" },
     { id: "k3", name: "Bia Beta", status: "contact" },
   ];
-  assert.deepEqual(clientsForImport(clients), [{ id: "k1", name: "Ana Alpha" }, { id: "k1", name: "Ana A." }, { id: "k3", name: "Bia Beta" }]);
+  assert.deepEqual(clientsForImport(clients), [{ id: "k1", name: "Ana Alpha", ignored: false }, { id: "k1", name: "Ana A.", ignored: false }, { id: "k2", name: "Jane Doe", ignored: true }, { id: "k3", name: "Bia Beta", ignored: false }]);
 });

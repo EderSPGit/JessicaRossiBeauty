@@ -2,7 +2,7 @@
 // Jessica forgot and remembers days later), stamps from a paper card, and the history with "Change date" and "Remove".
 import { h } from "../utils.js";
 import { createLoyaltyCard } from "../components/loyalty-card.js";
-import { createDateSelect } from "../components/date-select.js";
+import { createDateField } from "../components/date-field.js";
 import { summarizeClient, previewStamp, checkStamp, numberStamps } from "../lib/loyalty-store.js";
 import { clientProblems, normalizePhone, formatPhone, whatsappChatLink } from "../lib/loyalty-clients.js";
 import { KIND_LABEL, SOURCE_LABEL, STATUS_LABEL, fmtDate, chip, problemChips, nextFreeText, panel, heading, note, errorBox, showError, smallButton } from "./loyalty-ui.js";
@@ -34,7 +34,7 @@ export function createClientView(ctx, clientId) {
     h("div", { class: "grid gap-4 sm:grid-cols-2" },
       h("div", {}, h("label", { class: "label", for: "lc-name" }, "Name"), fName),
       h("div", {}, h("label", { class: "label", for: "lc-status" }, "Status"), fStatus,
-        h("p", { class: "mt-1 text-xs text-plum-700" }, "Ignored = a test record or someone who asked to be left out: no card, never listed."))),
+        h("p", { class: "mt-1 text-xs text-plum-700" }, "Ignored = a test record, a friend you swap services with, or someone who asked to be left out: no card, no stamps, and the Fresha upload never asks about them."))),
     h("div", { class: "mt-4 grid gap-4 sm:grid-cols-2" },
       h("div", {}, h("label", { class: "label", for: "lc-phones" }, "Phone numbers (one per line)"), fPhones,
         h("p", { id: "lc-phones-help", class: "mt-1 text-xs text-plum-700" }, "The first one is the main number. Up to 3.")),
@@ -80,7 +80,7 @@ export function createClientView(ctx, clientId) {
 
   /* ---------------- add a stamp ---------------- */
   const addKind = h("select", { class: "field", id: "la-kind", onChange: () => refreshPreview() }, KINDS.map((kind) => h("option", { value: kind }, KIND_LABEL[kind])));
-  const addDate = createDateSelect({ label: "Date of the visit", value: ctx.todayIso(), years: ctx.years(), onChange: () => refreshPreview() });
+  const addDate = createDateField({ label: "Date of the visit", value: ctx.todayIso(), max: ctx.todayIso(), onChange: () => refreshPreview() });
   const addNote = h("input", { class: "field", id: "la-note", maxlength: "200", autocomplete: "off", placeholder: "Optional, only you see it" });
   const addPreview = h("p", { class: "mt-4 rounded-xl bg-blush-100 px-4 py-3 text-sm text-plum-900", role: "status", "aria-live": "polite" });
   const addError = errorBox();
@@ -115,7 +115,7 @@ export function createClientView(ctx, clientId) {
   } },
   h("div", { class: "space-y-4" },
     h("div", {}, h("label", { class: "label", for: "la-kind" }, "Card"), addKind),
-    h("div", {}, h("p", { class: "label", id: "la-date-label" }, "Date of the visit"), h("div", { "aria-labelledby": "la-date-label" }, addDate))),
+    h("div", {}, h("p", { class: "label", id: "la-date-label" }, "Date of the visit"), h("div", { role: "group", "aria-labelledby": "la-date-label" }, addDate))),
   h("div", { class: "mt-4" }, h("label", { class: "label", for: "la-note" }, "Note"), addNote),
   addPreview, addError, h("div", { class: "mt-4" }, addButton));
 
@@ -163,7 +163,7 @@ export function createClientView(ctx, clientId) {
       c.freshaNames?.length ? h("p", { class: "mt-3 text-sm text-plum-700" }, "In Fresha: ", c.freshaNames.join(" · ")) : null,
       c.note ? h("p", { class: "mt-2 whitespace-pre-line text-sm text-plum-700" }, `Note: ${c.note}`) : null,
       c.status === "contact" ? h("p", { class: "mt-3 rounded-xl bg-blush-100 px-4 py-3 text-sm text-plum-900" }, "A contact from Fresha's list. It becomes a client with its first stamp.") : null,
-      c.status === "ignored" ? h("p", { class: "mt-3 rounded-xl bg-blush-100 px-4 py-3 text-sm text-plum-900" }, "Ignored: appointments under this name get no stamps.") : null,
+      c.status === "ignored" ? h("p", { class: "mt-3 rounded-xl bg-blush-100 px-4 py-3 text-sm text-plum-900" }, "Ignored: appointments under this name get no stamps, and the upload skips them without asking.") : null,
       detailsForm,
     ].filter(Boolean));
   }
@@ -195,7 +195,7 @@ export function createClientView(ctx, clientId) {
     if (!all.length) { history.replaceChildren(h("p", { class: "mt-3 text-sm text-plum-700" }, "No visits yet.")); return; }
     history.replaceChildren(h("ul", { class: "mt-3 divide-y divide-blush-200 overflow-hidden rounded-2xl border border-blush-300" }, all.map((stamp) => {
       const editing = editingStamp === stamp.id;
-      const picker = editing ? createDateSelect({ label: "New date", value: stamp.date || ctx.todayIso(), years: ctx.years() }) : null;
+      const picker = editing ? createDateField({ label: "New date", value: stamp.date || ctx.todayIso(), max: ctx.todayIso() }) : null;
       const problem = errorBox();
       problem.classList.add("!mt-2");
       return h("li", { class: "bg-white px-4 py-3" },

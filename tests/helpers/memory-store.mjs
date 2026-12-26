@@ -1,13 +1,13 @@
 // An in-memory copy of public/assets/js/admin/loyalty-firestore.js with the same methods, so the Loyalty screens can be tried
 // in a browser page (tests/harness/loyalty-admin.html) without a database. Data passed to it is invented.
-import { visitId } from "../../public/assets/js/lib/loyalty-store.js";
+import { visitId, pendingId } from "../../public/assets/js/lib/loyalty-store.js";
 
-export function createMemoryStore({ clients = [], visits = [], dismissals = [], settings = {} } = {}) {
-  const data = { clients: structuredClone(clients), visits: structuredClone(visits), dismissals: structuredClone(dismissals), settings: { since: "2026-12-01", serviceCards: {}, nameLinks: {}, ...settings } };
+export function createMemoryStore({ clients = [], visits = [], dismissals = [], pending = [], settings = {} } = {}) {
+  const data = { clients: structuredClone(clients), visits: structuredClone(visits), dismissals: structuredClone(dismissals), pending: structuredClone(pending), settings: { since: "2026-12-01", serviceCards: {}, nameLinks: {}, ...settings } };
   const listeners = new Set();
   let counter = 0;
   const nextId = (prefix) => `${prefix}${String(++counter).padStart(4, "0")}`;
-  const emit = () => listeners.forEach((fn) => fn({ clients: [...data.clients], visits: [...data.visits], dismissals: [...data.dismissals], settings: data.settings, ready: { clients: true, visits: true, dismissals: true, settings: true } }));
+  const emit = () => listeners.forEach((fn) => fn({ clients: [...data.clients], visits: [...data.visits], dismissals: [...data.dismissals], pending: [...data.pending], settings: data.settings, ready: { clients: true, visits: true, dismissals: true, pending: true, settings: true } }));
   const find = (id) => data.clients.find((client) => client.id === id);
 
   return {
@@ -58,10 +58,20 @@ export function createMemoryStore({ clients = [], visits = [], dismissals = [], 
       emit();
       return plan.create.length;
     },
-    async importStamps({ stamps, promote = [], lastImport }) {
+    async importStamps({ stamps, promote = [], lastImport, pending = [], settledRefs = [] }) {
       for (const stamp of stamps) data.visits.push({ id: stamp.id, clientId: stamp.clientId, kind: stamp.kind, date: stamp.date, source: "import", refs: stamp.refs });
       for (const id of promote) if (find(id)) find(id).status = "client";
-      data.settings = { ...data.settings, lastImport: { ...lastImport, at: new Date() } };
+      if (lastImport) data.settings = { ...data.settings, lastImport: { ...lastImport, at: new Date() } };
+      await this.savePending(pending, settledRefs);
+      emit();
+    },
+    async savePending(lines, settledRefs = []) {
+      for (const line of lines.filter((entry) => entry.ref)) {
+        data.pending = data.pending.filter((entry) => entry.id !== pendingId(line.ref));
+        data.pending.push({ id: pendingId(line.ref), ...line });
+      }
+      const gone = new Set(settledRefs.map(pendingId));
+      data.pending = data.pending.filter((entry) => !gone.has(entry.id));
       emit();
     },
   };
