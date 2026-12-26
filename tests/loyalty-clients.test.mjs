@@ -1,4 +1,6 @@
 // Tests for phone numbers, record problems and the client-list import. All names and numbers are invented.
+import { uploadNotices } from "../public/assets/js/lib/loyalty-hints.js";
+import { csvCell, clientsCsv, stampsCsv, backupJson } from "../public/assets/js/lib/loyalty-backup.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { normalizePhone, formatPhone, clientProblems, looksLikeTest, displayFirstName, readClientList, planClientImport, planClientMerge, clientsForImport, ClientListError, whatsappChatLink } from "../public/assets/js/lib/loyalty-clients.js";
@@ -115,4 +117,27 @@ test("merging two records of one person: numbers and stamps go to the one with m
   assert.deepEqual(plan.dismissals.create.map((d) => d.id), ["a_eyebrow_2026-12-09"]);
   const tooMany = planClientMerge([{ id: "x", name: "N", phones: ["+353831111111", "+353832222222"] }, { id: "y", name: "N", phones: ["+353833333333", "+353834444444"] }]);
   assert.match(tooMany.problem, /more than 3/);
+});
+
+test("upload notices: same dates, same name, a gap", () => {
+  const last = { fileName: "appointments-nov.csv", from: "2026-11-24", upTo: "2026-12-23" };
+  assert.deepEqual(uploadNotices(last, { fileName: "x.csv", from: "2026-12-24", upTo: "2027-01-20" }), [], "continues right after: nothing to say");
+  assert.match(uploadNotices(last, { fileName: "other.csv", from: "2026-12-01", upTo: "2026-12-20" })[0], /lies inside those dates/);
+  assert.match(uploadNotices(last, { fileName: "Appointments-Nov.csv", from: "2026-12-01", upTo: "2027-01-05" })[0], /same name/);
+  const gap = uploadNotices(last, { fileName: "jan.csv", from: "2027-01-05", upTo: "2027-01-30" });
+  assert.match(gap[0], /12 days in between \(24\/12\/2026 to 04\/01\/2027\) were never uploaded/);
+  assert.match(uploadNotices(last, { fileName: "j.csv", from: "2026-12-25", upTo: "2027-01-30" })[0], /1 day in between \(24\/12\/2026\) was never uploaded/);
+  assert.deepEqual(uploadNotices(null, { from: "2026-12-01", upTo: "2026-12-20" }), []);
+});
+
+test("backup files: csv cells are safe in a spreadsheet; json has everything with real dates", () => {
+  assert.equal(csvCell("=HYPERLINK(1)"), "'=HYPERLINK(1)");
+  assert.equal(csvCell('a "b", c'), '"a ""b"", c"');
+  const clients = [{ id: "c1", name: "Ana Alpha", status: "client", phones: ["+353851234567", "+5511912345678"], freshaNames: ["Ana Alpha"] }];
+  const visits = [{ id: "c1_eyebrow_2026-12-05", clientId: "c1", kind: "eyebrow", date: "2026-12-05", source: "import", refs: ["R1"] }];
+  assert.match(clientsCsv(clients, visits), /Ana Alpha,client,\+353 85 123 4567,\+55 11 91234-5678,,Ana Alpha,1,/);
+  assert.match(stampsCsv(visits, clients), /Ana Alpha,Eyebrow,05\/12\/2026,Fresha upload,R1,/);
+  const json = JSON.parse(backupJson({ clients, visits, dismissals: [], pending: [], activity: [{ id: "a", text: "x", createdAt: { toDate: () => new Date("2026-12-27T10:00:00Z") } }], settings: { since: "2026-12-01" } }, new Date("2026-12-28T00:00:00Z")));
+  assert.equal(json.counts.clients, 1);
+  assert.equal(json.activity[0].createdAt, "2026-12-27T10:00:00.000Z");
 });

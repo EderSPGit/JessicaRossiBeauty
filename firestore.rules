@@ -236,11 +236,12 @@ service cloud.firestore {
 
     // settings/loyalty: when counting starts, which Fresha service counts for which card, names Jessica has matched by hand.
     function validLoyaltySettings(data) {
-      return data.keys().hasOnly(["since", "serviceCards", "nameLinks", "lastImport", "updatedAt"])
+      return data.keys().hasOnly(["since", "serviceCards", "nameLinks", "lastImport", "lastBackup", "updatedAt"])
         && validIsoDate(data.since)
         && data.serviceCards is map && data.serviceCards.size() <= 300
         && data.nameLinks is map && data.nameLinks.size() <= 300
-        && (!("lastImport" in data) || (data.lastImport is map && data.lastImport.keys().hasOnly(["at", "upTo", "lines", "stamps"])));
+        && (!("lastImport" in data) || (data.lastImport is map && data.lastImport.keys().hasOnly(["at", "fileName", "from", "upTo", "lines", "stamps"])))
+        && (!("lastBackup" in data) || (data.lastBackup is map && data.lastBackup.keys().hasOnly(["at", "clients", "stamps"])));
     }
 
     // Public menu content: anyone can read, only admins can change.

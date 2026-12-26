@@ -155,10 +155,11 @@ export function createFirestoreStore({ db }) {
     /** The settings document; `patch` is merged into what is stored. */
     async saveSettings(patch) {
       settings = { ...settings, ...patch };
-      const { lastImport, ...rest } = settings;
+      const { lastImport, lastBackup, ...rest } = settings;
       await setDoc(doc(db, "settings", "loyalty"), {
         ...rest,
         ...(lastImport ? { lastImport: { ...lastImport, at: lastImport.at ?? serverTimestamp() } } : {}),
+        ...(lastBackup ? { lastBackup: { ...lastBackup, at: lastBackup.at ?? serverTimestamp() } } : {}),
         updatedAt: serverTimestamp(),
       });
     },

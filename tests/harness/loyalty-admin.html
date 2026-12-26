@@ -236,7 +236,7 @@ setTimeout(async () => {
       // --- History: every decision leaves a line, searchable by name; a deleted client's name leaves it
       const said = (re) => store.data.activity.some((a) => re.test(a.text));
       await check("history: merge line names both numbers", () => (said(/Merged 2 records of Merge Twin into one\. Numbers now: .*\+353 83 111 0001.*Removed record: Merge Twin \(.*\+55/)), () => JSON.stringify(store.data.activity.map((a) => a.text).slice(0, 4)));
-      await check("history: remembered and forgotten names, left-out visits, uploads", () => (said(/The name "duda delta" will always be Duda Delta/) && said(/Forgot the choice for the name "duda delta"/) && said(/Visit left out with "Don't stamp": Eva Epsilon/) && said(/Appointments uploaded: 2 stamps for 2 clients/)));
+      await check("history: remembered and forgotten names, left-out visits, uploads", () => (said(/The name "duda delta" will always be Duda Delta/) && said(/Forgot the choice for the name "duda delta"/) && said(/Visit left out with "Don't stamp": Eva Epsilon/) && said(/Appointments uploaded \(file "x\.csv", appointments .*\): 2 stamps for 2 clients/)));
       await check("history: stamps added by hand are listed", () => (said(/Stamp added \(added by hand\): Ana Alpha, eyebrow card, 20\/12\/2026/)));
       loyalty.ctx.go("history"); await wait(100);
       await check("History screen lists the lines, newest first", () => (/Merged 2 records of Merge Twin/.test(text()) && text().indexOf("Merged 2 records") < text().indexOf("Stamp added (added by hand)")));
@@ -245,6 +245,31 @@ setTimeout(async () => {
       const zed = store.data.clients.find((c) => c.name === "Zed Unknown");
       await loyalty.ctx.store.deleteClient(zed.id, store.data.visits, store.data.dismissals); await wait(100);
       await check("deleting a client removes the lines that name them and says so without the name", () => (!store.data.activity.some((a) => /Zed Unknown/.test(a.text)) && said(/A client record was deleted, with 2 stamps/)), () => JSON.stringify(store.data.activity.map((a) => a.text).slice(0, 3)));
+
+      loyalty.ctx.go("clients"); await wait(100);
+      await check("clients screen says how fresh the Fresha data is", () => (/Stamps are up to date with Fresha until \d\d\/\d\d\/\d{4}/.test(text())), () => text().slice(0, 400));
+      loyalty.ctx.go("client", "k1"); await wait(100);
+      clickText("History of this client"); await wait(100);
+      await check("a client's page opens the History searched for their name", () => ($('input[aria-label="Search the history"]').value === "Ana Alpha" && /Ana Alpha/.test(text()) && !/Merge Twin/.test(text())), () => text().slice(0, 300));
+      loyalty.ctx.go("pending"); await wait(100);
+      await check("To decide also lists the remembered choices", () => (/Remembered choices/.test(text())));
+
+      // --- which file was uploaded last, warnings about repeats and gaps, and the backup
+      loyalty.ctx.go("import"); await wait(100);
+      await check("the last upload shows file name and dates", () => (/Last upload: .*file "x\.csv", appointments from \d\d\/\d\d\/\d{4} to \d\d\/\d\d\/\d{4}/.test(text())), () => text().slice(text().indexOf("Last upload"), text().indexOf("Last upload") + 200));
+      await upload(H + L("J1", "Eva Epsilon", "Completed", "10 Dec 2026, 9:00am", "Eyebrow design", 25) + L("J2", "Eva Epsilon", "Completed", "12 Dec 2026, 9:00am", "Eyebrow design", 25));
+      await check("a file inside the dates of the last upload is flagged", () => (/lies inside those dates|has the same name/.test(text())), () => text().slice(0, 500));
+      await upload(H + L("J3", "Eva Epsilon", "Completed", "26 Dec 2026, 9:00am", "Eyebrow design", 25));
+      await check("a gap since the last upload is flagged", () => (/in between .* never uploaded/.test(text())), () => text().slice(0, 600));
+      await check("the file's date range is shown", () => (/appointments from 26\/12\/2026 to 26\/12\/2026/.test(text())));
+      loyalty.ctx.go("clients"); await wait(100);
+      await check("no backup yet is pointed out", () => (/No backup has been downloaded yet/.test(text())));
+      loyalty.ctx.go("import"); await wait(100);
+      clickText("Download everything (JSON)"); await wait(300);
+      await check("a backup is noted", () => (store.data.settings.lastBackup?.clients === store.data.clients.length && /Last backup: .* \(\d+ clients?, \d+ stamps?\)/.test(text())), () => text().slice(text().indexOf("Backup"), text().indexOf("Backup") + 300));
+      await check("and written in the History", () => (said(/Backup downloaded \(everything\)/)));
+      loyalty.ctx.go("clients"); await wait(100);
+      await check("the backup reminder is gone", () => (!/No backup has been downloaded yet/.test(text())));
     } catch (e) { out.push("ERROR " + e.message + " " + e.stack); }
     document.body.append(Object.assign(document.createElement("pre"), { id: "out", textContent: out.join("\n") }));
   }

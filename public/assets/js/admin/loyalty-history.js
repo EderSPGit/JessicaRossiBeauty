@@ -115,7 +115,7 @@ export function withHistory(store, state) {
       const dates = stamps.map((stamp) => stamp.date).sort();
       const range = dates.length ? ` (visits ${fmtDate(dates[0])}${dates.at(-1) !== dates[0] ? ` to ${fmtDate(dates.at(-1))}` : ""})` : "";
       const kept = pending.length ? ` ${pending.length} ${pending.length === 1 ? "appointment" : "appointments"} kept under To decide.` : "";
-      await log("upload", `${lastImport ? "Appointments uploaded" : "Stamps added from To decide"}: ${stamps.length} ${stamps.length === 1 ? "stamp" : "stamps"} for ${people} ${people === 1 ? "client" : "clients"}${range}.${kept}`);
+      await log("upload", `${lastImport ? `Appointments uploaded${lastImport.fileName ? ` (file "${lastImport.fileName}"${lastImport.from ? `, appointments ${fmtDate(lastImport.from)} to ${fmtDate(lastImport.upTo)}` : ""})` : ""}` : "Stamps added from To decide"}: ${stamps.length} ${stamps.length === 1 ? "stamp" : "stamps"} for ${people} ${people === 1 ? "client" : "clients"}${range}.${kept}`);
     },
 
     async mergeClients(plan) {
@@ -127,10 +127,10 @@ export function withHistory(store, state) {
   };
 }
 
-export function createHistoryView(ctx) {
+export function createHistoryView(ctx, presetQuery = "") {
   const { state } = ctx;
-  let query = "";
-  const search = h("input", { class: "field", type: "search", autocomplete: "off", placeholder: "Search by name, number or word", "aria-label": "Search the history", onInput: (event) => { query = event.target.value; update(); } });
+  let query = typeof presetQuery === "string" ? presetQuery : "";
+  const search = h("input", { class: "field", type: "search", autocomplete: "off", placeholder: "Search by name, number or word", value: query, "aria-label": "Search the history", onInput: (event) => { query = event.target.value; update(); } });
   const list = h("ul", { class: "mt-4 divide-y divide-blush-200 overflow-hidden rounded-2xl border border-blush-300 text-sm" });
   const empty = h("p", { class: "mt-4 rounded-2xl border border-dashed border-plum-300 p-5 text-sm text-plum-700", hidden: true });
   const more = h("p", { class: "mt-3 text-sm text-plum-700", hidden: true });

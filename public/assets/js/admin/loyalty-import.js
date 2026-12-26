@@ -7,9 +7,11 @@ import { h } from "../utils.js";
 import { enhanceFileInput } from "../components/file-picker.js";
 import { createDateField } from "../components/date-field.js";
 import { readAppointmentLines, ImportError } from "../lib/loyalty-import.js";
-import { planClientImport, formatPhone, ClientListError } from "../lib/loyalty-clients.js";
-import { KIND_LABEL, fmtDate, fmtMoment, plural, smallButton, panel, heading, note, errorBox, showError } from "./loyalty-ui.js";
+import { planClientImport, ClientListError } from "../lib/loyalty-clients.js";
+import { fmtDate, fmtMoment, plural, panel, heading, note, errorBox, showError } from "./loyalty-ui.js";
 import { createAppointmentPreview } from "./loyalty-preview.js";
+import { createRememberedPanel } from "./loyalty-remembered.js";
+import { createBackupPanel } from "./loyalty-backup.js";
 import { toDate } from "./loyalty-firestore.js";
 
 const readFile = (file) => new Promise((resolve, reject) => {
@@ -60,12 +62,17 @@ export function createImportView(ctx) {
   const apptError = errorBox();
   let apptText = "";
   let apptLines = null; // the file read as lines, or null
+  let apptName = "";
 
   // The same screen as "To decide": what is stamped, and what needs a decision. Saving keeps the appointments that wait.
   const appointments = createAppointmentPreview(ctx, {
     mode: "file",
-    source: () => apptLines && { lines: apptLines, upTo: apptLines.map((line) => line.date).filter((date) => date && date <= ctx.todayIso()).sort().at(-1) ?? "" },
-    onSaved: () => { apptText = ""; apptLines = null; apptInput.value = ""; apptInput.dispatchEvent(new Event("sync")); },
+    source: () => {
+      if (!apptLines) return null;
+      const days = apptLines.map((line) => line.date).filter(Boolean).sort();
+      return { lines: apptLines, fileName: apptName, from: days[0] ?? "", upTo: days.filter((date) => date <= ctx.todayIso()).at(-1) ?? "" };
+    },
+    onSaved: () => { apptText = ""; apptLines = null; apptName = ""; apptInput.value = ""; apptInput.dispatchEvent(new Event("sync")); },
   });
   const apptOut = appointments.el;
 
@@ -92,35 +99,17 @@ export function createImportView(ctx) {
     if (ok) ctx.toast("Saved.");
   } }, "Save date");
 
-  /* ===================== remembered choices ===================== */
-  const rememberedList = h("div", {});
-  async function forget(event, key, value) {
-    const button = event.currentTarget;
-    const sure = await ctx.confirmDialog({ title: "Forget this choice?", message: "From the next upload on, it asks again. Stamps already saved are not changed: fix those on the client's page.", confirmLabel: "Forget it" });
-    if (sure) await ctx.busy(button, "Saving…", () => ctx.store.saveSettings({ [key]: Object.fromEntries(Object.entries(state.settings[key] ?? {}).filter(([name]) => name !== value)) }));
-  }
-  function renderRemembered() {
-    const links = Object.entries(state.settings.nameLinks ?? {});
-    const services = Object.entries(state.settings.serviceCards ?? {});
-    const row = (text, key, value) => h("li", { class: "flex flex-wrap items-center justify-between gap-2 text-sm text-plum-900" }, h("span", {}, text), smallButton("Forget", (event) => forget(event, key, value)));
-    rememberedList.replaceChildren(
-      links.length || services.length ? h("ul", { class: "mt-3 space-y-2" },
-        links.map(([name, id]) => {
-          const client = state.clientById.get(id);
-          return row(`The name "${name}" is ${client ? `${client.name}${client.phones?.[0] ? ` (${formatPhone(client.phones[0])})` : ""}` : "a client that no longer exists"}`, "nameLinks", name);
-        }),
-        services.map(([name, card]) => row(`"${name}" counts for: ${KIND_LABEL[card] ?? "no card"}`, "serviceCards", name)))
-        : h("p", { class: "mt-3 text-sm text-plum-700" }, "Nothing yet. When you press Remember on a decision, it is listed here."));
-  }
+  const remembered = createRememberedPanel(ctx);
+  const backup = createBackupPanel(ctx);
 
   /* ===================== layout ===================== */
   enhanceFileInput(clientsInput, { buttonLabel: "Choose the client list", emptyLabel: "No file chosen" });
   enhanceFileInput(apptInput, { buttonLabel: "Choose the appointments file", emptyLabel: "No file chosen" });
-  for (const [input, apply] of [[clientsInput, async (text) => { clientsText = text; previewClients(); }], [apptInput, async (text) => { apptText = text; preview(); }]]) {
+  for (const [input, apply] of [[clientsInput, async (text) => { clientsText = text; previewClients(); }], [apptInput, async (text, file) => { apptText = text; apptName = file?.name ?? ""; preview(); }]]) {
     input.addEventListener("change", async () => {
       const file = input.files?.[0];
-      if (!file) { await apply(""); return; }
-      try { await apply(await readFile(file)); } catch (error) { ctx.toast(error.message, "error"); }
+      if (!file) { await apply("", null); return; }
+      try { await apply(await readFile(file), file); } catch (error) { ctx.toast(error.message, "error"); }
     });
   }
 
@@ -140,10 +129,8 @@ export function createImportView(ctx) {
         heading("Counting starts on"),
         h("p", { class: "mt-1 text-sm text-plum-700" }, "Visits before this day are ignored by the upload. Stamps from the paper cards are added by hand on the client's page."),
         h("div", { class: "mt-4 flex flex-wrap items-center gap-3" }, sinceField, sinceButton), sinceError),
-      panel(
-        heading("Remembered choices"),
-        h("p", { class: "mt-1 text-sm text-plum-700" }, "What you chose with Remember. Forgetting a choice only makes the next upload ask again."),
-        rememberedList),
+      backup.el,
+      remembered.el,
       panel(
         heading("How the upload decides"),
         h("ul", { class: "mt-3 list-disc space-y-1.5 pl-5 text-sm text-plum-800" },
@@ -159,8 +146,9 @@ export function createImportView(ctx) {
     if (!sinceField.contains(document.activeElement)) sinceField.setValue(state.settings.since ?? "");
     const last = state.settings.lastImport;
     const at = last?.at ? toDate(last.at) : null;
-    lastLine.textContent = last ? `Last upload: ${at ? fmtMoment(at) : "just now"}${last.upTo ? `, appointments up to ${fmtDate(last.upTo)}` : ""}${last.stamps !== undefined ? `, ${plural(last.stamps, "stamp")} added` : ""}.` : "No appointments uploaded yet.";
-    renderRemembered();
+    lastLine.textContent = last ? `Last upload: ${at ? fmtMoment(at) : "just now"}${last.fileName ? `, file "${last.fileName}"` : ""}${last.upTo ? `, appointments ${last.from ? `from ${fmtDate(last.from)} to` : "up to"} ${fmtDate(last.upTo)}` : ""}${last.stamps !== undefined ? `, ${plural(last.stamps, "stamp")} added` : ""}.` : "No appointments uploaded yet.";
+    remembered.update();
+    backup.update();
     if (apptLines) appointments.render(); // a choice (a name, a service) or a new client changes the preview
     if (clientsText) previewClients();
   }

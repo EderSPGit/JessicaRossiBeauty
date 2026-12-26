@@ -11,7 +11,8 @@ import { h } from "../utils.js";
 import { searchWords, matchesWords } from "../lib/search.js";
 import { summarizeClient } from "../lib/loyalty-store.js";
 import { clientProblems, formatPhone, normalizePhone } from "../lib/loyalty-clients.js";
-import { chip, problemChips, progressText, STATUS_LABEL, panel, heading, errorBox, showError } from "./loyalty-ui.js";
+import { fmtDate, chip, problemChips, progressText, STATUS_LABEL, panel, heading, errorBox, showError } from "./loyalty-ui.js";
+import { toDate } from "./loyalty-firestore.js";
 import { createClientView } from "./loyalty-client.js";
 import { createImportView } from "./loyalty-import.js";
 import { createPendingView } from "./loyalty-pending.js";
@@ -43,7 +44,7 @@ export function initLoyaltyAdmin({ root, store, todayIso, toast, busy, confirmDi
   }
 
   function show(name, arg) {
-    const view = name === "client" ? createClientView(ctx, arg) : name === "import" ? createImportView(ctx) : name === "pending" ? createPendingView(ctx) : name === "history" ? createHistoryView(ctx) : createClientsView(ctx);
+    const view = name === "client" ? createClientView(ctx, arg) : name === "import" ? createImportView(ctx) : name === "pending" ? createPendingView(ctx) : name === "history" ? createHistoryView(ctx, arg) : createClientsView(ctx);
     current = { name, arg, view };
     body.replaceChildren(view.el);
     renderNav();
@@ -115,6 +116,7 @@ function createClientsView(ctx) {
   const list = h("div", { class: "mt-4 divide-y divide-blush-200 overflow-hidden rounded-2xl border border-blush-300" });
   const more = h("p", { class: "mt-3 text-sm text-plum-700", hidden: true });
   const empty = h("p", { class: "mt-4 rounded-2xl border border-dashed border-plum-300 p-5 text-sm text-plum-700", hidden: true });
+  const freshness = h("p", { class: "mt-3 rounded-xl px-4 py-2 text-sm" }); // how old the Fresha data is: the weekly upload is easy to forget
 
   // Add a client by hand (a walk-in, or someone Fresha does not have).
   const addName = h("input", { class: "field", maxlength: "120", autocomplete: "off", "aria-label": "Name" });
@@ -174,7 +176,21 @@ function createClientsView(ctx) {
     return true;
   }
 
+  function renderFreshness() {
+    const upTo = state.settings.lastImport?.upTo;
+    freshness.hidden = !state.ready;
+    if (!upTo) { freshness.className = "mt-3 rounded-xl bg-amber-50 px-4 py-2 text-sm text-amber-900"; freshness.textContent = "No appointments have been uploaded yet: open Import from Fresha."; return; }
+    const days = Math.round((Date.parse(ctx.todayIso()) - Date.parse(upTo)) / 86400000);
+    const backupAt = state.settings.lastBackup?.at ? toDate(state.settings.lastBackup.at) : null;
+    const backupDays = backupAt ? Math.floor((Date.now() - backupAt.getTime()) / 86400000) : null;
+    const old = days > 8;
+    const needBackup = state.clients.length > 0 && (!backupAt || backupDays > 30);
+    freshness.className = `mt-3 rounded-xl px-4 py-2 text-sm ${old || needBackup ? "bg-amber-50 text-amber-900" : "bg-blush-100 text-plum-900"}`;
+    freshness.textContent = `Stamps are up to date with Fresha until ${fmtDate(upTo)} (${days <= 0 ? "today" : `${days} ${days === 1 ? "day" : "days"} ago`}).${old ? " Time for the weekly upload: Import from Fresha." : ""}${needBackup ? (backupAt ? ` The last backup is ${backupDays} days old: download a new one in Import from Fresha.` : " No backup has been downloaded yet: do it in Import from Fresha, under Backup.") : ""}`;
+  }
+
   function update() {
+    renderFreshness();
     const extras = new Map(state.clients.map((client) => [client.id, { problems: clientProblems(client), summary: summarizeClient(state.byClient.get(client.id) ?? []) }]));
     const counts = Object.fromEntries(FILTERS.map(([key]) => [key, state.clients.filter((client) => inFilter(client, key, extras.get(client.id))).length]));
     filters.replaceChildren(...FILTERS.map(([key, label]) => h("button", {
@@ -216,7 +232,7 @@ function createClientsView(ctx) {
     panel(
       heading("Clients", addToggle),
       h("p", { class: "mt-1 text-sm text-plum-700" }, "A client has a loyalty card. Fresha's contacts stay in \"Contacts\" until they get a first stamp. A search looks at everybody."),
-      addForm,
+      freshness, addForm,
       h("div", { class: "mt-4" }, h("label", { class: "sr-only", for: "ly-search" }, "Search"), search),
       filters, empty, list, more));
   search.id = "ly-search";

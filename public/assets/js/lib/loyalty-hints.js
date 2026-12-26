@@ -41,3 +41,31 @@ export function sameNameHint(lines) {
   const days = [...new Set(firsts.map((line) => line.date))].sort();
   return `Bookings on different days (${days.map(isoToDmy).join(", ")}): the same person coming again, or different people with the same name.`;
 }
+
+const DAY = 86400000;
+const dayNumber = (iso) => Math.round(Date.parse(`${iso}T00:00:00Z`) / DAY);
+
+/**
+ * Warnings about a file that is about to be uploaded, compared with the last upload (`last`: { fileName, from, upTo }, `lastAt`
+ * the moment it was saved, already written as text). They never block: uploading twice is safe, but a gap means stamps are missing.
+ * `file` is { fileName, from, upTo }.
+ */
+export function uploadNotices(last, file, lastAt = "") {
+  if (!last?.upTo || !file.upTo) return [];
+  const notices = [];
+  const lastRange = last.from ? `${isoToDmy(last.from)} to ${isoToDmy(last.upTo)}` : `up to ${isoToDmy(last.upTo)}`;
+  const before = `The last upload${lastAt ? ` (${lastAt})` : ""} was ${last.fileName ? `"${last.fileName}", ` : ""}${lastRange}.`;
+  const sameName = last.fileName && file.fileName && last.fileName.trim().toLowerCase() === file.fileName.trim().toLowerCase();
+  const covered = file.from && last.from && file.from >= last.from && file.upTo <= last.upTo;
+  if (covered) notices.push(`${before} This file (${isoToDmy(file.from)} to ${isoToDmy(file.upTo)}) lies inside those dates: probably the same file again. That is safe, nothing is stamped twice.`);
+  else if (sameName) notices.push(`${before} This file has the same name. If you renamed or re-exported it, check the dates: ${file.from ? `${isoToDmy(file.from)} to ` : "up to "}${isoToDmy(file.upTo)}.`);
+  if (file.from && dayNumber(file.from) - dayNumber(last.upTo) > 1) {
+    const missing = dayNumber(file.from) - dayNumber(last.upTo) - 1;
+    notices.push(`${before} This file starts on ${isoToDmy(file.from)}, so ${missing === 1 ? "1 day" : `${missing} days`} in between (${isoToDmy(isoPlus(last.upTo, 1))}${missing > 1 ? ` to ${isoToDmy(isoPlus(file.from, -1))}` : ""}) ${missing === 1 ? "was" : "were"} never uploaded. Export those days from Fresha too, or their stamps will be missing.`);
+  }
+  return notices;
+}
+
+function isoPlus(iso, days) {
+  return new Date((dayNumber(iso) + days) * DAY).toISOString().slice(0, 10);
+}

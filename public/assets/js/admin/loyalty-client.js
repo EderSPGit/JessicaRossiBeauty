@@ -251,6 +251,8 @@ export function createClientView(ctx, clientId) {
       panel(heading("Add a stamp"), note("For a visit the QR code or Fresha upload did not stamp, or one Jessica forgot. Choose the day it really was: it can be earlier than today."), addForm),
       panel(heading("Stamps from a paper card"), note("Enter the stamps a client already has on a paper card. They count, but have no date."), paperForm)),
     h("div", { class: "mt-6" }, panel(heading("Visits"), history)),
-    h("div", { class: "mt-6 flex justify-end" }, deleteButton));
+    h("div", { class: "mt-6 flex flex-wrap items-center justify-between gap-3" },
+      h("button", { type: "button", class: "btn btn-ghost", onClick: () => ctx.go("history", client()?.name ?? "") }, "History of this client"),
+      deleteButton));
   return { el, update };
 }

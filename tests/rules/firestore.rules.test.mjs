@@ -140,10 +140,11 @@ test("activity: history lines are private, validated, written once", async () =>
 });
 
 test("settings/loyalty: only valid settings, only for admins", async () => {
-  const ok = { since: "2026-12-01", serviceCards: { "eyebrow design": "eyebrow" }, nameLinks: { "duda delta": "c2" }, lastImport: { at: serverTimestamp(), upTo: "2026-12-23", lines: 185, stamps: 80 }, updatedAt: serverTimestamp() };
+  const ok = { since: "2026-12-01", serviceCards: { "eyebrow design": "eyebrow" }, nameLinks: { "duda delta": "c2" }, lastImport: { at: serverTimestamp(), fileName: "appointments.csv", from: "2026-11-24", upTo: "2026-12-23", lines: 185, stamps: 80 }, lastBackup: { at: serverTimestamp(), clients: 436, stamps: 80 }, updatedAt: serverTimestamp() };
   await assertSucceeds(setDoc(doc(admin(), "settings", "loyalty"), ok));
   await assertFails(setDoc(doc(admin(), "settings", "loyalty"), { ...ok, since: "yesterday" }));
   await assertFails(setDoc(doc(admin(), "settings", "loyalty"), { ...ok, lastImport: { at: 1, extra: true } }));
+  await assertFails(setDoc(doc(admin(), "settings", "loyalty"), { ...ok, lastBackup: { at: 1, names: ["x"] } }));
   await assertFails(setDoc(doc(admin(), "settings", "loyalty"), { ...ok, secret: 1 }));
   await assertFails(setDoc(doc(stranger(), "settings", "loyalty"), ok));
 });

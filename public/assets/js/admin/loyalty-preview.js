@@ -7,8 +7,9 @@ import { h } from "../utils.js";
 import { importLines, normalizeText } from "../lib/loyalty-import.js";
 import { clientsForImport, formatPhone, planClientMerge } from "../lib/loyalty-clients.js";
 import { stateForImport, placeNew, priceWarnings, findLookalikes, visitId } from "../lib/loyalty-store.js";
-import { describeLine, sameNameHint, sortLines } from "../lib/loyalty-hints.js";
-import { KIND_LABEL, fmtDate, chip, smallButton, plural } from "./loyalty-ui.js";
+import { describeLine, sameNameHint, sortLines, uploadNotices } from "../lib/loyalty-hints.js";
+import { KIND_LABEL, fmtDate, fmtMoment, chip, smallButton, plural } from "./loyalty-ui.js";
+import { toDate } from "./loyalty-firestore.js";
 
 /** What importLines() needs from the data in memory. */
 export function importOptions(ctx) {
@@ -70,7 +71,7 @@ export function createAppointmentPreview(ctx, { mode, source, onSaved }) {
   function render() {
     const input = source();
     if (!input) { out.replaceChildren(); return; }
-    const { lines, upTo } = input;
+    const { lines, upTo, from = "", fileName = "" } = input;
     const result = importLines(lines, importOptions(ctx));
     const { problems } = result;
 
@@ -93,8 +94,15 @@ export function createAppointmentPreview(ctx, { mode, source, onSaved }) {
     const linesOfService = (service) => result.unresolved.filter((line) => normalizeText(line.service) === normalizeText(service));
 
     const sk = result.skipped;
+    if (mode === "file") {
+      const last = state.settings.lastImport;
+      const at = last?.at ? toDate(last.at) : null;
+      for (const text of uploadNotices(last, { fileName, from, upTo }, at ? fmtMoment(at) : "")) {
+        parts.push(h("p", { class: "mt-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900", role: "status" }, text));
+      }
+    }
     parts.push(h("p", { class: "mt-4 text-sm text-plum-900" },
-      `Read ${plural(result.linesRead, "line")}. `, h("strong", {}, `${plural(stamps.length, "new stamp")}`), ` for ${plural(new Set(stamps.map((s) => s.clientId)).size, "client")}. `,
+      `Read ${plural(result.linesRead, "line")}${from && upTo ? ` (appointments from ${fmtDate(from)} to ${fmtDate(upTo)})` : ""}. `, h("strong", {}, `${plural(stamps.length, "new stamp")}`), ` for ${plural(new Set(stamps.map((s) => s.clientId)).size, "client")}. `,
       `Left out: ${sk.notCompleted} not completed, ${sk.noCard} for treatments with no card, ${sk.ignoredClient} for ignored clients, ${sk.alreadyImported + sk.alreadyStamped} already stamped, ${sk.dismissed} left out or removed earlier, ${sk.beforeStart} before ${fmtDate(state.settings.since)}.`));
 
     if (waiting) {
@@ -221,7 +229,7 @@ export function createAppointmentPreview(ctx, { mode, source, onSaved }) {
       saveButton.addEventListener("click", async () => {
         const ok = await ctx.busy(saveButton, "Saving…", () => ctx.store.importStamps({
           stamps, promote, pending: toKeep, settledRefs: settled,
-          ...(mode === "file" ? { lastImport: { upTo, lines: result.linesRead, stamps: stamps.length } } : {}),
+          ...(mode === "file" ? { lastImport: { fileName, from, upTo, lines: result.linesRead, stamps: stamps.length } } : {}),
         }));
         if (ok) {
           ctx.toast(`${plural(stamps.length, "stamp")} added.`);
@@ -236,7 +244,7 @@ export function createAppointmentPreview(ctx, { mode, source, onSaved }) {
       // nothing to stamp, but lines wait: keep them, so Jessica can decide later without the file
       const keepButton = h("button", { type: "button", class: "btn btn-primary mt-5" }, `Keep ${plural(problems.unknownClients.length + problems.ambiguousClients.length + problems.unknownServices.length, "decision")} for Jessica`);
       keepButton.addEventListener("click", async () => {
-        const ok = await ctx.busy(keepButton, "Saving…", () => ctx.store.importStamps({ stamps: [], pending: toKeep, settledRefs: settled, lastImport: { upTo, lines: result.linesRead, stamps: 0 } }));
+        const ok = await ctx.busy(keepButton, "Saving…", () => ctx.store.importStamps({ stamps: [], pending: toKeep, settledRefs: settled, lastImport: { fileName, from, upTo, lines: result.linesRead, stamps: 0 } }));
         if (ok) {
           ctx.toast("Kept under \"To decide\".");
           onSaved?.();

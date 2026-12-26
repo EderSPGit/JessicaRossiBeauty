@@ -70,7 +70,7 @@ export function createMemoryStore({ clients = [], visits = [], dismissals = [], 
       data.visits.push({ ...visit, id: visit.source === "paper" ? nextId("p") : visitId(visit.clientId, visit.kind, date), date });
       emit();
     },
-    async saveSettings(patch) { data.settings = { ...data.settings, ...patch }; emit(); },
+    async saveSettings(patch) { data.settings = { ...data.settings, ...patch, ...(patch.lastBackup ? { lastBackup: { at: new Date(), ...patch.lastBackup } } : {}) }; emit(); },
     async importClients(plan) {
       for (const entry of plan.create) data.clients.push({ ...entry.data, id: nextId("k") });
       for (const entry of plan.update) Object.assign(find(entry.id), entry.changes);
