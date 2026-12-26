@@ -1,6 +1,6 @@
 # Version 2: client login and loyalty cards
 
-Status (27 Dec 2026): **requirements, research, security design and strategy are done. Phase 0 (website tweaks) is live; the stamp importer module is built and tested (branch `v2-loyalty`); the client login, the admin screens and the QR check-out are not built.** The owner said the manual CSV upload (Phase 1) does not have to wait for Fresha's answer about automation, but asked for each step to be confirmed before building it. Version 1 (services menu with Fresha booking, Results, reviews, admin) is live on https://jessicarossibeauty.com.
+Status (27 Dec 2026): **requirements, research, security design and strategy are done. Phase 0 (website tweaks) is live; the stamp importer, the Firestore data layout, the security rules and the admin "Loyalty" tab are built locally (branch `v2-loyalty`); the client login and the QR check-out are not built.** The owner said the manual CSV upload (Phase 1) does not have to wait for Fresha's answer about automation, but asked for each step to be confirmed before building it. Version 1 (services menu with Fresha booking, Results, reviews, admin) is live on https://jessicarossibeauty.com.
 
 What changed in this revision (after the owner's answers of 25-26 Dec):
 
@@ -349,4 +349,43 @@ The idea came from Jessica: she knows a business where, when the treatment is fi
 ### Public wording at launch
 
 The loyalty section (section 7) gets one more step: "**Scan at the end of your treatment** and your stamp appears on your card".
+
+## 15. Firestore data layout and the admin Loyalty tab (built 27 Dec, Phase 1)
+
+Three admin-only places in Firestore. **Nothing is public** (names and phone numbers), and nothing of version 1 changed: the rules were only added to (`firestore.rules`, one block marked "Loyalty cards (V2)").
+
+| Where | What | Notes |
+|---|---|---|
+| `clients/{clientId}` | `name`, `freshaNames` (the names exactly as Fresha writes them, up to 5), `freshaId`, `phones` (up to 3, "+353851234567"), `status`, `note`, `createdAt`, `updatedAt` | The id is an automatic internal id, never the phone number. `status`: `contact` (a record of Fresha's list), `client` (has had a stamp, or was added by hand), `ignored` (test record, or asked to be left out). |
+| `visits/{visitId}` | `clientId`, `kind` (`eyebrow` or `waxing`), `date` ("2026-12-23", or empty for a paper stamp), `source` (`import`, `manual`, `paper`, `qr`), `refs` (Fresha appointment references), `note`, `createdAt` | **One document is one stamp.** A dated stamp has the id `<clientId>_<kind>_<date>`, so the database itself refuses a second stamp for the same card and day. |
+| `dismissals/{visitId}` | `clientId`, `kind`, `date`, `refs`, `createdAt` | "This visit's stamp was removed on purpose." Same id as the stamp it replaced. Written when a stamp is removed; deleted when a stamp is added for that visit again, or with "Add back". |
+| `settings/loyalty` | `since` (counting starts, "2026-12-01"), `serviceCards` (services Jessica classified), `nameLinks` (a name matched by hand to a client), `lastImport` (when, up to which date, how many stamps) | Not public, unlike the other `settings/*` documents. |
+
+**The circle of a stamp is never stored.** For one client and one card kind, the stamps are put in date order and numbered: stamp *n* is circle ((n-1) mod 10)+1 of card floor((n-1)/10)+1, and it is free if that circle is a Free one. So a stamp added with an earlier date slides into place and the later circles (and which one is free) are recalculated by themselves; removing a stamp moves the later ones back. Stamps from a paper card have no date and count first. This lives in `lib/loyalty-store.js` (tested), and the future "My card" page will use the same functions.
+
+**Rules** (checked by Firebase's compiler with `firebase deploy --only firestore:rules --dry-run`; not yet run against the emulator because Java is not installed here): admin only, for reading too; every document is validated (allowed fields, lengths, phone format, dates, `status`, `kind` and `source` values); a visit may only be created for an existing client; a visit may only change its `refs` and `note` after creation (to move it to another day it is deleted and created again, in one step); a paper stamp may have no date, any other must have a date and the id above.
+
+**The tab** (`public/assets/js/admin/loyalty*.js`; the data is loaded only when the tab is first opened):
+
+- **Clients:** search by name or phone (digits are matched wherever they sit in the number), filters Clients / Close to a free visit / Needs attention / Contacts / Ignored, each with its count. A row shows the progress on each card ("Eyebrow 7/10") and "next is FREE". "Add a client" is for walk-ins (refuses a number another client already has).
+- **One client:** details (edit name, phones, Fresha names, status, note; "Open in WhatsApp"), the card(s) drawn like the paper ones with the stamp dates (arrows to see earlier, full cards), **Add a stamp** with the card and the date (starts as today, can go back, never forward; a live line says "Eyebrow card: circle 5 of 10, a FREE visit" and warns about a duplicate day and about later stamps that will move along), **Stamps from a paper card**, the list of visits with **Change date** and **Remove** (with a confirmation), and "Delete this client" (for a request to be forgotten).
+- **Import from Fresha:** appointments (choose the CSV, then a preview of the stamps with their real circles, and **decisions** for a name that fits two clients, a name that fits nobody, and a new treatment; past appointments still open; price checks; then "Add N stamps") and the client list (preview of new contacts, merges and test records, then save). Saving a stamp for a contact makes it a client. Uploading the same file twice, or overlapping files, adds nothing. "Counting starts on" is editable. Shows when the last upload was and up to which date.
+- **Needs attention** is the filter of clients with a problem (no mobile, only a landline, business-like or odd name). Open appointments and price checks show in the preview after each upload.
+
+**Not done yet in this tab:** access codes and "Switch access off" (Phase 2, they need the login), the cross-check of QR and manual stamps against Fresha (Phase 3), "who asked for access" in Needs attention.
+
+**To use it, the rules must be published** (`firebase deploy --only firestore:rules`). They are project-wide, not per branch, but additive: only the new collections and `settings/loyalty` are opened to the admin. Until then the tab shows a message saying the rules are not published.
+
+### What the Fresha upload may and may not do to Jessica's manual fixes (decided 27 Dec)
+
+**The upload only ever adds stamps. It never changes or deletes one that is already there**, so a fix made by hand (a corrected date, an added stamp) cannot be overwritten. Two situations could still make a fix look undone, and in both the upload **asks Jessica instead of deciding**:
+
+1. **She removed a stamp, but Fresha still lists the appointment as completed.** Removing a dated stamp leaves a record in `dismissals`. The upload leaves that visit out and says so ("1 stamp you removed earlier, but Fresha still lists as completed") with an **Add back** button. Adding a stamp for that visit by hand also clears the record.
+2. **She added or corrected a stamp by hand, and Fresha has the appointment on another day** (within 3 days; her stamp has no Fresha reference yet). The new Fresha stamp is held back and the screen asks: **"Same visit, keep my date"** (her stamp keeps its date and gets the Fresha reference, so nothing is stamped twice and the cross-check of Phase 3 can count it as confirmed) or **"Different visit, add both"**. A stamp that Fresha has already confirmed is never offered as a match.
+
+So there is no "edited" flag on a stamp: what the system needs to know is whether the visit was **removed** (the `dismissals` record) and whether a stamp is **confirmed by Fresha** (it has `refs`).
+
+### Tests
+
+`npm test` (pure logic: importer, cards, clients, 42 tests), `npm run test:rules` (the security rules against the Firestore emulator; needs Java, 9 tests), `npm run test:ui` (the admin tab clicked through in a real Chrome on an in-memory store with invented data, `tests/harness/loyalty-admin.html`, 27 checks; the same page can be opened by hand, see the comment at its top).
 

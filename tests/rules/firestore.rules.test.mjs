@@ -1,0 +1,121 @@
+// Tests of firestore.rules against the Firestore emulator. Run: npm run test:rules (needs Java; starts the emulator itself).
+// Invented data only.
+import test, { before, after, beforeEach } from "node:test";
+import fs from "node:fs";
+import { initializeTestEnvironment, assertFails, assertSucceeds } from "@firebase/rules-unit-testing";
+import { doc, setDoc, getDoc, updateDoc, deleteDoc, serverTimestamp } from "firebase/firestore";
+
+let env;
+const admin = () => env.authenticatedContext("admin-uid").firestore();
+const stranger = () => env.authenticatedContext("someone-else").firestore();
+const anon = () => env.unauthenticatedContext().firestore();
+
+before(async () => {
+  env = await initializeTestEnvironment({ projectId: "demo-jrb", firestore: { rules: fs.readFileSync("firestore.rules", "utf8"), host: "127.0.0.1", port: 8080 } });
+});
+after(async () => { await env.cleanup(); });
+beforeEach(async () => {
+  await env.clearFirestore();
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, "admins", "admin-uid"), { ok: true });
+    await setDoc(doc(db, "clients", "c1"), { name: "Ana Alpha", freshaNames: ["Ana Alpha"], phones: ["+353851234567"], status: "client" });
+    await setDoc(doc(db, "settings", "booking"), { defaultUrl: "https://www.fresha.com/a/x", updatedAt: new Date() });
+    await setDoc(doc(db, "categories", "cat1"), { name: "Brows", order: 1, imageUrl: "" });
+  });
+});
+
+const client = (extra = {}) => ({ name: "Bia Beta", freshaNames: ["Bia Beta"], phones: ["+5511912345678"], status: "contact", createdAt: serverTimestamp(), updatedAt: serverTimestamp(), ...extra });
+const visit = (extra = {}) => ({ clientId: "c1", kind: "eyebrow", date: "2026-12-20", source: "manual", createdAt: serverTimestamp(), ...extra });
+const VISIT_ID = "c1_eyebrow_2026-12-20";
+
+test("version 1 is untouched: the menu and the booking link stay public, writing stays admin-only", async () => {
+  await assertSucceeds(getDoc(doc(anon(), "categories", "cat1")));
+  await assertSucceeds(getDoc(doc(anon(), "settings", "booking")));
+  await assertFails(setDoc(doc(anon(), "categories", "x"), { name: "X", order: 1, imageUrl: "" }));
+  await assertSucceeds(setDoc(doc(admin(), "categories", "x"), { name: "X", order: 1, imageUrl: "" }));
+});
+
+test("loyalty data is private: nobody but an admin can read or write it", async () => {
+  for (const db of [anon(), stranger()]) {
+    await assertFails(getDoc(doc(db, "clients", "c1")));
+    await assertFails(setDoc(doc(db, "clients", "c9"), client()));
+    await assertFails(setDoc(doc(db, "visits", VISIT_ID), visit()));
+    await assertFails(getDoc(doc(db, "visits", VISIT_ID)));
+    await assertFails(getDoc(doc(db, "settings", "loyalty")));
+    await assertFails(getDoc(doc(db, "dismissals", VISIT_ID)));
+  }
+  await assertSucceeds(getDoc(doc(admin(), "clients", "c1")));
+  await assertSucceeds(getDoc(doc(admin(), "settings", "loyalty")));
+});
+
+test("clients: a valid record is accepted; bad fields are refused", async () => {
+  const db = admin();
+  await assertSucceeds(setDoc(doc(db, "clients", "c2"), client()));
+  await assertSucceeds(setDoc(doc(db, "clients", "c3"), client({ freshaId: "123", note: "hello", status: "ignored", phones: [] })));
+  await assertFails(setDoc(doc(db, "clients", "c4"), client({ phones: ["0851234567"] })), "phone must be international");
+  await assertFails(setDoc(doc(db, "clients", "c4"), client({ phones: ["+353851111111", "+353852222222", "+353853333333", "+353854444444"] })), "at most 3 phones");
+  await assertFails(setDoc(doc(db, "clients", "c4"), client({ status: "vip" })));
+  await assertFails(setDoc(doc(db, "clients", "c4"), client({ name: "" })));
+  await assertFails(setDoc(doc(db, "clients", "c4"), client({ name: "x".repeat(121) })));
+  await assertFails(setDoc(doc(db, "clients", "c4"), client({ password: "secret" })), "unknown fields");
+  await assertFails(setDoc(doc(db, "clients", "c4"), client({ freshaNames: ["a", "b", "c", "d", "e", "f"] })));
+  await assertSucceeds(updateDoc(doc(db, "clients", "c1"), { status: "ignored", updatedAt: serverTimestamp() }));
+  await assertSucceeds(deleteDoc(doc(db, "clients", "c1")));
+});
+
+test("visits: the id is the visit, so one card and day can have only one stamp", async () => {
+  const db = admin();
+  await assertSucceeds(setDoc(doc(db, "visits", VISIT_ID), visit()));
+  await assertFails(setDoc(doc(db, "visits", "c1_eyebrow_2026-12-21"), visit()), "id and date must agree");
+  await assertFails(setDoc(doc(db, "visits", "anything"), visit()), "a dated stamp needs the visit id");
+  await assertFails(setDoc(doc(db, "visits", "c1_waxing_2026-12-20"), visit()), "id and card must agree");
+  await assertSucceeds(setDoc(doc(db, "visits", "c1_waxing_2026-12-20"), visit({ kind: "waxing", source: "import", refs: ["A1", "A2"], note: "ok" })));
+  await assertFails(setDoc(doc(db, "visits", "c1_eyebrow_2026-12-25"), visit({ date: "2026-12-25", kind: "massage" })));
+  await assertFails(setDoc(doc(db, "visits", "c1_eyebrow_2026-12-26"), visit({ date: "2026-12-26", source: "magic" })));
+  await assertFails(setDoc(doc(db, "visits", "c1_eyebrow_2026-13-01"), visit({ date: "2026-13-01" })), "not a date");
+  await assertFails(setDoc(doc(db, "visits", "c1_eyebrow_2026-12-27"), visit({ date: "2026-12-27", circle: 3 })), "the circle is never stored");
+});
+
+test("visits: only for a client that exists", async () => {
+  await assertFails(setDoc(doc(admin(), "visits", "ghost_eyebrow_2026-12-20"), visit({ clientId: "ghost" })));
+});
+
+test("visits: paper stamps may have no date and any id; they cannot pretend to be something else", async () => {
+  const db = admin();
+  await assertSucceeds(setDoc(doc(db, "visits", "random1"), visit({ source: "paper", date: "" })));
+  await assertSucceeds(setDoc(doc(db, "visits", "random2"), visit({ source: "paper", date: "2026-11-02" })));
+  await assertFails(setDoc(doc(db, "visits", "random3"), visit({ source: "manual", date: "" })), "only paper stamps may be dateless");
+  await assertFails(setDoc(doc(db, "visits", "random4"), visit({ source: "import", date: "2026-12-02" })), "an import has the visit id");
+});
+
+test("visits: after creation only the references and the note may change", async () => {
+  const db = admin();
+  await assertSucceeds(setDoc(doc(db, "visits", VISIT_ID), visit()));
+  await assertSucceeds(updateDoc(doc(db, "visits", VISIT_ID), { refs: ["A1"] }));
+  await assertSucceeds(updateDoc(doc(db, "visits", VISIT_ID), { note: "typed from the paper card" }));
+  await assertFails(updateDoc(doc(db, "visits", VISIT_ID), { source: "import" }));
+  await assertFails(updateDoc(doc(db, "visits", VISIT_ID), { clientId: "c2" }));
+  await assertFails(updateDoc(doc(db, "visits", VISIT_ID), { refs: Array.from({ length: 11 }, (_, i) => `R${i}`) }), "at most 10 references");
+  await assertSucceeds(deleteDoc(doc(db, "visits", VISIT_ID)));
+});
+
+test("dismissals: a removed visit is remembered under the same id", async () => {
+  const db = admin();
+  const d = { clientId: "c1", kind: "eyebrow", date: "2026-12-20", refs: ["A1"], createdAt: serverTimestamp() };
+  await assertSucceeds(setDoc(doc(db, "dismissals", VISIT_ID), d));
+  await assertFails(setDoc(doc(db, "dismissals", "wrong-id"), d));
+  await assertFails(setDoc(doc(db, "dismissals", "c1_eyebrow_2026-12-21"), d));
+  await assertFails(setDoc(doc(db, "dismissals", VISIT_ID), { ...d, date: "" }));
+  await assertSucceeds(deleteDoc(doc(db, "dismissals", VISIT_ID)));
+  await assertFails(setDoc(doc(anon(), "dismissals", VISIT_ID), d));
+});
+
+test("settings/loyalty: only valid settings, only for admins", async () => {
+  const ok = { since: "2026-12-01", serviceCards: { "eyebrow design": "eyebrow" }, nameLinks: { "duda delta": "c2" }, lastImport: { at: serverTimestamp(), upTo: "2026-12-23", lines: 185, stamps: 80 }, updatedAt: serverTimestamp() };
+  await assertSucceeds(setDoc(doc(admin(), "settings", "loyalty"), ok));
+  await assertFails(setDoc(doc(admin(), "settings", "loyalty"), { ...ok, since: "yesterday" }));
+  await assertFails(setDoc(doc(admin(), "settings", "loyalty"), { ...ok, lastImport: { at: 1, extra: true } }));
+  await assertFails(setDoc(doc(admin(), "settings", "loyalty"), { ...ok, secret: 1 }));
+  await assertFails(setDoc(doc(stranger(), "settings", "loyalty"), ok));
+});

@@ -1,0 +1,216 @@
+// Admin tab "Loyalty": clients and their cards, stamps added by hand, and the imports from Fresha.
+//
+// This file is the shell (the two buttons at the top, which screen is showing, the data kept in memory) and the client list.
+// The screens are in loyalty-client.js (one client) and loyalty-import.js (the Fresha uploads). Nothing here talks to
+// Firestore directly: everything goes through `store` (loyalty-firestore.js, or tests/helpers/memory-store.mjs).
+//
+//   const loyalty = initLoyaltyAdmin({ root, store, todayIso, years, toast, busy, confirmDialog, ownPhones });
+//   loyalty.start();   // starts listening to the data, the first time the tab is opened
+//   loyalty.stop();    // when the person signs out
+import { h } from "../utils.js";
+import { searchWords, matchesWords } from "../lib/search.js";
+import { summarizeClient } from "../lib/loyalty-store.js";
+import { clientProblems, formatPhone, normalizePhone } from "../lib/loyalty-clients.js";
+import { chip, problemChips, progressText, STATUS_LABEL, panel, heading, errorBox, showError } from "./loyalty-ui.js";
+import { createClientView } from "./loyalty-client.js";
+import { createImportView } from "./loyalty-import.js";
+
+const MAX_ROWS = 100;
+
+export function initLoyaltyAdmin({ root, store, todayIso, years, toast, busy, confirmDialog, ownPhones = [] }) {
+  const state = { clients: [], visits: [], dismissals: [], settings: { since: "2026-12-01", serviceCards: {}, nameLinks: {} }, ready: false, byClient: new Map(), clientById: new Map() };
+  let stop = null;
+  let current = null; // { name, arg, view: { el, update } }
+
+  const ctx = { state, store, toast, busy, confirmDialog, todayIso, years, ownPhones, go: (name, arg) => show(name, arg) };
+
+  const nav = h("div", { class: "flex flex-wrap gap-2", role: "group", "aria-label": "Loyalty screens" });
+  const body = h("div", { class: "mt-6" });
+  root.replaceChildren(nav, body);
+
+  const NAV = [["clients", "Clients"], ["import", "Import from Fresha"]];
+  function renderNav() {
+    nav.replaceChildren(...NAV.map(([name, label]) => h("button", {
+      type: "button",
+      "aria-pressed": String(current?.name === name || (name === "clients" && current?.name === "client")),
+      class: "rounded-full border px-4 py-2 text-sm font-medium transition aria-pressed:border-plum-700 aria-pressed:bg-plum-700 aria-pressed:text-blush-50 border-plum-300 text-plum-800 hover:bg-plum-100",
+      onClick: () => show(name),
+    }, label)));
+  }
+
+  function show(name, arg) {
+    const view = name === "client" ? createClientView(ctx, arg) : name === "import" ? createImportView(ctx) : createClientsView(ctx);
+    current = { name, arg, view };
+    body.replaceChildren(view.el);
+    renderNav();
+    view.update();
+    if (name !== "clients") window.scrollTo({ top: root.getBoundingClientRect().top + window.scrollY - 100, behavior: "smooth" });
+  }
+
+  function receive(data) {
+    state.clients = data.clients;
+    state.visits = data.visits;
+    state.dismissals = data.dismissals ?? [];
+    state.settings = data.settings;
+    state.ready = Object.values(data.ready ?? {}).every(Boolean);
+    state.byClient = new Map();
+    for (const visit of state.visits) state.byClient.set(visit.clientId, [...(state.byClient.get(visit.clientId) ?? []), visit]);
+    state.clientById = new Map(state.clients.map((client) => [client.id, client]));
+    if (current?.name === "client" && !state.clientById.has(current.arg) && state.ready) { show("clients"); return; } // the client was deleted
+    current?.view.update();
+  }
+
+  return {
+    ctx,
+    start() {
+      if (stop) return;
+      show("clients");
+      stop = store.listen(receive, (error) => {
+        console.error(error);
+        toast(error?.code === "permission-denied"
+          ? "Firestore refused to load the loyalty data. The loyalty rules have not been published yet (firebase deploy --only firestore:rules)."
+          : "Could not load the loyalty data. Please try again.", "error");
+      });
+    },
+    stop() {
+      stop?.();
+      stop = null;
+      current = null;
+      state.clients = []; state.visits = []; state.dismissals = []; state.byClient = new Map(); state.clientById = new Map(); state.ready = false;
+      body.replaceChildren();
+    },
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* The client list                                                      */
+/* ------------------------------------------------------------------ */
+
+const FILTERS = [
+  ["clients", "Clients"],
+  ["close", "Close to a free visit"],
+  ["attention", "Needs attention"],
+  ["contacts", "Contacts"],
+  ["ignored", "Ignored"],
+];
+
+function createClientsView(ctx) {
+  const { state } = ctx;
+  let query = "";
+  let filter = "clients";
+
+  const search = h("input", {
+    class: "field", type: "search", autocomplete: "off", placeholder: "Search by name or phone number", "aria-label": "Search clients",
+    onInput: (event) => { query = event.target.value; update(); },
+  });
+  const filters = h("div", { class: "mt-4 flex flex-wrap gap-2", role: "group", "aria-label": "Which records to show" });
+  const list = h("div", { class: "mt-4 divide-y divide-blush-200 overflow-hidden rounded-2xl border border-blush-300" });
+  const more = h("p", { class: "mt-3 text-sm text-plum-700", hidden: true });
+  const empty = h("p", { class: "mt-4 rounded-2xl border border-dashed border-plum-300 p-5 text-sm text-plum-700", hidden: true });
+
+  // Add a client by hand (a walk-in, or someone Fresha does not have).
+  const addName = h("input", { class: "field", maxlength: "120", autocomplete: "off", "aria-label": "Name" });
+  const addPhone = h("input", { class: "field", type: "tel", inputmode: "tel", autocomplete: "off", placeholder: "e.g. 085 123 4567 or +55 11 91234 5678", "aria-label": "Mobile number" });
+  const addError = errorBox();
+  const addButton = h("button", { type: "submit", class: "btn btn-primary" }, "Add client");
+  const addForm = h("form", { class: "mt-4 rounded-2xl border border-blush-300 bg-blush-50 p-4", novalidate: true, hidden: true, onSubmit: onAdd },
+    h("div", { class: "grid gap-4 sm:grid-cols-2" },
+      h("div", {}, h("label", { class: "label" }, "Name"), addName),
+      h("div", {}, h("label", { class: "label" }, "Mobile number"), addPhone)),
+    addError, h("div", { class: "mt-4" }, addButton));
+  const addToggle = h("button", { type: "button", class: "btn btn-ghost", "aria-expanded": "false", onClick: () => {
+    addForm.hidden = !addForm.hidden;
+    addToggle.setAttribute("aria-expanded", String(!addForm.hidden));
+    if (!addForm.hidden) addName.focus();
+  } }, "Add a client");
+
+  async function onAdd(event) {
+    event.preventDefault();
+    const name = addName.value.trim().replace(/\s+/g, " ");
+    const phone = addPhone.value.trim() ? normalizePhone(addPhone.value) : null;
+    if (!name) return showError(addError, "Write the client's name.");
+    if (addPhone.value.trim() && !phone) return showError(addError, "That phone number does not look right. Use the full number, for example 085 123 4567 or +55 11 91234 5678.");
+    const twin = phone && state.clients.find((client) => client.phones?.includes(phone.e164));
+    if (twin) return showError(addError, `${twin.name} already has this number. Open that client instead.`);
+    showError(addError, "");
+    let id;
+    const ok = await ctx.busy(addButton, "Adding…", async () => { id = await ctx.store.addClient({ name, phones: phone ? [phone.e164] : [] }); });
+    if (ok) { addName.value = ""; addPhone.value = ""; addForm.hidden = true; addToggle.setAttribute("aria-expanded", "false"); ctx.toast("Client added."); ctx.go("client", id); }
+  }
+
+  function rowFor(client) {
+    const visits = state.byClient.get(client.id) ?? [];
+    const summary = summarizeClient(visits);
+    const phone = client.phones?.[0];
+    const cards = Object.values(summary).filter((s) => s.total > 0);
+    const free = cards.filter((s) => s.nextIsFree).map((s) => chip(`${s.kind === "eyebrow" ? "Eyebrow" : "Waxing"}: next is FREE`, "free"));
+    return h("button", {
+      type: "button", class: "flex w-full flex-wrap items-center justify-between gap-x-4 gap-y-2 bg-white px-4 py-3 text-left transition hover:bg-blush-50 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-plum-600",
+      onClick: () => ctx.go("client", client.id),
+    },
+    h("span", { class: "min-w-0" },
+      h("span", { class: "block truncate font-medium text-plum-900" }, client.name),
+      h("span", { class: "block text-sm text-plum-700" }, phone ? formatPhone(phone) : "No phone number")),
+    h("span", { class: "flex flex-wrap items-center gap-1.5" },
+      cards.map((s) => chip(progressText(s))), free,
+      client.status === "client" ? problemChips(clientProblems(client)) : [],
+      client.status !== "client" ? chip(STATUS_LABEL[client.status], "muted") : []));
+  }
+
+  function inFilter(client, key, extras) {
+    if (key === "contacts") return client.status === "contact";
+    if (key === "ignored") return client.status === "ignored";
+    if (client.status !== "client") return false;
+    if (key === "attention") return extras.problems.length > 0;
+    if (key === "close") return Object.values(extras.summary).some((s) => s.total > 0 && s.paidBefore <= 1);
+    return true;
+  }
+
+  function update() {
+    const extras = new Map(state.clients.map((client) => [client.id, { problems: clientProblems(client), summary: summarizeClient(state.byClient.get(client.id) ?? []) }]));
+    const counts = Object.fromEntries(FILTERS.map(([key]) => [key, state.clients.filter((client) => inFilter(client, key, extras.get(client.id))).length]));
+    filters.replaceChildren(...FILTERS.map(([key, label]) => h("button", {
+      type: "button", "aria-pressed": String(filter === key),
+      class: "rounded-full border border-plum-300 px-3.5 py-1.5 text-sm text-plum-800 transition hover:bg-plum-100 aria-pressed:border-plum-700 aria-pressed:bg-plum-700 aria-pressed:text-blush-50",
+      onClick: () => { filter = key; update(); },
+    }, `${label} (${counts[key]})`)));
+
+    const words = searchWords(query);
+    const digits = query.replace(/\D/g, "").replace(/^0+/, "");
+    const matches = state.clients.filter((client) => {
+      if (words.length || digits.length >= 4) {
+        const text = matchesWords(words, [client.name, ...(client.freshaNames ?? []), ...(client.phones ?? []).map(formatPhone)]);
+        const phone = digits.length >= 4 && (client.phones ?? []).some((p) => p.replace(/\D/g, "").includes(digits));
+        if (!(words.length ? text : false) && !phone) return false;
+        return true; // a search looks at every record, whatever the filter
+      }
+      return inFilter(client, filter, extras.get(client.id));
+    }).sort((a, b) => a.name.localeCompare(b.name, "en"));
+
+    list.replaceChildren(...matches.slice(0, MAX_ROWS).map(rowFor));
+    more.hidden = matches.length <= MAX_ROWS;
+    more.textContent = `Showing the first ${MAX_ROWS} of ${matches.length}. Type a name or number to narrow it down.`;
+    const none = matches.length === 0;
+    list.hidden = none;
+    empty.hidden = !none;
+    if (none) {
+      empty.textContent = !state.ready ? "Loading…"
+        : query.trim() ? "Nobody found. Try fewer letters, or search by phone number."
+          : !state.clients.length ? "No clients yet. Open \"Import from Fresha\" and upload Fresha's client list, or add a client by hand."
+            : filter === "attention" ? "Nothing needs attention."
+              : filter === "close" ? "Nobody is close to a free visit yet."
+                : filter === "clients" ? "No clients with stamps yet: a contact becomes a client when it gets its first stamp (or when you add one by hand)."
+                  : "Nothing here.";
+    }
+  }
+
+  const el = h("div", {},
+    panel(
+      heading("Clients", addToggle),
+      h("p", { class: "mt-1 text-sm text-plum-700" }, "A client has a loyalty card. Fresha's contacts stay in \"Contacts\" until they get a first stamp. A search looks at everybody."),
+      addForm,
+      h("div", { class: "mt-4" }, h("label", { class: "sr-only", for: "ly-search" }, "Search"), search),
+      filters, empty, list, more));
+  search.id = "ly-search";
+  return { el, update };
+}

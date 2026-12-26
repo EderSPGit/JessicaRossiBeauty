@@ -1,0 +1,256 @@
+// Admin "Loyalty" > one client: details, the card(s) drawn like the paper ones, adding a stamp (with its date, for when
+// Jessica forgot and remembers days later), stamps from a paper card, and the history with "Change date" and "Remove".
+import { h } from "../utils.js";
+import { createLoyaltyCard } from "../components/loyalty-card.js";
+import { createDateSelect } from "../components/date-select.js";
+import { summarizeClient, previewStamp, checkStamp, numberStamps } from "../lib/loyalty-store.js";
+import { clientProblems, normalizePhone, formatPhone, whatsappChatLink } from "../lib/loyalty-clients.js";
+import { KIND_LABEL, SOURCE_LABEL, STATUS_LABEL, fmtDate, chip, problemChips, nextFreeText, panel, heading, note, errorBox, showError, smallButton } from "./loyalty-ui.js";
+
+const KINDS = ["eyebrow", "waxing"];
+
+export function createClientView(ctx, clientId) {
+  const { state } = ctx;
+  const client = () => state.clientById.get(clientId);
+  const visits = () => state.byClient.get(clientId) ?? [];
+  const shown = { eyebrow: null, waxing: null }; // which card of each kind is on screen (null = the latest)
+  let editingStamp = null; // id of the stamp whose date is being changed
+
+  /* ---------------- parts that are rebuilt on every change ---------------- */
+  const header = h("div", {});
+  const cards = h("div", { class: "mt-6 grid gap-6 lg:grid-cols-2" });
+  const history = h("div", {});
+
+  /* ---------------- details form (kept while data changes) ---------------- */
+  const detailsToggle = h("button", { type: "button", class: "btn btn-ghost", "aria-expanded": "false", onClick: () => toggleDetails() }, "Edit details");
+  const fName = h("input", { class: "field", maxlength: "120", autocomplete: "off", id: "lc-name" });
+  const fNames = h("textarea", { class: "field", rows: "2", id: "lc-fresha", "aria-describedby": "lc-fresha-help" });
+  const fPhones = h("textarea", { class: "field", rows: "2", id: "lc-phones", "aria-describedby": "lc-phones-help" });
+  const fStatus = h("select", { class: "field", id: "lc-status" }, Object.entries(STATUS_LABEL).map(([value, text]) => h("option", { value }, text)));
+  const fNote = h("textarea", { class: "field", rows: "2", maxlength: "500", id: "lc-note" });
+  const detailsError = errorBox();
+  const detailsSave = h("button", { type: "submit", class: "btn btn-primary" }, "Save details");
+  const detailsForm = h("form", { class: "mt-5 rounded-2xl border border-blush-300 bg-blush-50 p-4 sm:p-5", novalidate: true, hidden: true, onSubmit: onSaveDetails },
+    h("div", { class: "grid gap-4 sm:grid-cols-2" },
+      h("div", {}, h("label", { class: "label", for: "lc-name" }, "Name"), fName),
+      h("div", {}, h("label", { class: "label", for: "lc-status" }, "Status"), fStatus,
+        h("p", { class: "mt-1 text-xs text-plum-700" }, "Ignored = a test record or someone who asked to be left out: no card, never listed."))),
+    h("div", { class: "mt-4 grid gap-4 sm:grid-cols-2" },
+      h("div", {}, h("label", { class: "label", for: "lc-phones" }, "Phone numbers (one per line)"), fPhones,
+        h("p", { id: "lc-phones-help", class: "mt-1 text-xs text-plum-700" }, "The first one is the main number. Up to 3.")),
+      h("div", {}, h("label", { class: "label", for: "lc-fresha" }, "Name in Fresha (one per line)"), fNames,
+        h("p", { id: "lc-fresha-help", class: "mt-1 text-xs text-plum-700" }, "Exactly as Fresha writes it in the exports. This is how appointments find the client."))),
+    h("div", { class: "mt-4" }, h("label", { class: "label", for: "lc-note" }, "Note (only you see it)"), fNote),
+    detailsError, h("div", { class: "mt-4" }, detailsSave));
+
+  function toggleDetails(open = detailsForm.hidden) {
+    if (open) {
+      const c = client();
+      fName.value = c.name;
+      fNames.value = (c.freshaNames ?? []).join("\n");
+      fPhones.value = (c.phones ?? []).join("\n");
+      fStatus.value = c.status;
+      fNote.value = c.note ?? "";
+      showError(detailsError, "");
+    }
+    detailsForm.hidden = !open;
+    detailsToggle.setAttribute("aria-expanded", String(open));
+    if (open) fName.focus();
+  }
+
+  async function onSaveDetails(event) {
+    event.preventDefault();
+    const lines = (text) => text.split(/[\n,;]+/).map((line) => line.trim().replace(/\s+/g, " ")).filter(Boolean);
+    const name = fName.value.trim().replace(/\s+/g, " ");
+    const rawPhones = lines(fPhones.value);
+    const phones = rawPhones.map(normalizePhone);
+    const names = lines(fNames.value);
+    if (!name) return showError(detailsError, "The name cannot be empty.");
+    const badIndex = phones.findIndex((phone) => !phone);
+    if (badIndex >= 0) return showError(detailsError, `"${rawPhones[badIndex]}" does not look like a phone number. Use the full number, for example 085 123 4567 or +55 11 91234 5678.`);
+    if (phones.length > 3) return showError(detailsError, "Up to 3 phone numbers.");
+    if (names.length > 5) return showError(detailsError, "Up to 5 names in Fresha.");
+    const e164 = [...new Set(phones.map((phone) => phone.e164))];
+    const twin = state.clients.find((other) => other.id !== clientId && other.status !== "ignored" && other.phones?.some((phone) => e164.includes(phone)));
+    if (twin) return showError(detailsError, `${twin.name} already has one of these numbers. The same number means the same person: merge them by moving the stamps, or remove the number from one of them.`);
+    showError(detailsError, "");
+    const ok = await ctx.busy(detailsSave, "Saving…", () => ctx.store.saveClient(clientId, { name, freshaNames: names.length ? names : [name], phones: e164, status: fStatus.value, note: fNote.value.trim() }));
+    if (ok) { ctx.toast("Saved."); toggleDetails(false); }
+  }
+
+  /* ---------------- add a stamp ---------------- */
+  const addKind = h("select", { class: "field", id: "la-kind", onChange: () => refreshPreview() }, KINDS.map((kind) => h("option", { value: kind }, KIND_LABEL[kind])));
+  const addDate = createDateSelect({ label: "Date of the visit", value: ctx.todayIso(), years: ctx.years(), onChange: () => refreshPreview() });
+  const addNote = h("input", { class: "field", id: "la-note", maxlength: "200", autocomplete: "off", placeholder: "Optional, only you see it" });
+  const addPreview = h("p", { class: "mt-4 rounded-xl bg-blush-100 px-4 py-3 text-sm text-plum-900", role: "status", "aria-live": "polite" });
+  const addError = errorBox();
+  const addButton = h("button", { type: "submit", class: "btn btn-primary" }, "Add stamp");
+
+  function refreshPreview() {
+    const kind = addKind.value;
+    const date = addDate.getValue();
+    const problem = checkStamp({ kind, date, today: ctx.todayIso() });
+    addButton.disabled = false;
+    if (problem) { addPreview.textContent = problem; addButton.disabled = true; return; }
+    const preview = previewStamp(visits(), { kind, date });
+    if (preview.duplicate) {
+      addPreview.textContent = `This client already has a stamp on the ${KIND_LABEL[kind].toLowerCase()} for ${fmtDate(date)}. One stamp per card per visit, so nothing would be added.`;
+      addButton.disabled = true;
+      return;
+    }
+    const shifted = preview.shifted ? ` Because the date is earlier than ${preview.shifted === 1 ? "one other stamp" : `${preview.shifted} other stamps`}, ${preview.shifted === 1 ? "it moves" : "they move"} one circle along.` : "";
+    addPreview.textContent = `${KIND_LABEL[kind]}${preview.cardNumber > 1 ? `, card ${preview.cardNumber}` : ""}: circle ${preview.circle} of 10${preview.free ? ", a FREE visit." : "."}${shifted}`;
+  }
+
+  const addForm = h("form", { class: "mt-4", novalidate: true, onSubmit: async (event) => {
+    event.preventDefault();
+    const kind = addKind.value;
+    const date = addDate.getValue();
+    const problem = checkStamp({ kind, date, today: ctx.todayIso() });
+    if (problem) return showError(addError, problem);
+    if (previewStamp(visits(), { kind, date }).duplicate) return showError(addError, "There is already a stamp for that card and day.");
+    showError(addError, "");
+    const ok = await ctx.busy(addButton, "Adding…", () => ctx.store.addStamp({ client: client(), kind, date, source: "manual", note: addNote.value.trim() }));
+    if (ok) { ctx.toast("Stamp added."); addNote.value = ""; }
+  } },
+  h("div", { class: "space-y-4" },
+    h("div", {}, h("label", { class: "label", for: "la-kind" }, "Card"), addKind),
+    h("div", {}, h("p", { class: "label", id: "la-date-label" }, "Date of the visit"), h("div", { "aria-labelledby": "la-date-label" }, addDate))),
+  h("div", { class: "mt-4" }, h("label", { class: "label", for: "la-note" }, "Note"), addNote),
+  addPreview, addError, h("div", { class: "mt-4" }, addButton));
+
+  /* ---------------- stamps from a paper card ---------------- */
+  const paperKind = h("select", { class: "field", id: "lp-kind" }, KINDS.map((kind) => h("option", { value: kind }, KIND_LABEL[kind])));
+  const paperCount = h("input", { class: "field", id: "lp-count", type: "number", inputmode: "numeric", min: "1", max: "10", value: "1" });
+  const paperError = errorBox();
+  const paperButton = h("button", { type: "submit", class: "btn btn-ghost" }, "Add paper stamps");
+  const paperForm = h("form", { class: "mt-4", novalidate: true, onSubmit: async (event) => {
+    event.preventDefault();
+    const count = Number(paperCount.value);
+    if (!Number.isInteger(count) || count < 1 || count > 10) return showError(paperError, "Enter a number from 1 to 10.");
+    showError(paperError, "");
+    const ok = await ctx.busy(paperButton, "Adding…", async () => { for (let i = 0; i < count; i += 1) await ctx.store.addStamp({ client: client(), kind: paperKind.value, date: "", source: "paper" }); });
+    if (ok) ctx.toast(`${count} paper ${count === 1 ? "stamp" : "stamps"} added.`);
+  } },
+  h("div", { class: "space-y-4" },
+    h("div", {}, h("label", { class: "label", for: "lp-kind" }, "Card"), paperKind),
+    h("div", {}, h("label", { class: "label", for: "lp-count" }, "How many stamps are on the paper card?"), paperCount)),
+  paperError, h("div", { class: "mt-4" }, paperButton));
+
+  /* ---------------- delete ---------------- */
+  const deleteButton = h("button", { type: "button", class: "btn border border-red-300 text-red-800 hover:bg-red-50", onClick: async () => {
+    const c = client();
+    const count = visits().length;
+    const sure = await ctx.confirmDialog({ title: `Delete ${c.name}?`, message: `This deletes the client and ${count} ${count === 1 ? "stamp" : "stamps"} for good. Use it for a request to be forgotten. To hide a record, set its status to Ignored instead.`, confirmLabel: "Delete", danger: true });
+    if (!sure) return;
+    const ok = await ctx.busy(deleteButton, "Deleting…", () => ctx.store.deleteClient(clientId, state.visits, state.dismissals));
+    if (ok) { ctx.toast("Client deleted."); ctx.go("clients"); }
+  } }, "Delete this client");
+
+  /* ---------------- rendering ---------------- */
+  function renderHeader(c) {
+    const phones = (c.phones ?? []).map((phone, index) => h("li", { class: "flex flex-wrap items-center gap-x-3" },
+      h("span", { class: "font-medium" }, formatPhone(phone)), index === 0 ? chip("main", "muted") : null,
+      h("a", { class: "text-sm underline decoration-blush-500 underline-offset-4", href: whatsappChatLink(phone), target: "_blank", rel: "noopener noreferrer" }, "Open in WhatsApp", h("span", { class: "sr-only" }, " (opens in a new tab)"))));
+    const problems = c.status === "client" ? clientProblems(c) : [];
+    header.replaceChildren(...[
+      h("div", { class: "flex flex-wrap items-start justify-between gap-3" },
+        h("div", { class: "min-w-0" },
+          h("h2", { class: "text-fluid-h3 break-words" }, c.name),
+          h("div", { class: "mt-2 flex flex-wrap gap-1.5" }, chip(STATUS_LABEL[c.status], c.status === "client" ? "good" : "muted"), problemChips(problems))),
+        detailsToggle),
+      phones.length ? h("ul", { class: "mt-3 space-y-1 text-plum-800" }, phones) : h("p", { class: "mt-3 text-sm text-plum-700" }, "No phone number yet. Add one with Edit details."),
+      c.freshaNames?.length ? h("p", { class: "mt-3 text-sm text-plum-700" }, "In Fresha: ", c.freshaNames.join(" · ")) : null,
+      c.note ? h("p", { class: "mt-2 whitespace-pre-line text-sm text-plum-700" }, `Note: ${c.note}`) : null,
+      c.status === "contact" ? h("p", { class: "mt-3 rounded-xl bg-blush-100 px-4 py-3 text-sm text-plum-900" }, "A contact from Fresha's list. It becomes a client with its first stamp.") : null,
+      c.status === "ignored" ? h("p", { class: "mt-3 rounded-xl bg-blush-100 px-4 py-3 text-sm text-plum-900" }, "Ignored: appointments under this name get no stamps.") : null,
+      detailsForm,
+    ].filter(Boolean));
+  }
+
+  function renderCards(summary) {
+    cards.replaceChildren(...KINDS.map((kind) => {
+      const s = summary[kind];
+      const index = Math.min(shown[kind] ?? s.cards.length - 1, s.cards.length - 1);
+      const card = s.cards[index];
+      const title = h("h3", { class: "font-display text-xl font-semibold text-plum-900" }, KIND_LABEL[kind]);
+      const stepper = s.cards.length > 1 ? h("div", { class: "flex items-center gap-2 text-sm text-plum-800" },
+        smallButton("‹", () => { shown[kind] = Math.max(0, index - 1); update(); }),
+        h("span", {}, `Card ${index + 1} of ${s.cards.length}${card.full ? " (full)" : ""}`),
+        smallButton("›", () => { shown[kind] = Math.min(s.cards.length - 1, index + 1); update(); })) : null;
+      return h("div", {},
+        h("div", { class: "flex flex-wrap items-center justify-between gap-2" }, title, stepper),
+        card
+          ? createLoyaltyCard({ kind, stamps: card.stamps, label: `${KIND_LABEL[kind]} with ${card.stamps.length} stamps` })
+          : h("p", { class: "mt-3 rounded-2xl border border-dashed border-plum-300 p-5 text-sm text-plum-700" }, "No stamps yet. The card appears with the first one."),
+        h("p", { class: "mt-2 text-sm text-plum-800" },
+          s.total ? `${s.total} ${s.total === 1 ? "stamp" : "stamps"} in total. ` : "",
+          nextFreeText(s) ? h("strong", {}, nextFreeText(s)) : ""));
+    }));
+  }
+
+  function renderHistory() {
+    const all = KINDS.flatMap((kind) => numberStamps(kind, visits().filter((visit) => visit.kind === kind)))
+      .sort((a, b) => (b.date || "").localeCompare(a.date || "") || b.id.localeCompare(a.id));
+    if (!all.length) { history.replaceChildren(h("p", { class: "mt-3 text-sm text-plum-700" }, "No visits yet.")); return; }
+    history.replaceChildren(h("ul", { class: "mt-3 divide-y divide-blush-200 overflow-hidden rounded-2xl border border-blush-300" }, all.map((stamp) => {
+      const editing = editingStamp === stamp.id;
+      const picker = editing ? createDateSelect({ label: "New date", value: stamp.date || ctx.todayIso(), years: ctx.years() }) : null;
+      const problem = errorBox();
+      problem.classList.add("!mt-2");
+      return h("li", { class: "bg-white px-4 py-3" },
+        h("div", { class: "flex flex-wrap items-center justify-between gap-x-4 gap-y-2" },
+          h("div", { class: "min-w-0" },
+            h("p", { class: "font-medium text-plum-900" }, stamp.date ? fmtDate(stamp.date) : "Paper stamp, no date", " ", h("span", { class: "font-normal text-plum-700" }, `· ${KIND_LABEL[stamp.kind]}, circle ${stamp.circle}${stamp.cardNumber > 1 ? `, card ${stamp.cardNumber}` : ""}`)),
+            h("p", { class: "mt-1 flex flex-wrap items-center gap-1.5" }, stamp.free ? chip("FREE", "free") : null, chip(SOURCE_LABEL[stamp.source] ?? stamp.source, "muted"),
+              stamp.note ? h("span", { class: "text-sm text-plum-700" }, stamp.note) : null)),
+          editing ? null : h("div", { class: "flex gap-2" },
+            smallButton(stamp.date ? "Change date" : "Set date", () => { editingStamp = stamp.id; update(); }),
+            smallButton("Remove", (event) => removeStamp(stamp, event.currentTarget), { danger: true }))),
+        editing ? h("div", { class: "mt-3" }, picker, problem,
+          h("div", { class: "mt-3 flex gap-2" },
+            smallButton("Save date", async (event) => {
+              const date = picker.getValue();
+              const bad = checkStamp({ kind: stamp.kind, date, today: ctx.todayIso() });
+              if (bad) return showError(problem, bad);
+              if (date === stamp.date) { editingStamp = null; return update(); }
+              if (visits().some((other) => other.kind === stamp.kind && other.date === date)) return showError(problem, "There is already a stamp for that card on that day.");
+              const ok = await ctx.busy(event.currentTarget, "Saving…", () => ctx.store.moveStamp(stamp, date));
+              if (ok) { editingStamp = null; ctx.toast("Date changed."); update(); }
+            }),
+            smallButton("Cancel", () => { editingStamp = null; update(); }))) : null);
+    })));
+  }
+
+  async function removeStamp(stamp, button) {
+    const sure = await ctx.confirmDialog({
+      title: "Remove this stamp?",
+      message: `${stamp.date ? fmtDate(stamp.date) : "The paper stamp"}, ${KIND_LABEL[stamp.kind].toLowerCase()}. Later stamps move back one circle. The next Fresha upload will not bring it back: it mentions the visit, and you can add it back from there.`,
+      confirmLabel: "Remove", danger: true,
+    });
+    if (!sure) return;
+    const ok = await ctx.busy(button, "Removing…", () => ctx.store.removeStamp(stamp));
+    if (ok) ctx.toast("Stamp removed.");
+  }
+
+  function update() {
+    const c = client();
+    if (!c) return;
+    const summary = summarizeClient(visits());
+    renderHeader(c);
+    renderCards(summary);
+    renderHistory();
+    refreshPreview();
+  }
+
+  const back = h("button", { type: "button", class: "mb-4 inline-flex items-center gap-1 text-sm font-medium text-plum-800 underline decoration-blush-500 underline-offset-4", onClick: () => ctx.go("clients") }, "‹ All clients");
+  const el = h("div", {},
+    back,
+    panel(header, cards),
+    h("div", { class: "mt-6 grid gap-6 lg:grid-cols-2" },
+      panel(heading("Add a stamp"), note("For a visit the QR code or Fresha upload did not stamp, or one Jessica forgot. Choose the day it really was: it can be earlier than today."), addForm),
+      panel(heading("Stamps from a paper card"), note("Enter the stamps a client already has on a paper card. They count, but have no date."), paperForm)),
+    h("div", { class: "mt-6" }, panel(heading("Visits"), history)),
+    h("div", { class: "mt-6 flex justify-end" }, deleteButton));
+  return { el, update };
+}

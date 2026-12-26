@@ -1,0 +1,153 @@
+// The admin's loyalty data in Firestore (collections clients and visits, document settings/loyalty; see section 15 of
+// docs/v2-loyalty-cards.md and the rules in firestore.rules). It is the only file of the Loyalty tab that talks to Firestore,
+// so the screens can be tried with the in-memory copy in tests/helpers/memory-store.mjs, which has the same methods.
+//
+// Everything is read once into memory and kept live with onSnapshot; the screens work on those lists. The listeners only start
+// when the Loyalty tab is first opened, so the rest of the admin never pays for these reads.
+import {
+  collection, doc, setDoc, updateDoc, writeBatch, onSnapshot, serverTimestamp, Timestamp,
+} from "https://www.gstatic.com/firebasejs/12.14.0/firebase-firestore.js";
+import { visitId } from "../lib/loyalty-store.js";
+
+export const DEFAULT_SETTINGS = { since: "2026-12-01", serviceCards: {}, nameLinks: {} };
+const BATCH = 400; // Firestore allows 500 operations per batch
+
+export function createFirestoreStore({ db }) {
+  let settings = { ...DEFAULT_SETTINGS };
+
+  /** Runs `operations` ((batch) => void) in batches of at most BATCH operations, in order. */
+  async function inBatches(items, apply) {
+    for (let start = 0; start < items.length; start += BATCH) {
+      const batch = writeBatch(db);
+      items.slice(start, start + BATCH).forEach((item) => apply(batch, item));
+      await batch.commit();
+    }
+  }
+
+  const stripEmpty = (data) => Object.fromEntries(Object.entries(data).filter(([, value]) => value !== "" && value !== undefined));
+
+  return {
+    /** onChange({ clients, visits, settings, ready }) on every change. Returns the function that stops listening. */
+    listen(onChange, onError) {
+      const data = { clients: [], visits: [], dismissals: [], settings, ready: { clients: false, visits: false, dismissals: false, settings: false } };
+      const push = () => onChange({ ...data, settings });
+      const read = (snap) => snap.docs.map((d) => ({ ...d.data(), id: d.id }));
+      const stops = [
+        onSnapshot(collection(db, "clients"), (snap) => { data.clients = read(snap); data.ready.clients = true; push(); }, onError),
+        onSnapshot(collection(db, "visits"), (snap) => { data.visits = read(snap); data.ready.visits = true; push(); }, onError),
+        onSnapshot(collection(db, "dismissals"), (snap) => { data.dismissals = read(snap); data.ready.dismissals = true; push(); }, onError),
+        onSnapshot(doc(db, "settings", "loyalty"), (snap) => {
+          settings = snap.exists() ? { ...DEFAULT_SETTINGS, ...snap.data() } : { ...DEFAULT_SETTINGS };
+          data.ready.settings = true; push();
+        }, onError),
+      ];
+      return () => stops.forEach((stop) => stop());
+    },
+
+    /** A new client (a walk-in added by hand). Returns its id. */
+    async addClient({ name, phones = [], status = "client", freshaNames, note }) {
+      const ref = doc(collection(db, "clients"));
+      await setDoc(ref, stripEmpty({ name, freshaNames: freshaNames ?? [name], phones, status, note, createdAt: serverTimestamp(), updatedAt: serverTimestamp() }));
+      return ref.id;
+    },
+
+    /** Changes some fields of a client: name, freshaNames, phones, status, note. */
+    async saveClient(id, changes) {
+      await updateDoc(doc(db, "clients", id), { ...changes, updatedAt: serverTimestamp() });
+    },
+
+    /** Deletes a client and every stamp and removal record of theirs (for a request to be forgotten). */
+    async deleteClient(id, visits, dismissals = []) {
+      const mine = [...visits, ...dismissals].filter((entry) => entry.clientId === id);
+      await inBatches(mine, (batch, entry) => batch.delete(doc(db, visits.includes(entry) ? "visits" : "dismissals", entry.id)));
+      await inBatches([id], (batch, clientId) => batch.delete(doc(db, "clients", clientId)));
+    },
+
+    /**
+     * One stamp. A dated stamp has the id of its visit, so a second stamp for the same card and day is refused by the
+     * database itself. A contact that gets a stamp becomes a client. Returns the stamp's id.
+     */
+    async addStamp({ client, kind, date = "", source = "manual", note = "", refs = [] }) {
+      const dated = Boolean(date);
+      const ref = dated ? doc(db, "visits", visitId(client.id, kind, date)) : doc(collection(db, "visits"));
+      const batch = writeBatch(db);
+      batch.set(ref, stripEmpty({ clientId: client.id, kind, date, source, refs: refs.length ? refs : undefined, note, createdAt: serverTimestamp() }));
+      if (dated) batch.delete(doc(db, "dismissals", ref.id)); // adding the stamp again undoes an earlier removal of that visit
+      if (client.status === "contact") batch.update(doc(db, "clients", client.id), { status: "client", updatedAt: serverTimestamp() });
+      await batch.commit();
+      return ref.id;
+    },
+
+    /**
+     * Removes a stamp. A dated stamp leaves a record in `dismissals` (same id), so the next Fresha upload does not bring it
+     * back by itself: it lists the visit instead, and Jessica can add it back (removeDismissal).
+     */
+    async removeStamp(visit) {
+      const batch = writeBatch(db);
+      batch.delete(doc(db, "visits", visit.id));
+      if (visit.date) {
+        batch.set(doc(db, "dismissals", visitId(visit.clientId, visit.kind, visit.date)), stripEmpty({
+          clientId: visit.clientId, kind: visit.kind, date: visit.date, refs: visit.refs?.length ? visit.refs.slice(0, 10) : undefined, createdAt: serverTimestamp(),
+        }));
+      }
+      await batch.commit();
+    },
+
+    /** The upload may stamp this visit again (undoes a removal). */
+    async removeDismissal(id) {
+      await inBatches([id], (batch, dismissalId) => batch.delete(doc(db, "dismissals", dismissalId)));
+    },
+
+    /** Says that a stamp IS the visit of these Fresha appointments (it keeps its own date). */
+    async linkStamp(visit, refs) {
+      const all = [...new Set([...(visit.refs ?? []), ...refs])].slice(0, 10);
+      await updateDoc(doc(db, "visits", visit.id), { refs: all });
+    },
+
+    /** Moves a stamp to another day (or gives a dateless paper stamp its date): the id contains the date, so it is deleted and created again, in one step. */
+    async moveStamp(visit, date) {
+      const batch = writeBatch(db);
+      batch.delete(doc(db, "visits", visit.id));
+      const target = visit.source === "paper" ? doc(collection(db, "visits")) : doc(db, "visits", visitId(visit.clientId, visit.kind, date)); // paper stamps keep random ids
+      batch.set(target, stripEmpty({
+        clientId: visit.clientId, kind: visit.kind, date, source: visit.source, refs: visit.refs?.length ? visit.refs : undefined, note: visit.note, createdAt: serverTimestamp(),
+      }));
+      await batch.commit();
+    },
+
+    /** The settings document; `patch` is merged into what is stored. */
+    async saveSettings(patch) {
+      settings = { ...settings, ...patch };
+      const { lastImport, ...rest } = settings;
+      await setDoc(doc(db, "settings", "loyalty"), {
+        ...rest,
+        ...(lastImport ? { lastImport: { ...lastImport, at: lastImport.at ?? serverTimestamp() } } : {}),
+        updatedAt: serverTimestamp(),
+      });
+    },
+
+    /** Saves the result of planClientImport(): new contacts and what stored clients learned. Returns how many were created. */
+    async importClients(plan) {
+      await inBatches(plan.create, (batch, entry) => batch.set(doc(collection(db, "clients")), stripEmpty({
+        ...entry.data, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+      })));
+      await inBatches(plan.update, (batch, entry) => batch.update(doc(db, "clients", entry.id), { ...entry.changes, updatedAt: serverTimestamp() }));
+      return plan.create.length;
+    },
+
+    /**
+     * Saves the stamps of an appointments import, makes clients of the contacts that got their first stamp, and notes the
+     * upload ("Updated up to ..."). `lastImport` is { upTo, lines, stamps }.
+     */
+    async importStamps({ stamps, promote = [], lastImport }) {
+      await inBatches(stamps, (batch, stamp) => batch.set(doc(db, "visits", stamp.id), stripEmpty({
+        clientId: stamp.clientId, kind: stamp.kind, date: stamp.date, source: "import", refs: stamp.refs?.length ? stamp.refs.slice(0, 10) : undefined, createdAt: serverTimestamp(),
+      })));
+      await inBatches(promote, (batch, clientId) => batch.update(doc(db, "clients", clientId), { status: "client", updatedAt: serverTimestamp() }));
+      await this.saveSettings({ lastImport: { ...lastImport, at: serverTimestamp() } });
+    },
+  };
+}
+
+/** A stored timestamp (or the date of a just-written one) as a Date, for showing "last upload". */
+export const toDate = (value) => (value instanceof Timestamp ? value.toDate() : value?.toDate?.() ?? (value ? new Date(value) : null));

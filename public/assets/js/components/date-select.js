@@ -27,7 +27,7 @@ export function createDateSelect({ label, value = "", years, onChange = () => {}
   const changed = () => onChange(read());
   const day = makeSelect(`${label}: day`, "Day", Array.from({ length: 31 }, (_, i) => [String(i + 1), String(i + 1)]), `${className} !w-[4.75rem]`, changed);
   const month = makeSelect(`${label}: month`, "Month", MONTHS.map((name, i) => [String(i + 1), name]), `${className} min-w-[8.5rem] flex-1`, changed);
-  const year = makeSelect(`${label}: ano`, "Ano", yearList.map((y) => [String(y), String(y)]), `${className} !w-[5.75rem]`, changed);
+  const year = makeSelect(`${label}: year`, "Year", yearList.map((y) => [String(y), String(y)]), `${className} !w-[5.75rem]`, changed);
   const group = h("div", { role: "group", "aria-label": label, class: "flex flex-wrap gap-2" }, day, month, year); // wraps instead of squeezing when the space is narrow
 
   function read() {

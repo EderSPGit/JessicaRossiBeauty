@@ -76,6 +76,7 @@
         <button type="button" role="tab" id="atab-hours" aria-controls="panel-hours" aria-selected="false" tabindex="-1" class="btn shrink-0 border border-plum-300 text-plum-800 hover:bg-plum-100">Opening hours</button>
         <button type="button" role="tab" id="atab-vacation" aria-controls="panel-vacation" aria-selected="false" tabindex="-1" class="btn shrink-0 border border-plum-300 text-plum-800 hover:bg-plum-100">Holiday</button>
         <button type="button" role="tab" id="atab-booking" aria-controls="panel-booking" aria-selected="false" tabindex="-1" class="btn shrink-0 border border-plum-300 text-plum-800 hover:bg-plum-100">Booking</button>
+        <button type="button" role="tab" id="atab-loyalty" aria-controls="panel-loyalty" aria-selected="false" tabindex="-1" class="btn shrink-0 border border-plum-300 text-plum-800 hover:bg-plum-100">Loyalty</button>
       </div>
 
       <!-- ============ CATEGORIES ============ -->
@@ -455,6 +456,11 @@
             <li>To send visitors straight to one service, open that service on Fresha, copy the link from the address bar and paste it in the service's "Fresha link" field.</li>
           </ol>
         </div>
+      </section>
+
+      <!-- ============ LOYALTY (clients, stamps, Fresha uploads), built by assets/js/admin/loyalty.js ============ -->
+      <section id="panel-loyalty" role="tabpanel" aria-labelledby="atab-loyalty" class="mt-8" hidden>
+        <div id="ly-root"></div>
       </section>
     </div>
   </div>

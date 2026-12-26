@@ -16,6 +16,7 @@
 // Real exports contain client names and must never be committed; the tests use invented data.
 import { parseCsv } from "./csv.js";
 import { CIRCLE_COUNT, isFreeCircle } from "./loyalty-card.js";
+import { visitId } from "./loyalty-store.js";
 
 export class ImportError extends Error {}
 
@@ -146,6 +147,7 @@ const counterKey = (clientId, kind) => `${clientId}|${kind}`;
  *        counts         { "clientId|kind": number of stamps the client already has on that card kind, paper stamps included }
  *        stampedVisits  ["clientId|YYYY-MM-DD|kind", ...]
  *        processedRefs  ["Fresha appointment ref", ...]
+ *        dismissedVisits ["clientId|YYYY-MM-DD|kind", ...]  visits whose stamp Jessica removed on purpose: never added again, but reported
  * @param {string} [options.since]     visits before this day are ignored ("2026-12-01")
  * @param {string} [options.today]     "YYYY-MM-DD", to tell a past appointment still "New" from a future one
  * @param {Record<string,string>} [options.serviceCards]       overrides for classifyService()
@@ -156,14 +158,16 @@ export function importAppointments(csvText, { clients = [], nameLinks = {}, stat
   const counts = { ...(state.counts ?? {}) };
   const stampedVisits = new Set(state.stampedVisits ?? []);
   const processedRefs = new Set(state.processedRefs ?? []);
+  const dismissedVisits = new Set(state.dismissedVisits ?? []);
+  const dismissedFound = new Map();   // visit key -> { clientId, date, kind } for removed stamps that Fresha still lists as completed
   const clientIds = new Set(clients.map((client) => client.id));
   const byName = new Map();
   for (const client of clients) {
     const key = normalizeText(client.name);
-    if (key) byName.set(key, [...(byName.get(key) ?? []), client.id]);
+    if (key && !(byName.get(key) ?? []).includes(client.id)) byName.set(key, [...(byName.get(key) ?? []), client.id]); // one client may list the same name twice
   }
 
-  const skipped = { notCompleted: 0, alreadyImported: 0, beforeStart: 0, noCard: 0, alreadyStamped: 0, badDate: 0 };
+  const skipped = { notCompleted: 0, alreadyImported: 0, beforeStart: 0, noCard: 0, alreadyStamped: 0, badDate: 0, dismissed: 0 };
   const unknownClients = new Map();   // normalised name -> { name, lines }
   const ambiguousClients = new Map(); // normalised name -> { name, candidates, lines }
   const unknownServices = new Map();  // normalised service -> { service, category, lines }
@@ -209,6 +213,7 @@ export function importAppointments(csvText, { clients = [], nameLinks = {}, stat
     if (kind === "none") { skipped.noCard += 1; continue; }
 
     const key = visitKey(clientId, line.date, kind);
+    if (dismissedVisits.has(key)) { skipped.dismissed += 1; dismissedFound.set(key, { clientId, date: line.date, kind }); continue; }
     if (stampedVisits.has(key)) { skipped.alreadyStamped += 1; continue; }
     const group = groups.get(key) ?? { clientId, kind, date: line.date, lines: [] };
     group.lines.push(line);
@@ -227,7 +232,7 @@ export function importAppointments(csvText, { clients = [], nameLinks = {}, stat
     const free = isFreeCircle(group.kind, circle);
     const prices = group.lines.map((line) => line.netSales);
     const stamp = {
-      id: `${group.clientId}-${group.kind}-${group.date}`,
+      id: visitId(group.clientId, group.kind, group.date),
       clientId: group.clientId,
       kind: group.kind,
       cardNumber: Math.floor(already / CIRCLE_COUNT) + 1,
@@ -236,6 +241,7 @@ export function importAppointments(csvText, { clients = [], nameLinks = {}, stat
       date: group.date,
       refs: group.lines.map((line) => line.ref).filter(Boolean),
       services: group.lines.map((line) => line.service),
+      prices,
     };
     stamps.push(stamp);
     // The price only checks the circle, it never decides it: a Free circle should have a service at 0, a normal circle should not be all 0.
@@ -251,6 +257,7 @@ export function importAppointments(csvText, { clients = [], nameLinks = {}, stat
       unknownServices: [...unknownServices.values()],
       openAppointments,
       priceWarnings,
+      dismissed: [...dismissedFound.values()],
     },
     skipped,
     // What the caller stores after saving the stamps, so the next upload can skip them.

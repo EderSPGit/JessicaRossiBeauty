@@ -18,6 +18,9 @@ import { normalizeFreshaUrl } from "./lib/booking.js";
 import { initGoogleSettings } from "./admin/google-settings.js";
 import { initHoursSettings } from "./admin/hours-settings.js";
 import { initVacationSettings } from "./admin/vacation-settings.js";
+import { initLoyaltyAdmin } from "./admin/loyalty.js";
+import { createFirestoreStore } from "./admin/loyalty-firestore.js";
+import { normalizePhone } from "./lib/loyalty-clients.js";
 import { clinicToday } from "./lib/clinic-date.js";
 import { initServiceVisibility } from "./admin/service-visibility-field.js";
 import { availabilityStatus, withoutHide } from "./lib/service-visibility.js";
@@ -178,6 +181,7 @@ function boot() {
   function stopListening() {
     state.unsubscribers.splice(0).forEach((unsubscribe) => unsubscribe());
     state.categories = []; state.treatments = []; state.results = [];
+    loyalty?.stop();
   }
 
   onAuthStateChanged(auth, async (user) => {
@@ -269,6 +273,17 @@ function boot() {
   const bookingSettings = initBookingSettings({ db, defaultUrl: SITE.freshaUrl, toast, busy });
   const vacationSettings = initVacationSettings({ db, today: () => clinicToday(CLINIC.timeZone), toast, busy });
 
+  // Loyalty tab: its data is only loaded when the tab is first opened (see selectTab), and dropped on sign-out (see stopListening).
+  const pad2 = (n) => String(n).padStart(2, "0");
+  const loyalty = initLoyaltyAdmin({
+    root: $("#ly-root"),
+    store: createFirestoreStore({ db }),
+    todayIso: () => { const t = clinicToday(CLINIC.timeZone); return `${t.y}-${pad2(t.m)}-${pad2(t.d)}`; },
+    years: () => [...new Set([2026, clinicToday(CLINIC.timeZone).y])],
+    toast, busy, confirmDialog,
+    ownPhones: [normalizePhone(SITE.whatsappNumber)?.e164].filter(Boolean),
+  });
+
   function listen() {
     const fail = (error) => { console.error(error); toast(friendlyError(error), "error"); };
     const read = (snap) => snap.docs.map((d) => ({ ...d.data(), id: d.id }));
@@ -312,6 +327,7 @@ function boot() {
       t.classList.add(...(on ? TAB_ON : TAB_OFF).split(" "));
       $(`#${t.getAttribute("aria-controls")}`).hidden = !on;
     }
+    if (tab.id === "atab-loyalty") loyalty.start();
   }
   tabs.forEach((tab) => tab.addEventListener("click", () => selectTab(tab)));
   $("#admin-tabs").addEventListener("keydown", (event) => {

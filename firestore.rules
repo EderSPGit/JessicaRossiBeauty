@@ -142,6 +142,85 @@ service cloud.firestore {
         && (!data.enabled || ("start" in data && "back" in data && data.start < data.back));
     }
 
+    // ---- Loyalty cards (V2, Phase 1). ADDITIVE: nothing above this block changes. Everything here is admin-only, also for reading:
+    // these collections hold client names and phone numbers. See docs/v2-loyalty-cards.md, section 15.
+
+    // An international phone number as "+353851234567".
+    function validPhone(value) {
+      return value is string && value.matches("^\\+[1-9][0-9]{6,14}$");
+    }
+    function validPhones(items) {
+      return items is list && items.size() <= 3
+        && (items.size() < 1 || validPhone(items[0]))
+        && (items.size() < 2 || validPhone(items[1]))
+        && (items.size() < 3 || validPhone(items[2]));
+    }
+    // The names a client has in Fresha's exports, exactly as Fresha writes them (up to five).
+    function validNames(items) {
+      return items is list && items.size() <= 5
+        && (items.size() < 1 || isText(items[0], 1, 120))
+        && (items.size() < 2 || isText(items[1], 1, 120))
+        && (items.size() < 3 || isText(items[2], 1, 120))
+        && (items.size() < 4 || isText(items[3], 1, 120))
+        && (items.size() < 5 || isText(items[4], 1, 120));
+    }
+
+    // clients/{clientId}: the id is an internal one (auto id), never the phone number. "contact" = a record of Fresha's client
+    // list; it becomes "client" at its first stamp; "ignored" = a test record or someone who asked to be left out.
+    function validClient(data) {
+      return data.keys().hasOnly(["name", "freshaNames", "freshaId", "phones", "status", "note", "createdAt", "updatedAt"])
+        && isText(data.name, 1, 120)
+        && validNames(data.freshaNames)
+        && (!("freshaId" in data) || (data.freshaId is string && data.freshaId.size() <= 40))
+        && validPhones(data.phones)
+        && data.status in ["contact", "client", "ignored"]
+        && (!("note" in data) || isText(data.note, 0, 500));
+    }
+
+    // At most ten Fresha appointment references per stamp (a visit has one line per service).
+    function validRefs(items) {
+      return items is list && items.size() <= 10
+        && (items.size() < 1 || isText(items[0], 1, 40)) && (items.size() < 2 || isText(items[1], 1, 40))
+        && (items.size() < 3 || isText(items[2], 1, 40)) && (items.size() < 4 || isText(items[3], 1, 40))
+        && (items.size() < 5 || isText(items[4], 1, 40)) && (items.size() < 6 || isText(items[5], 1, 40))
+        && (items.size() < 7 || isText(items[6], 1, 40)) && (items.size() < 8 || isText(items[7], 1, 40))
+        && (items.size() < 9 || isText(items[8], 1, 40)) && (items.size() < 10 || isText(items[9], 1, 40));
+    }
+
+    // visits/{visitId}: one stamp. The circle and whether it is free are never stored; they are worked out from the dates.
+    // A stamp with a date has the id "<clientId>_<kind>_<date>", so the database cannot hold two stamps of one card for one
+    // visit. A paper stamp may have no date (nobody wrote it down) and then has a random id.
+    function validVisit(visitId, data) {
+      return data.keys().hasOnly(["clientId", "kind", "date", "source", "refs", "note", "createdAt"])
+        && isText(data.clientId, 1, 128)
+        && data.kind in ["eyebrow", "waxing"]
+        && data.source in ["import", "manual", "paper", "qr"]
+        && ((data.source == "paper" && data.date == "")
+          || (validIsoDate(data.date) && (data.source == "paper" || visitId == data.clientId + "_" + data.kind + "_" + data.date)))
+        && (!("refs" in data) || validRefs(data.refs))
+        && (!("note" in data) || isText(data.note, 0, 200));
+    }
+
+    // dismissals/{visitId}: "this visit's stamp was removed on purpose". The Fresha upload does not add it again (it lists it so
+    // Jessica can add it back). Same id as the stamp it replaced: "<clientId>_<kind>_<date>".
+    function validDismissal(dismissalId, data) {
+      return data.keys().hasOnly(["clientId", "kind", "date", "refs", "createdAt"])
+        && isText(data.clientId, 1, 128)
+        && data.kind in ["eyebrow", "waxing"]
+        && validIsoDate(data.date)
+        && dismissalId == data.clientId + "_" + data.kind + "_" + data.date
+        && (!("refs" in data) || validRefs(data.refs));
+    }
+
+    // settings/loyalty: when counting starts, which Fresha service counts for which card, names Jessica has matched by hand.
+    function validLoyaltySettings(data) {
+      return data.keys().hasOnly(["since", "serviceCards", "nameLinks", "lastImport", "updatedAt"])
+        && validIsoDate(data.since)
+        && data.serviceCards is map && data.serviceCards.size() <= 300
+        && data.nameLinks is map && data.nameLinks.size() <= 300
+        && (!("lastImport" in data) || (data.lastImport is map && data.lastImport.keys().hasOnly(["at", "upTo", "lines", "stamps"])));
+    }
+
     // Public menu content: anyone can read, only admins can change.
     match /categories/{categoryId} {
       allow read: if true;
@@ -182,6 +261,36 @@ service cloud.firestore {
     match /settings/vacation {
       allow read: if true;
       allow create, update: if isAdmin() && validVacation(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // Loyalty cards (V2): admin only, in both directions.
+    match /clients/{clientId} {
+      allow read: if isAdmin();
+      allow create, update: if isAdmin() && validClient(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /visits/{visitId} {
+      allow read: if isAdmin();
+      allow create: if isAdmin() && validVisit(visitId, request.resource.data)
+        && exists(/databases/$(database)/documents/clients/$(request.resource.data.clientId));
+      // A stamp is never edited into another visit: only the Fresha references and the note may change. To move a stamp to
+      // another day, delete it and add a new one (the id contains the date).
+      allow update: if isAdmin() && validVisit(visitId, request.resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["refs", "note"]);
+      allow delete: if isAdmin();
+    }
+
+    match /dismissals/{dismissalId} {
+      allow read: if isAdmin();
+      allow create, update: if isAdmin() && validDismissal(dismissalId, request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /settings/loyalty {
+      allow read: if isAdmin();   // not public, unlike the other settings documents
+      allow create, update: if isAdmin() && validLoyaltySettings(request.resource.data);
       allow delete: if isAdmin();
     }
 

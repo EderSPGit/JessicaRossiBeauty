@@ -1,0 +1,186 @@
+<!doctype html>
+<!--
+  A page to try the admin "Loyalty" tab without Firebase: the screens run on an in-memory store with invented data.
+  Serve the repository root (for example `python -m http.server 8765` in the project folder) and open
+    http://localhost:8765/tests/harness/loyalty-admin.html            the client list
+    ...#client  ...#client2  ...#import-appts  ...#import-clients      a screen with example data
+    ...#selftest                                                       clicks through the main flows and prints PASS/FAIL
+  <base> makes the site's relative paths (css, card artwork) resolve as they do in /public.
+-->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><base href="/public/">
+<link rel="stylesheet" href="assets/css/output.css">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700&family=Jost:wght@400;500;600&display=swap" rel="stylesheet">
+</head><body class="min-h-screen"><div class="container-x py-8"><div id="ly-root"></div></div>
+<div id="toast" class="pointer-events-none fixed inset-x-0 bottom-4 z-50 flex justify-center px-4"></div>
+<script type="module">
+import { createMemoryStore } from "/tests/helpers/memory-store.mjs";
+import { initLoyaltyAdmin } from "./assets/js/admin/loyalty.js";
+import { confirmDialog } from "./assets/js/components/confirm-dialog.js";
+import { h } from "./assets/js/utils.js";
+const day = (m, d) => `2026-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+const clients = [
+  { id: "k1", name: "Ana Alpha", freshaNames: ["Ana Alpha"], phones: ["+353851234567"], status: "client", note: "Prefers afternoons" },
+  { id: "k2", name: "Bia Beta Cliente", freshaNames: ["Bia Beta Cliente"], phones: ["+5511912345678"], status: "client" },
+  { id: "k3", name: "Carol Gamma", freshaNames: ["Carol Gamma"], phones: ["+353861112222"], status: "client" },
+  { id: "k4", name: "Duda Delta", freshaNames: ["Duda Delta"], phones: ["+353871110000"], status: "contact" },
+  { id: "k5", name: "Duda Delta", freshaNames: ["Duda Delta"], phones: ["+353879998888"], status: "contact" },
+  { id: "k6", name: "Sunshine Dental", freshaNames: ["Sunshine Dental"], phones: ["+35312345678"], status: "client" },
+  { id: "k7", name: "Eva Epsilon", freshaNames: ["Eva Epsilon"], phones: ["+353831234567"], status: "contact" },
+  { id: "k8", name: "Jane Doe", freshaNames: ["Jane Doe"], phones: [], status: "ignored" },
+];
+const v = (clientId, kind, date, source = "import", refs) => ({ id: `${clientId}_${kind}_${date}`, clientId, kind, date, source, ...(refs ? { refs } : {}) });
+const visits = [
+  ...[[1,5],[1,19],[2,3],[2,17],[3,2],[4,6],[4,20]].map(([m,d]) => v("k1","eyebrow",day(m,d))),
+  ...[[3,4],[5,10],[8,8]].map(([m,d]) => v("k1","waxing",day(m,d),"manual")),
+  ...[[2,1],[3,1],[4,1],[5,1]].map(([m,d]) => v("k2","eyebrow",day(m,d))),
+  ...Array.from({length: 12}, (_, i) => v("k3","waxing",day(1 + Math.floor(i / 2), 3 + (i % 2) * 10))),
+  { id: "p1", clientId: "k3", kind: "eyebrow", date: "", source: "paper" }, { id: "p2", clientId: "k3", kind: "eyebrow", date: "", source: "paper" },
+  v("k6","waxing",day(9,9)),
+];
+const store = createMemoryStore({ clients, visits });
+const toast = (m) => { document.querySelector("#toast").replaceChildren(h("p", { class: "pointer-events-auto max-w-md rounded-2xl bg-plum-800 px-5 py-3 text-sm text-blush-50" }, m)); };
+const busy = async (button, label, task) => { try { await task(); return true; } catch (e) { console.error(e); toast("error " + e.message); return false; } };
+const loyalty = initLoyaltyAdmin({ root: document.querySelector("#ly-root"), store, todayIso: () => "2026-12-27", years: () => [2026], toast, busy, confirmDialog, ownPhones: [] });
+loyalty.start();
+const hash = location.hash.slice(1);
+const pick = async (selector, text) => {
+  const input = document.querySelector(selector);
+  const dt = new DataTransfer(); dt.items.add(new File([text], "x.csv", { type: "text/csv" })); input.files = dt.files; input.dispatchEvent(new Event("change"));
+};
+const H = "Appt. ref.,Client,Team member,Status,Scheduled date,Category,Service,Net sales\r\n";
+const L = (ref, client, status, at, service, net = 30) => `${ref},${client},Jessica,${status},"${at}",Cat,${service},${net}\r\n`;
+const wait = (ms = 60) => new Promise((r) => setTimeout(r, ms));
+setTimeout(async () => {
+  if (hash === "client") loyalty.ctx.go("client", "k1");
+  if (hash === "client2") loyalty.ctx.go("client", "k3");
+  if (hash.startsWith("import")) {
+    loyalty.ctx.go("import"); await wait(50);
+    if (hash === "import-appts") {
+      await pick("#li-appts-file", H
+        + L("A1", "Ana Alpha", "Completed", "21 Dec 2026, 10:00am", "Eyebrow design ", 25)
+        + L("A2", "Ana Alpha", "Completed", "21 Dec 2026, 10:00am", "Eyebrow design with tint ", 10)
+        + L("A3", "Bia Beta Cliente", "Completed", "22 Dec 2026, 3:00pm", "Eyebrows shape wax ", 0)
+        + L("A4", "Duda Delta", "Completed", "22 Dec 2026, 4:00pm", "Hollywood wax ", 60)
+        + L("A5", "Newcomer Nina", "Completed", "23 Dec 2026, 4:00pm", "Full leg wax ", 60)
+        + L("A6", "Eva Epsilon", "Completed", "23 Dec 2026, 5:00pm", "Mystery glow ritual", 60)
+        + L("A7", "Eva Epsilon", "Completed", "23 Dec 2026, 6:00pm", "Underarm wax", 15)
+        + L("A8", "Carol Gamma", "Completed", "23 Dec 2026, 6:00pm", "Lip wax", 8)
+        + L("A9", "Ana Alpha", "Cancelled", "24 Dec 2026, 6:00pm", "Eyebrow design", 0)
+        + L("A10", "Bia Beta Cliente", "New", "18 Dec 2026, 6:00pm", "Eyebrow design", 25));
+    }
+    if (hash === "import-clients") {
+      const row = (id, f, l, m, t = "") => `"${id}","${f}","${l}","${f} ${l}","No","","","${m}","${t}",""\r\n`;
+      await pick("#li-clients-file", '"Client ID","First Name","Last Name","Full Name","Blocked","Block Reason","Gender","Mobile Number","Telephone","Email"\r\n'
+        + row("1","Ana","Alpha","353 85 123 4567") + row("9","Fiona","Zeta","353 85 555 1111") + row("10","Gina","Eta","353 86 555 2222")
+        + row("11","Gina","E.","353 86 555 2222") + row("12","Jane","Doe","353 87 000 0000") + row("13","Hugo","Theta","","353 1 555 1111") + row("14","Iris","Iota",""));
+    }
+  }
+  if (hash === "selftest") {
+    const out = [];
+    window.addEventListener("error", (e) => out.push("PAGE ERROR " + e.message));
+    window.addEventListener("unhandledrejection", (e) => out.push("PAGE REJECTION " + (e.reason?.stack || e.reason)));
+    // the screens update asynchronously, so every check polls its condition for up to 3 seconds
+    const check = async (name, cond, extra = () => "") => {
+      let ok = false;
+      for (let i = 0; i < 60 && !ok; i += 1) { try { ok = Boolean(cond()); } catch { ok = false; } if (!ok) await wait(50); }
+      out.push(`${ok ? "PASS" : "FAIL"} ${name} ${ok ? "" : (() => { try { return extra(); } catch (e) { return e.message; } })()}`);
+    };
+    const $ = (sel, root = document) => root.querySelector(sel);
+    const text = () => document.querySelector("#ly-root").textContent + document.querySelectorAll("dialog").length; // the app only, not this script
+    const setSel = (label, value) => { const el = $(`select[aria-label="${label}"]`); el.value = value; el.dispatchEvent(new Event("change", { bubbles: true })); };
+    const setDate = (y, m, d) => { setSel("Date of the visit: day", String(d)); setSel("Date of the visit: month", String(m)); setSel("Date of the visit: year", String(y)); };
+    const clickText = (label, root = document) => { const b = [...root.querySelectorAll("button")].find((x) => x.textContent.trim() === label); if (!b) throw new Error("no button " + label); b.click(); };
+    const status = () => $("[role=status]").textContent;
+    // pick a file, then wait (up to ~5 s) until a fresh preview appears: the old one is cleared first so it cannot be mistaken
+    const upload = async (csv) => {
+      document.querySelector("#li-appts-file").closest("section").querySelectorAll("div")[0];
+      const before = "";
+      document.querySelectorAll("p").forEach((p) => { if (/^Read \d+ lines?/.test(p.textContent)) p.textContent = "Reading…"; });
+      await pick("#li-appts-file", csv);
+      for (let i = 0; i < 100; i += 1) { await wait(50); if (/Read \d+ lines?/.test(document.querySelector("#ly-root").textContent)) break; }
+      await wait(50);
+    };
+    try {
+      loyalty.ctx.go("client", "k1"); await wait();
+      setDate(2026, 12, 20); await wait();
+      await check("preview of a new stamp", () => (/circle 8 of 10/.test(status())), () => status());
+      clickText("Add stamp"); await wait(150);
+      await check("stamp stored with the visit id", () => (store.data.visits.some((v) => v.id === "k1_eyebrow_2026-12-20" && v.source === "manual")));
+      await check("duplicate is blocked", () => (/already has a stamp/.test(status()) && [...document.querySelectorAll("button")].find((b) => b.textContent === "Add stamp").disabled), () => status());
+      setDate(2026, 1, 2); await wait();
+      await check("backdated preview mentions the shift", () => (/move one circle along/.test(status())), () => status());
+      clickText("Add stamp"); await wait(150);
+      await check("backdated stamp is the first", () => (store.data.visits.filter((v) => v.clientId === "k1" && v.kind === "eyebrow").map((v) => v.date).sort()[0] === "2026-01-02"));
+      setDate(2026, 12, 31); await wait();
+      await check("future date blocked", () => (/future/.test(status())), () => status());
+      $("#lp-count").value = "2"; clickText("Add paper stamps"); await wait(200);
+      await check("two paper stamps", () => (store.data.visits.filter((v) => v.clientId === "k1" && v.source === "paper").length === 2));
+      const row = [...document.querySelectorAll("li")].find((li) => li.textContent.includes("20 Dec 2026"));
+      clickText("Change date", row); await wait();
+      const picker = [...document.querySelectorAll("select[aria-label^='New date']")];
+      const pickDate = (kind, value) => { const el = picker.find((s) => s.getAttribute("aria-label").endsWith(kind)); el.value = value; el.dispatchEvent(new Event("change", { bubbles: true })); };
+      pickDate("day", "15"); pickDate("month", "12"); pickDate("year", "2026");
+      clickText("Save date"); await wait(150);
+      await check("date moved", () => (!store.data.visits.some((v) => v.id === "k1_eyebrow_2026-12-20") && store.data.visits.some((v) => v.id === "k1_eyebrow_2026-12-15")));
+      const row2 = [...document.querySelectorAll("li")].find((li) => li.textContent.includes("15 Dec 2026"));
+      clickText("Remove", row2); await wait(100);
+      for (let i = 0; i < 10 && $("dialog"); i += 1) { clickText("Remove", $("dialog")); await wait(100); } // retried: closing a dialog needs a tick in virtual time
+      await check("stamp removed after confirming", () => (!store.data.visits.some((v) => v.id === "k1_eyebrow_2026-12-15")), () => JSON.stringify(store.data.visits.filter((v) => v.clientId === "k1" && v.date.startsWith("2026-12"))) + " dialogs:" + document.querySelectorAll("dialog").length);
+      await check("removal is remembered", () => (store.data.dismissals.some((d) => d.id === "k1_eyebrow_2026-12-15")));
+      clickText("Edit details"); await wait();
+      $("#lc-phones").value = "085 111 2222\nnot a number"; clickText("Save details"); await wait(100);
+      await check("bad phone is explained", () => (/does not look like a phone number/.test(text())));
+      $("#lc-phones").value = "085 111 2222"; $("#lc-fresha").value = "Ana Alpha\nAna A."; clickText("Save details"); await wait(150);
+      const ana = store.data.clients.find((c) => c.id === "k1");
+      await check("details saved", () => (ana.phones[0] === "+353851112222" && ana.freshaNames.length === 2));
+      clickText("‹ All clients"); await wait();
+      clickText("Add a client"); await wait();
+      const [n, ph] = [...document.querySelectorAll("form input")];
+      n.value = "Zoe Walkin"; ph.value = "085 111 2222"; clickText("Add client"); await wait(100);
+      await check("same number refused", () => (/already has this number/.test(text())));
+      ph.value = "083 000 1111"; clickText("Add client"); await wait(200);
+      await check("walk-in added and opened", () => (store.data.clients.some((c) => c.name === "Zoe Walkin" && c.phones[0] === "+353830001111")));
+
+      // --- upload: decisions, saving, repeating
+      loyalty.ctx.go("import"); await wait();
+      await upload(H + L("A1", "Eva Epsilon", "Completed", "23 Dec 2026, 5:00pm", "Underarm wax", 15) + L("A2", "Duda Delta", "Completed", "22 Dec 2026, 4:00pm", "Hollywood wax", 60));
+      await check("ambiguous name waits", () => (/fits 2 clients/.test(text())));
+      const sel = [...document.querySelectorAll("select")].find((s) => s.getAttribute("aria-label")?.startsWith("Which client is")); sel.value = "k5"; clickText("Remember"); await wait(200);
+      await check("choice remembered and stamp previewed", () => (store.data.settings.nameLinks["duda delta"] === "k5" && /Add 2 stamps/.test(text())));
+      clickText("Add 2 stamps"); await wait(250);
+      await check("stamps saved as import", () => (store.data.visits.filter((v) => v.source === "import" && v.id.startsWith("k5_waxing")).length === 1));
+      await check("contacts became clients", () => (store.data.clients.find((c) => c.id === "k5").status === "client" && store.data.clients.find((c) => c.id === "k7").status === "client"));
+      await upload(H + L("A1", "Eva Epsilon", "Completed", "23 Dec 2026, 5:00pm", "Underarm wax", 15) + L("A2", "Duda Delta", "Completed", "22 Dec 2026, 4:00pm", "Hollywood wax", 60));
+      await check("same file twice adds nothing", () => (/No new stamps/.test(text())));
+
+      // --- a stamp Jessica removed is not brought back, and she is told
+      await upload(H + L("B1", "Ana Alpha", "Completed", "15 Dec 2026, 5:00pm", "Eyebrow design", 25));
+      await check("removed stamp is not re-added", () => (!/Add 1 stamp/.test(text()) && /removed earlier/.test(text())), () => `addStamp=${/Add 1 stamp/.test(text())} removedEarlier=${/removed earlier/.test(text())} | ` + text().slice(text().indexOf("Last upload"), text().indexOf("Last upload") + 150));
+      clickText("Add back"); await wait(200);
+      await check("'Add back' brings the stamp into the preview", () => (/Add 1 stamp/.test(text())));
+      clickText("Add 1 stamp"); await wait(250);
+      await check("and saves it", () => (store.data.visits.some((v) => v.id === "k1_eyebrow_2026-12-15" && v.source === "import")));
+
+      // --- a stamp Jessica fixed by hand vs. Fresha's date: asked, never doubled
+      loyalty.ctx.go("client", "k2"); await wait();
+      setDate(2026, 12, 10); await wait(); clickText("Add stamp"); await wait(150);
+      loyalty.ctx.go("import"); await wait();
+      await upload(H + L("C1", "Bia Beta Cliente", "Completed", "12 Dec 2026, 3:00pm", "Eyebrow design", 25));
+      await check("look-alike is asked about", () => (/is this the stamp you added\?/.test(text()) && !/Add 1 stamp/.test(text())), () => `asked=${/is this the stamp you added\?/.test(text())} addStamp=${/Add 1 stamp/.test(text())} | ` + text().slice(text().indexOf("Last upload"), text().indexOf("Last upload") + 900));
+      clickText("Same visit, keep my date"); await wait(200);
+      const bia = store.data.visits.find((v) => v.id === "k2_eyebrow_2026-12-10");
+      await check("same visit: her stamp keeps its date and gets the Fresha reference", () => (bia && bia.refs?.includes("C1")));
+      await check("and nothing is added twice", () => (!store.data.visits.some((v) => v.id === "k2_eyebrow_2026-12-12") && /No new stamps/.test(text())));
+      await upload(H + L("D1", "Bia Beta Cliente", "Completed", "13 Dec 2026, 3:00pm", "Eyebrow design", 25));
+      await check("another visit near an already-confirmed stamp is not a look-alike", () => (/Add 1 stamp/.test(text()) && !/is this the stamp you added/.test(text())));
+      loyalty.ctx.go("client", "k3"); await wait();
+      setDate(2026, 12, 1); await wait(); $("#la-kind").value = "waxing"; $("#la-kind").dispatchEvent(new Event("change")); await wait(); clickText("Add stamp"); await wait(150);
+      loyalty.ctx.go("import"); await wait();
+      await upload(H + L("E1", "Carol Gamma", "Completed", "03 Dec 2026, 3:00pm", "Hollywood wax", 60));
+      clickText("Different visit, add both"); await wait(150);
+      await check("different visit: both are kept", () => (/Add 1 stamp/.test(text())));
+    } catch (e) { out.push("ERROR " + e.message + " " + e.stack); }
+    document.body.append(Object.assign(document.createElement("pre"), { id: "out", textContent: out.join("\n") }));
+  }
+}, 200);
+</script></body></html>
