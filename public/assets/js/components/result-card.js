@@ -14,6 +14,7 @@ const FRAME = "group relative block min-w-0 overflow-hidden rounded-2xl bg-blush
 /** The corner button hint that tells phone users a photo can be opened (the whole photo is the button). */
 const expandHint = () => h("span", {
   class: "absolute bottom-2 right-2 grid h-8 w-8 place-items-center rounded-full bg-plum-900/45 text-white backdrop-blur-md transition group-hover:bg-plum-900/65",
+  dataset: { tone: "dark" },
   "aria-hidden": "true",
 }, icon("expand", "h-4 w-4"));
 
@@ -64,7 +65,7 @@ export function createResultFigure({ layout, imageUrl = "", beforeImageUrl = "",
       arrange();
     };
     img.addEventListener("load", measure);
-    frame.append(img, h("span", { class: `glass-badge ${side.badge}` }, side.label), ...(onOpen ? [expandHint()] : []));
+    frame.append(img, h("span", { class: `glass-badge ${side.badge}`, dataset: { tone: "dark" } }, side.label), ...(onOpen ? [expandHint()] : []));
     queueMicrotask(() => { if (img.complete) measure(); }); // a cached image may have finished before the listener existed
     return frame;
   });

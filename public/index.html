@@ -6,6 +6,9 @@
   <title>Jessica Rossi Beauty | Eyebrow Design, Facials &amp; Waxing in Temple Bar, Dublin</title>
   <meta name="description" content="Jessica Rossi Beauty is a beauty salon in Temple Bar, Dublin city centre, with over 11 years of experience: eyebrow design, brow &amp; lash lifts, facials, waxing and threading. Book online on Fresha.">
   <meta name="theme-color" content="#FFF0F2">
+  <!-- Applies the dark theme before the page is painted when the visitor chose it (switch under the header), so the colours do not
+       flash. The key must match THEME_KEY in assets/js/components/theme-switch.js, which does the rest. -->
+  <script>try{if(localStorage.getItem("jrbTheme")==="dark")document.documentElement.setAttribute("data-theme","dark")}catch(e){}</script>
   <link rel="canonical" href="https://jessicarossibeauty.com/">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="en_IE">
@@ -68,7 +71,7 @@
   <a href="#services" class="sr-only z-50 rounded-full bg-plum-800 px-5 py-3 text-blush-50 focus:not-sr-only focus:fixed focus:left-4 focus:top-4">Skip to the services menu</a>
 
   <!-- Holiday notice: shown only while a holiday is switched on in the admin (see sections/vacation.js) -->
-  <div data-vacation class="bg-plum-800 text-blush-50" role="region" aria-label="Holiday notice" hidden>
+  <div data-vacation data-tone="dark" class="bg-plum-800 text-blush-50" role="region" aria-label="Holiday notice" hidden>
     <div class="container-x py-2.5 text-center text-sm">
       <p data-vacation-text class="font-medium"></p>
       <p data-vacation-message class="mt-1 whitespace-pre-line text-blush-200"></p>
@@ -81,13 +84,15 @@
     <div class="absolute inset-x-0 bottom-0 h-px bg-blush-300/70" aria-hidden="true"></div>
     <div class="container-x flex h-[var(--header-h)] items-center justify-between gap-3">
       <a href="#home" class="flex shrink-0 items-center">
-        <img src="assets/img/jr-logo.png" alt="Jessica Rossi Beauty" width="2112" height="488" class="h-12 w-auto sm:h-11">
+        <img src="assets/img/jr-logo-horizontal.svg" alt="Jessica Rossi Beauty" width="704" height="164" class="h-[3.25rem] w-auto sm:h-12 lg:h-14 [[data-theme=dark]_&]:hidden">
+        <img src="assets/img/jr-logo-horizontal-light.svg" alt="Jessica Rossi Beauty" width="704" height="164" class="hidden h-[3.25rem] w-auto sm:h-12 lg:h-14 [[data-theme=dark]_&]:block">
       </a>
       <nav class="hidden items-center gap-5 text-sm font-medium text-plum-800 nav:flex lg:gap-8" aria-label="Page sections">
         <a class="hover:text-plum-500" href="#about">About</a>
         <a class="hover:text-plum-500" href="#services">Services</a>
         <a class="hover:text-plum-500" href="#results" data-results-link hidden>Results</a>
         <a class="hover:text-plum-500" href="#gift-cards">Gift cards</a>
+        <a class="hover:text-plum-500" href="#loyalty" data-loyalty-link hidden>Loyalty</a>
         <a class="hover:text-plum-500" href="#reviews">Reviews</a>
         <a class="hover:text-plum-500" href="#contact">Contact</a>
       </nav>
@@ -104,21 +109,40 @@
       </div>
     </div>
 
+    <!-- Theme switch: hangs just under the bar, on the right (see .theme-switch in src/input.css and components/theme-switch.js). -->
+    <div class="theme-switch-wrap container-x pointer-events-none absolute inset-x-0 top-full">
+      <div class="flex justify-end pt-2">
+        <button type="button" id="theme-switch" class="theme-switch pointer-events-auto" aria-pressed="false" aria-label="Light theme is on. Switch to the dark theme." title="Light theme is on. Switch to the dark theme.">
+          <span class="theme-switch__thumb">
+            <!-- One icon per theme (data-icon = the theme name); the script shows the current one. -->
+            <svg class="theme-switch__icon" data-icon="light" data-active viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="currentColor"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg>
+            <svg class="theme-switch__icon" data-icon="dark" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.5 14.6A8.6 8.6 0 0 1 9.4 3.5a8.6 8.6 0 1 0 11.1 11.1z"/></svg>
+          </span>
+        </button>
+      </div>
+    </div>
+
     <nav id="mobile-nav" class="absolute inset-x-0 top-full border-b border-blush-300/70 bg-blush-100 shadow-frame motion-safe:animate-drop-in nav:hidden" aria-label="Navigation menu" hidden>
       <ul class="container-x pb-2 pt-2">
         <li><a class="flex min-h-[3.25rem] items-center border-b border-blush-300/60 font-display text-2xl font-medium text-plum-900" href="#about">About</a></li>
         <li><a class="flex min-h-[3.25rem] items-center border-b border-blush-300/60 font-display text-2xl font-medium text-plum-900" href="#services">Services</a></li>
         <li data-results-link hidden><a class="flex min-h-[3.25rem] items-center border-b border-blush-300/60 font-display text-2xl font-medium text-plum-900" href="#results">Results</a></li>
         <li><a class="flex min-h-[3.25rem] items-center border-b border-blush-300/60 font-display text-2xl font-medium text-plum-900" href="#gift-cards">Gift cards</a></li>
+        <li data-loyalty-link hidden><a class="flex min-h-[3.25rem] items-center border-b border-blush-300/60 font-display text-2xl font-medium text-plum-900" href="#loyalty">Loyalty</a></li>
         <li><a class="flex min-h-[3.25rem] items-center border-b border-blush-300/60 font-display text-2xl font-medium text-plum-900" href="#reviews">Reviews</a></li>
         <li><a class="flex min-h-[3.25rem] items-center font-display text-2xl font-medium text-plum-900" href="#contact">Contact</a></li>
       </ul>
     </nav>
   </header>
 
+  <!-- The round menu button that stays when the header has scrolled out of the way (components/header-autohide.js). -->
+  <button id="nav-fab" type="button" class="fixed right-4 top-[max(0.75rem,env(safe-area-inset-top))] z-40 grid h-12 w-12 -translate-y-2 place-items-center rounded-full border border-plum-300 bg-blush-100/90 text-plum-800 opacity-0 shadow-frame backdrop-blur-md transition duration-300 pointer-events-none hover:bg-plum-100 motion-reduce:transition-none sm:right-6" aria-label="Open the navigation menu" aria-hidden="true" tabindex="-1">
+    <svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+  </button>
+
   <main>
     <!-- ============================== HERO ============================== -->
-    <section id="home" class="relative isolate flex min-h-[calc(100svh-var(--header-h))] items-center overflow-hidden bg-plum-900 lg:min-h-0" aria-labelledby="hero-title">
+    <section id="home" data-tone="dark" class="relative isolate flex min-h-[calc(100svh-var(--header-h))] items-center overflow-hidden bg-plum-900 lg:min-h-0" aria-labelledby="hero-title">
       <img src="assets/img/hero-bg.jpg" alt="" width="2000" height="1000" class="absolute inset-0 -z-20 h-full w-full -scale-x-100 object-cover" fetchpriority="high" aria-hidden="true">
       <div class="container-x grid w-full items-center gap-12 py-16 sm:py-24 lg:grid-cols-12 lg:gap-8 lg:py-32">
         <div class="animate-fade-up [text-shadow:0_1px_14px_rgb(49_6_38/0.45)] lg:col-span-7">
@@ -316,7 +340,7 @@
     </section>
 
     <!-- Full-size view of a result photo (or of a before/after pair). -->
-    <dialog id="lightbox" class="m-auto w-[min(96vw,64rem)] max-w-none rounded-3xl border-0 bg-plum-900 p-3 text-white shadow-frame backdrop:bg-plum-900/80 sm:p-5" aria-label="Photo">
+    <dialog id="lightbox" data-tone="dark" class="m-auto w-[min(96vw,64rem)] max-w-none rounded-3xl border-0 bg-plum-900 p-3 text-white shadow-frame backdrop:bg-plum-900/80 sm:p-5" aria-label="Photo">
       <form method="dialog" class="flex items-center justify-between gap-4 pb-3">
         <p id="lightbox-caption" class="font-display text-xl font-semibold"></p>
         <button class="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-white/15 text-xl transition hover:bg-white/25" aria-label="Close">&times;</button>
@@ -336,6 +360,57 @@
           <p class="mt-6 text-fluid-lead text-plum-800">A Jessica Rossi Beauty gift card lets someone special choose the beauty experience that is right for them: perfect for birthdays, thank-yous, or any occasion that calls for a little pampering.</p>
           <p class="mt-4 text-plum-800">Gift cards are arranged directly with us, so you can choose a custom value and treatment that is perfect for your gift. Message us on WhatsApp to get started, or call or text <a class="font-medium underline decoration-blush-500 decoration-2 underline-offset-4" href="tel:+353830110511">+353 83 011 0511</a>.</p>
           <a id="giftcard-whatsapp" href="https://wa.me/353830110511" target="_blank" rel="noopener noreferrer" class="btn btn-primary mt-8">Buy a gift card on WhatsApp<span class="sr-only"> (opens in a new tab)</span></a>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================== LOYALTY CARD ============================== -->
+    <!-- Explains the two loyalty cards. Hidden on the live site until the online card exists (SITE.showLoyaltySection in site-config.js);
+         on localhost it is always visible. The example cards are drawn by sections/loyalty.js. -->
+    <section id="loyalty" data-tone="dark" class="bg-plum-900 py-16 text-blush-100 sm:py-24" aria-labelledby="loyalty-title" hidden>
+      <div class="container-x">
+        <div class="mx-auto max-w-3xl text-center">
+          <p class="eyebrow !text-blush-300">Loyalty card</p>
+          <h2 id="loyalty-title" class="mt-4 text-fluid-h2 text-white">Every visit brings you closer to a <em class="font-medium text-blush-300">free treatment</em></h2>
+          <p class="mt-6 text-fluid-lead text-blush-100">The back of Jessica's business card is a loyalty card. Get a stamp every time you come for an eyebrow design or a wax: your 5th eyebrow design and your 10th wax are on us.</p>
+        </div>
+
+        <div class="mt-12 grid gap-10 lg:grid-cols-2 lg:gap-12">
+          <article>
+            <div data-loyalty-card="eyebrow" class="overflow-hidden rounded-2xl shadow-frame"></div>
+            <p class="mt-2 text-center text-xs uppercase tracking-[0.18em] text-blush-300">Example card</p>
+            <h3 class="mt-4 text-center text-fluid-h3 text-white">Eyebrow card: every 5th design is free</h3>
+            <p class="mx-auto mt-3 max-w-md text-center">Eyebrow design, eyebrow design with tint, eye combo and eyebrow shape wax each earn a stamp. The 5th and the 10th circle are free. Tinting on its own does not count.</p>
+          </article>
+          <article>
+            <div data-loyalty-card="waxing" class="overflow-hidden rounded-2xl shadow-frame"></div>
+            <p class="mt-2 text-center text-xs uppercase tracking-[0.18em] text-blush-300">Example card</p>
+            <h3 class="mt-4 text-center text-fluid-h3 text-white">Waxing card: every 10th wax is free</h3>
+            <p class="mx-auto mt-3 max-w-md text-center">Every waxing treatment earns a stamp, from a half leg to a Brazilian. The 10th circle is free. Lip, chin and nostril waxes do not count.</p>
+          </article>
+        </div>
+
+        <ol class="mx-auto mt-14 grid max-w-4xl gap-8 text-center sm:grid-cols-3">
+          <li>
+            <span class="mx-auto grid h-11 w-11 place-items-center rounded-full border border-blush-300/60 font-display text-xl text-blush-200" aria-hidden="true">1</span>
+            <h3 class="mt-3 font-display text-xl font-semibold text-white">Ask for your card</h3>
+            <p class="mt-1 text-sm">At your next visit, ask Jessica for the loyalty card on the back of her business card.</p>
+          </li>
+          <li>
+            <span class="mx-auto grid h-11 w-11 place-items-center rounded-full border border-blush-300/60 font-display text-xl text-blush-200" aria-hidden="true">2</span>
+            <h3 class="mt-3 font-display text-xl font-semibold text-white">Collect a stamp</h3>
+            <p class="mt-1 text-sm">One stamp for every visit, however many treatments you have that day. Stamps never expire.</p>
+          </li>
+          <li>
+            <span class="mx-auto grid h-11 w-11 place-items-center rounded-full border border-blush-300/60 font-display text-xl text-blush-200" aria-hidden="true">3</span>
+            <h3 class="mt-3 font-display text-xl font-semibold text-white">Enjoy it for free</h3>
+            <p class="mt-1 text-sm">When you reach a Free circle, that treatment is on us. A full card? We start a new one.</p>
+          </li>
+        </ol>
+
+        <div class="mt-12 flex flex-col items-center justify-center gap-3 xs:flex-row">
+          <a id="loyalty-whatsapp" href="https://wa.me/353830110511" target="_blank" rel="noopener noreferrer" class="btn btn-light">Ask about the loyalty card<span class="sr-only"> (opens WhatsApp in a new tab)</span></a>
+          <a data-book href="https://www.fresha.com/en-GB/a/jessica-rossi-beauty-dublin-eustace-street-26-otlpp5u4/booking?entryPoint=venue_see_all_services" target="_blank" rel="noopener noreferrer" class="btn btn-outline-light">Book on Fresha<span class="sr-only"> (opens in a new tab)</span></a>
         </div>
       </div>
     </section>
@@ -410,10 +485,10 @@
   </main>
 
   <!-- ============================== FOOTER ============================== -->
-  <footer class="bg-plum-900 pb-28 pt-14 text-center text-blush-200 md:pb-24 md:text-left">
+  <footer data-tone="dark" class="bg-plum-900 pb-28 pt-14 text-center text-blush-200 md:pb-24 md:text-left">
     <div class="container-x grid gap-10 md:grid-cols-12">
       <div class="md:col-span-5">
-        <img src="assets/img/jr-logo-light.png" alt="Jessica Rossi Beauty" width="2112" height="488" class="mx-auto h-12 w-auto md:mx-0" loading="lazy">
+        <img src="assets/img/jr-logo-vertical-light.svg" alt="Jessica Rossi Beauty" width="447" height="277" class="mx-auto h-28 w-auto md:mx-0" loading="lazy">
         <p class="mx-auto mt-4 max-w-sm md:mx-0">Brows, facials and waxing in Temple Bar, Dublin.</p>
       </div>
       <div class="md:col-span-4">
@@ -443,6 +518,11 @@
     </div>
   </footer>
 
+  <!-- Back to the top: appears after a screen or so of scrolling (components/back-to-top.js). Before the WhatsApp widget so the widget's menu opens over it. -->
+  <button id="back-to-top" type="button" class="fixed bottom-[calc(max(1rem,env(safe-area-inset-bottom))+4rem)] right-4 z-40 grid h-12 w-12 translate-y-2 place-items-center rounded-full bg-plum-700 text-blush-50 opacity-0 shadow-frame transition duration-300 pointer-events-none hover:bg-plum-800 motion-reduce:transition-none sm:right-6" aria-label="Back to the top" title="Back to the top" aria-hidden="true" tabindex="-1">
+    <svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5.5 11.5L12 5l6.5 6.5"/></svg>
+  </button>
+
   <!-- Floating "Chat on WhatsApp" button (bottom right): opens a small menu upwards with two options. The links get their
        addresses from main.js. -->
   <div id="wa-widget" class="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-4 z-40 flex flex-col items-end gap-3 sm:right-6">
@@ -470,7 +550,7 @@
   </div>
 
   <!-- Booking & cancellation policy: opens from the links in the services section and the footer. English first, Portuguese (BR) second tab. -->
-  <dialog id="policy-dialog" class="m-auto max-h-[90svh] w-[min(94vw,40rem)] max-w-none overflow-y-auto rounded-3xl border border-blush-300 bg-white p-0 text-plum-800 shadow-frame backdrop:bg-plum-900/70" aria-labelledby="policy-dialog-title">
+  <dialog id="policy-dialog" class="m-auto max-h-[90svh] w-[min(94vw,40rem)] max-w-none overflow-y-auto rounded-3xl border border-blush-300 bg-white p-0 text-plum-800 shadow-frame backdrop:bg-[rgb(49_6_38/0.7)]" aria-labelledby="policy-dialog-title">
     <div class="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-blush-300 bg-white px-5 pb-3 pt-5 sm:px-7">
       <div>
         <p class="eyebrow">Good to know</p>

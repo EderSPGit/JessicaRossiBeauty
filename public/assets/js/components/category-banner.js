@@ -41,7 +41,7 @@ export function createCategoryBanner({ imageUrl = "", category = {}, crops = cro
   const size = view === "responsive"
     ? `--banner-h-phone:${BANNER_VIEWS.phone.height}px;--banner-h-desktop:${BANNER_VIEWS.desktop.height}px` // read by .category-banner in input.css
     : `width:${BANNER_VIEWS[view].width}px;min-height:${BANNER_VIEWS[view].height}px`;
-  return h("div", { class: `relative isolate overflow-hidden rounded-3xl bg-gradient-to-br from-plum-700 to-plum-400 text-blush-50 ${look.box}`, style: size },
+  return h("div", { dataset: { tone: "dark" }, class: `relative isolate overflow-hidden rounded-3xl bg-gradient-to-br from-plum-700 to-plum-400 text-blush-50 ${look.box}`, style: size },
     imageUrl && h("div", { class: "banner-photo-flip absolute inset-0 -z-20", style: cropStyle(crops, view, mirror) },
       h("img", { src: imageUrl, alt: "", loading: "lazy", decoding: "async", class: "banner-photo h-full w-full object-cover" })),
     h("div", { class: "absolute inset-0 -z-10 bg-gradient-to-r from-plum-900/80 via-plum-900/50 to-plum-900/10" }),

@@ -20,6 +20,10 @@ export const SITE = {
   // dialog directly; while empty it opens the clinic's Maps page instead.
   googlePlaceId: "",
 
+  // The "Loyalty card" section of the page (and its menu entries). Keep it false until clients can see their card online:
+  // the text still describes the paper card. On localhost the section is always shown so it can be worked on.
+  showLoyaltySection: false,
+
   addressLine: "26 Eustace Street, Temple Bar",
   city: "Dublin 2, D02 TR98",
   mapsQuery: "Jessica Rossi Beauty, 26 Eustace Street, Temple Bar, Dublin 2, D02 TR98",
@@ -50,6 +54,20 @@ export function whatsappLink(message) {
   const digits = String(SITE.whatsappNumber || "").replace(/\D/g, "");
   return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
 }
+
+/**
+ * The message each WhatsApp button opens the chat with, already written so the visitor only has to press send. Every text says
+ * the visitor comes from the website (so Jessica can see the site brings clients) and each place has its own wording, so
+ * Jessica can tell which button was used. Keep the texts different from each other.
+ */
+export const WHATSAPP_MESSAGES = {
+  widget: "Hi Jessica Rossi Beauty! I found you on your website and I'd like to know more about your treatments.",
+  menu: "Hi Jessica Rossi Beauty! I found you on your website and I'd like to ask about your treatments and prices.",
+  footer: "Hi Jessica Rossi Beauty! I found you on your website and I have a question.",
+  location: "Hi Jessica Rossi Beauty! I found you on your website and I'd like to ask about visiting you in Temple Bar.",
+  giftCard: "Hi Jessica Rossi Beauty! I found you on your website and I'd like to buy a gift card.",
+  loyalty: "Hi Jessica Rossi Beauty! I saw the loyalty cards on your website and I'd like to know more.",
+};
 
 // Opening hours per weekday (0 = Sunday ... 6 = Saturday) as [start, end) ranges, 24h clock. An empty list means closed.
 // Source: the clinic's Fresha profile. The owner edits them in the admin tab "Opening hours"; these are the defaults.

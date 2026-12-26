@@ -36,6 +36,28 @@
     --c-white: 255 255 255;
   }
 
+  /* Dark theme (the switch hanging under the header). <html data-theme="dark"> swaps the colour scales: blush-100 becomes the
+     page, plum-900 the lightest text, and so on, so every pair that reads well in the light theme (a button's text on its
+     background...) keeps reading well here. White is the raised surface (cards, fields): a slightly lighter aubergine. */
+  [data-theme="dark"] {
+    color-scheme: dark; /* scrollbars, form controls */
+    --c-blush-50: 36 19 31; --c-blush-100: 26 13 22; --c-blush-200: 46 26 40; --c-blush-300: 70 42 60;
+    --c-blush-400: 130 78 105; --c-blush-500: 190 120 148; --c-blush-600: 224 150 176;
+    --c-plum-50: 38 20 33; --c-plum-100: 54 30 47; --c-plum-200: 84 48 74; --c-plum-300: 122 70 108; --c-plum-400: 168 108 150;
+    --c-plum-500: 214 150 192; --c-plum-600: 226 176 208; --c-plum-700: 238 205 226; --c-plum-800: 246 224 238; --c-plum-900: 252 241 248;
+    --c-white: 40 22 34;
+  }
+  /* Areas that are dark in the light theme too (hero, loyalty band, footer, holiday bar, photo overlays and banners): marked
+     data-tone="dark" in the HTML, they use the light-theme colours again, so they stay dark instead of turning light. */
+  [data-theme="dark"] [data-tone="dark"] {
+    color-scheme: normal;
+    --c-blush-50: 255 249 250; --c-blush-100: 255 240 242; --c-blush-200: 255 221 225; --c-blush-300: 251 207 212;
+    --c-blush-400: 242 171 180; --c-blush-500: 214 141 151; --c-blush-600: 169 96 108;
+    --c-plum-50: 251 241 246; --c-plum-100: 245 223 234; --c-plum-200: 231 189 211; --c-plum-300: 208 144 178; --c-plum-400: 179 94 141;
+    --c-plum-500: 154 59 115; --c-plum-600: 126 31 91; --c-plum-700: 102 15 74; --c-plum-800: 75 10 56; --c-plum-900: 49 6 38;
+    --c-white: 255 255 255;
+  }
+
   html {
     scroll-behavior: smooth;
     scroll-padding-top: 5.5rem; /* clears the sticky header (4.5rem on phones, 5rem from 640px) */
@@ -209,6 +231,64 @@
      aside and the logo simply hangs over the panel. */
   #site-header:has(#nav-toggle[aria-expanded="true"]) :is(.header-brand__tab, .header-brand__line) {
     opacity: 0;
+  }
+
+  /* The header hides while the visitor scrolls down and comes back on scrolling up (components/header-autohide.js adds
+     .is-hidden); only the round menu button (#nav-fab) stays. The theme switch hangs below the bar, so it hides with it. */
+  #site-header {
+    transition: transform 0.3s ease;
+  }
+  #site-header.is-hidden {
+    transform: translateY(-100%);
+  }
+  #site-header.is-hidden .theme-switch-wrap {
+    visibility: hidden;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #site-header { transition: none; }
+  }
+
+  /* Theme switch (hangs under the header bar, on the right): a small track with a round thumb that slides to the right in the
+     dark theme (aria-pressed="true"). components/theme-switch.js shows only the icon of the current theme (data-active). */
+  .theme-switch {
+    --switch-thumb: 1.25rem;
+    position: relative;
+    width: calc(var(--switch-thumb) * 2 + 1rem);
+    height: 1.75rem;
+    border-radius: 9999px;
+    border: 1px solid theme("colors.blush.400");
+    background: theme("colors.blush.100 / 90%");
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+    box-shadow: inset 0 1px 2px theme("colors.plum.900 / 12%");
+    transition: background-color 0.2s;
+  }
+  .theme-switch:hover { background: theme("colors.blush.200"); }
+  @media (min-width: 768px) {
+    .theme-switch { --switch-thumb: 1.5rem; height: 2rem; }
+  }
+  .theme-switch__thumb {
+    position: absolute;
+    top: 50%;
+    left: 0.25rem;
+    display: grid;
+    place-items: center;
+    width: var(--switch-thumb);
+    height: var(--switch-thumb);
+    border-radius: 9999px;
+    background: theme("colors.plum.700");
+    color: theme("colors.blush.50");
+    box-shadow: 0 1px 3px theme("colors.plum.900 / 35%");
+    transform: translateY(-50%);
+    transition: left 0.3s ease;
+  }
+  .theme-switch[aria-pressed="true"] .theme-switch__thumb {
+    left: calc(100% - var(--switch-thumb) - 0.25rem - 2px);
+  }
+  .theme-switch__icon { display: none; width: 62%; height: 62%; }
+  .theme-switch__icon[data-active] { display: block; }
+  @media (prefers-reduced-motion: reduce) {
+    .theme-switch__thumb, .theme-switch { transition: none; }
   }
 
   .no-scrollbar {

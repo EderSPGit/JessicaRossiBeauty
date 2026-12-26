@@ -72,6 +72,7 @@ export function createMapEmbed({
     // page, so Escape could no longer re-lock the map.
     onClick: () => setActive(true),
   }, h("span", {
+    dataset: { tone: "dark" },
     class: "rounded-full border border-blush-50/60 bg-plum-900/60 px-4 py-2 text-center text-sm font-medium text-blush-50 backdrop-blur-md",
   }, hint));
 

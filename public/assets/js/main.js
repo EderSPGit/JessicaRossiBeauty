@@ -4,7 +4,7 @@
 // Bookings and payments happen on Fresha: every "Book" button is a plain link. A service can have its own Fresha link
 // (field `bookingUrl`); otherwise the default link (Firestore settings/booking, or SITE.freshaUrl) is used.
 import {
-  SITE, HOURS, CLINIC, DEFAULT_CATEGORIES, DEFAULT_TREATMENTS, REVIEWS, SAMPLE_REVIEWS, mapsLinks, whatsappLink,
+  SITE, HOURS, CLINIC, DEFAULT_CATEGORIES, DEFAULT_TREATMENTS, REVIEWS, SAMPLE_REVIEWS, WHATSAPP_MESSAGES, mapsLinks, whatsappLink,
 } from "./site-config.js";
 import { h, icon, safeUrl, priceLabel, durationLabel } from "./utils.js";
 import { initLocation, renderOpeningHours } from "./sections/location.js";
@@ -28,6 +28,10 @@ import { createPromoBadge } from "./components/promo-badge.js";
 import { setupWhatsAppWidget } from "./components/whatsapp-widget.js";
 import { renderVacation } from "./sections/vacation.js";
 import { renderGoogleStats } from "./sections/google-stats.js";
+import { initLoyalty } from "./sections/loyalty.js";
+import { setupThemeSwitch } from "./components/theme-switch.js";
+import { setupHeaderAutohide } from "./components/header-autohide.js";
+import { setupBackToTop } from "./components/back-to-top.js";
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 // Width of one review card: most of the screen on phones (so the next one peeks in), two across on tablets, three on desktop.
@@ -179,7 +183,7 @@ function renderMenuMessage(title, body, { retry = false } = {}) {
       h("div", { class: "mt-6 flex flex-col items-center justify-center gap-3 xs:flex-row" },
         retry && h("button", { type: "button", class: "btn btn-primary", onClick: () => start() }, "Try again"),
         h("a", { class: "btn btn-ghost", href: defaultBookingUrl(), target: "_blank", rel: "noopener noreferrer" }, "See all services on Fresha"),
-        h("a", { class: "btn btn-ghost", href: whatsappLink("Hello! I would like to know more about your treatments."), target: "_blank", rel: "noopener noreferrer" }, "Message us on WhatsApp"))),
+        h("a", { class: "btn btn-ghost", href: whatsappLink(WHATSAPP_MESSAGES.menu), target: "_blank", rel: "noopener noreferrer" }, "Message us on WhatsApp"))),
   );
 }
 
@@ -387,7 +391,7 @@ function openLightbox(result) {
   body.className = single ? "grid gap-3" : "grid gap-3 sm:grid-cols-2";
   const big = (src, alt, label, side) => h("div", { class: "relative overflow-hidden rounded-2xl bg-plum-800" },
     h("img", { src, alt, class: "mx-auto max-h-[75vh] w-full object-contain" }),
-    label && h("span", { class: `glass-badge ${side}` }, label));
+    label && h("span", { class: `glass-badge ${side}`, dataset: { tone: "dark" } }, label));
   body.replaceChildren(...(single
     ? [big(imgSrc(result.imageUrl), altOf(result), "", "")]
     : [big(imgSrc(result.beforeImageUrl), altOf(result, " (before)"), "Before", "left-2"), big(imgSrc(result.afterImageUrl), altOf(result, " (after)"), "After", "right-2")]));
@@ -440,8 +444,8 @@ function renderReviews() {
   $("#google-banner").href = links.view;
   $("#google-write-review").href = links.review;
   $("#footer-map").href = links.directions;
-  $("#footer-whatsapp").href = whatsappLink("Hello Jessica Rossi Beauty!");
-  $("#giftcard-whatsapp").href = whatsappLink("Hi, I'd like to buy a gift card.");
+  $("#footer-whatsapp").href = whatsappLink(WHATSAPP_MESSAGES.footer);
+  $("#giftcard-whatsapp").href = whatsappLink(WHATSAPP_MESSAGES.giftCard);
 
   if (REVIEWS.some((r) => r.placeholder)) console.warn("[JRB] REVIEWS in site-config.js still contains sample reviews.");
 
@@ -489,6 +493,15 @@ function setupNav() {
   document.addEventListener("pointerdown", (event) => { if (!panel.hidden && !header.contains(event.target)) setOpen(false); });
   // Rotating a tablet or widening the window must not leave a stale open panel behind.
   matchMedia(NAV_BREAKPOINT).addEventListener("change", (event) => { if (event.matches) setOpen(false); });
+
+  // The header slides away while scrolling down and returns on scrolling up; the round button then brings it back (and, with
+  // the burger layout, opens the menu straight away).
+  setupHeaderAutohide({
+    header,
+    fab: $("#nav-fab"),
+    isLocked: () => !panel.hidden,
+    onFab: () => { if (!matchMedia(NAV_BREAKPOINT).matches) setOpen(true); },
+  });
 }
 
 /* ------------------------------------------------------------------ */
@@ -590,15 +603,20 @@ function init() {
   });
 
   setupNav();
+  setupThemeSwitch();
+  setupBackToTop($("#back-to-top"));
   initLocation({
     site: SITE,
     hours: HOURS,
     directionsUrl: mapsLinks().directions,
-    whatsappUrl: whatsappLink("Hello Jessica Rossi Beauty!"),
+    whatsappUrl: whatsappLink(WHATSAPP_MESSAGES.location),
     mapEmbedUrl: SITE.mapsEmbedUrl,
   });
   renderReviews();
-  setupWhatsAppWidget({ messageUrl: whatsappLink("Hello! I would like to know more about your treatments.") });
+  setupWhatsAppWidget({ messageUrl: whatsappLink(WHATSAPP_MESSAGES.widget) });
+  const onLocalhost = LOCAL_HOSTS.has(location.hostname);
+  if (onLocalhost && !SITE.showLoyaltySection) console.info("[JRB] The Loyalty card section is visible on this computer only. Set SITE.showLoyaltySection to true in site-config.js to publish it.");
+  initLoyalty({ whatsappUrl: whatsappLink(WHATSAPP_MESSAGES.loyalty), visible: SITE.showLoyaltySection || onLocalhost });
   start();
 }
 

@@ -1,6 +1,6 @@
 # Version 2: client login and loyalty cards
 
-Status (26 Dec 2026): **requirements, research, security design and strategy are done; nothing is built yet and nothing will be built until the owner says go.** Version 1 (services menu with Fresha booking, Results, reviews, admin) is live on https://jessicarossibeauty.com.
+Status (27 Dec 2026): **requirements, research, security design and strategy are done. Phase 0 (website tweaks) is built locally; the client login and the stamps are not built.** The owner said the manual CSV upload (Phase 1) does not have to wait for Fresha's answer about automation, but asked for each step to be confirmed before building it. Version 1 (services menu with Fresha booking, Results, reviews, admin) is live on https://jessicarossibeauty.com.
 
 What changed in this revision (after the owner's answers of 25-26 Dec):
 
@@ -31,6 +31,7 @@ Wishes for the website:
 5. **A manual fallback in the admin panel**: add a stamp, remove a stamp, fix a date, see who is close to a free service. A safety net, never required.
 6. **Everything driven by taps.** The client and Jessica should never have to type a message, copy a code or work out what to do next: each screen has one obvious button, and each button opens WhatsApp with the message already written.
 7. **A public section about the loyalty cards** so that clients who do not know about them, and people browsing, find them attractive (section 7).
+8. **Digital first.** Clients keep losing the paper cards, so the online card becomes *the* card for Jessica and for the client, available anywhere, any time. The paper card stays in use until the online one works; afterwards the business card is a normal business card (the loyalty design on its back may stay as marketing, pointing to the website). Paper stamps already collected are typed into the online card by Jessica.
 
 ### Scale (from Jessica, December)
 
@@ -188,6 +189,8 @@ The wording can be tuned; what matters is that the texts differ. Later, per-trea
 
 ## 7. Public information section about the loyalty cards
 
+**Decided (27 Dec): the section is built but hidden on the live site** (`SITE.showLoyaltySection` is false in `site-config.js`; it is always visible on localhost) **until clients can see their card online.** Its text still describes the paper card, and will be rewritten at launch (see "Wording at launch" below).
+
 Goal: clients who have never done an eligible treatment, and new people browsing, see why it is worth coming. A section on the site (placement decided when building; likely after the services menu on the home page, plus a link from the menu and the footer) with:
 
 - A short heading and one line: "Your 5th eyebrow design is on us" / "Every 10th wax is on us".
@@ -196,7 +199,11 @@ Goal: clients who have never done an eligible treatment, and new people browsing
 - Two buttons: **"Ask Jessica about it"** (WhatsApp, "Loyalty cards section" message) and **"See my card"** (goes to the login).
 - Optional small badge on eligible services in the menu ("Counts for your eyebrow card"). To decide when the menu is touched.
 
-This section is **public, needs no login and no Cloud Function**, so it can be released **before** the login, even before the stamps exist, as an announcement.
+This section is **public, needs no login and no Cloud Function**.
+
+**Wording at launch** (steps replace "ask for a card"): 1. *Get your access*: tap the button, Jessica sends you a link on WhatsApp, choose a password. 2. *Collect a stamp every visit*: your card is online, you can never lose it, stamps never expire. 3. *Enjoy it for free*. Buttons: "Get my access" (WhatsApp, access request message) and "See my card". One line for people with paper cards: show it to Jessica and the stamps are added to the online card.
+
+**Freshness of the card:** no timing is promised on the public section, because it depends on how often Jessica uploads the Fresha file. The "My card" page shows a small line "Updated up to <date of the last upload>" and a **"Missing a stamp? Tell Jessica"** button that opens WhatsApp with a ready message (Jessica can then add the stamp by hand). If she uploads weekly, a sentence like "Stamps from your latest visits may take a few days to appear" is also true.
 
 ## 8. Logos (new SVG files received 26 Dec)
 
@@ -208,6 +215,7 @@ Notes for when this is applied:
 - The lettering is **black** with a purple script mark: check how it reads on the footer's background colour (a light version may be needed on a dark footer).
 - Files are CorelDRAW exports with a DOCTYPE and metadata; a quick clean-up (remove the DOCTYPE, keep the viewBox, add a `title`) is optional and keeps the size small.
 - This is a Version 1 UI change, independent of the loyalty cards.
+- **Done (27 Dec, local, not yet committed):** the footer uses `jr-logo-vertical-light.svg` (name and line white, slogan light pink, the R's dark swoosh lifted for contrast); the header and the admin use `jr-logo-horizontal.svg`. At header size the thin slogan and name looked jagged and pale, so the file given to the browser has slightly thicker strokes on the slogan and the name (the original files supplied are untouched). The header logo is a little bigger (3.25rem on phones, 3rem from 640px, 3.5rem from 1024px). If it still looks small, the fallback is the "tab" header from the mother's site, whose CSS (`.header-brand` in `src/input.css`) is already in this project.
 
 ## 9. Admin panel for the loyalty system
 
@@ -255,11 +263,12 @@ Decisions:
 
 **Phase 0: website tweaks, no login and no database changes (can be released first)**
 
-1. The new WhatsApp messages (section 6): one table of messages, different per place, including gift card.
-2. The public loyalty cards section (section 7), with the two cards drawn from the SVGs.
-3. The new SVG logos (section 8).
+1. The new WhatsApp messages (section 6): one table of messages, different per place, including gift card. **Built.**
+2. The public loyalty cards section (section 7), with the two cards drawn from the SVGs. **Built, hidden on the live site.** The stamp dates are bold black and larger so they can be read on a phone.
+3. The new SVG logos (section 8). **Built.**
+4. Small site features requested on 27 Dec, **built locally**: the header hides while scrolling down (only a round menu button stays) and returns on scrolling up; a round back-to-the-top button above the WhatsApp button; a light/dark theme switch under the header (dark palette in `src/input.css`, areas that stay dark are marked `data-tone="dark"`, a light-on-dark logo is used in the dark theme).
 
-**Phase 1: manual upload, no client login yet**
+**Phase 1: manual upload, no client login yet** (the owner's plan: build the manual weekly upload now; automation only if Fresha support confirms something usable, so no development time is spent on it before)
 
 4. Firestore: `clients` (internal id, names, phones, Fresha name, status, access state, linked user), `cards` (client, type, number, open or closed), `visits` (client, card, circle, free yes/no, date, service group, Fresha appointment reference, source `import` or `manual`), settings (which Fresha service names count for which card, import cut-off date 1 December 2026), `accessCodes` (hashed, server only). Rules: browser writes denied except admin.
 5. A pure, tested module that reads the Fresha CSV (UTF-8, quoted fields, dates like "23 Dec 2026, 5:00pm", names normalised) and works out the stamps. Tested offline with a made-up CSV (real files are never committed).
