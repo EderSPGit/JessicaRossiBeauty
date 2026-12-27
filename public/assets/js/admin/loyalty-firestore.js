@@ -175,13 +175,18 @@ export function createFirestoreStore({ db }) {
 
     /**
      * Saves the stamps of an appointments import, makes clients of the contacts that got their first stamp, and notes the
-     * upload ("Updated up to ..."). `lastImport` is { upTo, lines, stamps }.
+     * upload ("Updated up to ..."). `lastImport` is { fileName, from, upTo, lines, stamps }. `leaveOut` / `giveBack`: visits to leave out and left-out visits to stamp (ids of dismissals).
      */
-    async importStamps({ stamps, promote = [], lastImport, pending = [], settledRefs = [] }) {
+    async importStamps({ stamps, promote = [], lastImport, pending = [], settledRefs = [], leaveOut = [], giveBack = [] }) {
+      // the "Give stamp" / "Don't stamp" choices made in the preview are stored only now, together with the stamps
+      await inBatches(giveBack, (batch, id) => batch.delete(doc(db, "dismissals", id)));
       await inBatches(stamps, (batch, stamp) => batch.set(doc(db, "visits", stamp.id), stripEmpty({
         clientId: stamp.clientId, kind: stamp.kind, date: stamp.date, source: "import", refs: stamp.refs?.length ? stamp.refs.slice(0, 10) : undefined, createdAt: serverTimestamp(),
       })));
       await inBatches(promote, (batch, clientId) => batch.update(doc(db, "clients", clientId), { status: "client", updatedAt: serverTimestamp() }));
+      await inBatches(leaveOut, (batch, entry) => batch.set(doc(db, "dismissals", visitId(entry.clientId, entry.kind, entry.date)), stripEmpty({
+        clientId: entry.clientId, kind: entry.kind, date: entry.date, refs: entry.refs?.length ? entry.refs.slice(0, 10) : undefined, createdAt: serverTimestamp(),
+      })));
       if (lastImport) await this.saveSettings({ lastImport: { ...lastImport, at: serverTimestamp() } });
       await this.savePending(pending, settledRefs);
     },

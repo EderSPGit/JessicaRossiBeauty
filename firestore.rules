@@ -230,7 +230,7 @@ service cloud.firestore {
     // once and never changed; the admin may delete lines (a request to be forgotten removes the lines that name the person).
     function validActivity(data) {
       return data.keys().hasOnly(["type", "text", "createdAt"])
-        && data.type in ["client", "stamp", "choice", "upload", "merge", "settings"]
+        && data.type in ["client", "stamp", "choice", "upload", "merge", "settings", "note"]
         && isText(data.text, 1, 600);
     }
 

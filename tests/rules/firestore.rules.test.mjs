@@ -131,6 +131,7 @@ test("activity: history lines are private, validated, written once", async () =>
   await assertSucceeds(setDoc(doc(admin(), "activity", "a1"), line));
   await assertSucceeds(getDoc(doc(admin(), "activity", "a1")));
   await assertFails(setDoc(doc(admin(), "activity", "a1"), { ...line, text: "changed" }), "history is never edited");
+  await assertSucceeds(setDoc(doc(admin(), "activity", "a5"), { ...line, type: "note" }));
   await assertFails(setDoc(doc(admin(), "activity", "a2"), { ...line, type: "gossip" }));
   await assertFails(setDoc(doc(admin(), "activity", "a2"), { ...line, text: "" }));
   await assertFails(setDoc(doc(admin(), "activity", "a2"), { ...line, extra: 1 }));

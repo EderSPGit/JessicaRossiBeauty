@@ -77,7 +77,13 @@ export function createMemoryStore({ clients = [], visits = [], dismissals = [], 
       emit();
       return plan.create.length;
     },
-    async importStamps({ stamps, promote = [], lastImport, pending = [], settledRefs = [] }) {
+    async importStamps({ stamps, promote = [], lastImport, pending = [], settledRefs = [], leaveOut = [], giveBack = [] }) {
+      data.dismissals = data.dismissals.filter((entry) => !giveBack.includes(entry.id));
+      for (const entry of leaveOut) {
+        const id = visitId(entry.clientId, entry.kind, entry.date);
+        data.dismissals = data.dismissals.filter((stored) => stored.id !== id);
+        data.dismissals.push({ id, clientId: entry.clientId, kind: entry.kind, date: entry.date, refs: entry.refs ?? [] });
+      }
       for (const stamp of stamps) data.visits.push({ id: stamp.id, clientId: stamp.clientId, kind: stamp.kind, date: stamp.date, source: "import", refs: stamp.refs });
       for (const id of promote) if (find(id)) find(id).status = "client";
       if (lastImport) data.settings = { ...data.settings, lastImport: { ...lastImport, at: new Date() } };

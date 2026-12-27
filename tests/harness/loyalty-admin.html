@@ -164,9 +164,10 @@ setTimeout(async () => {
       await upload(H + L("B1", "Ana Alpha", "Completed", "15 Dec 2026, 5:00pm", "Eyebrow design", 25));
       await check("removed stamp is not re-added", () => (!/Add 1 stamp/.test(text()) && /removed earlier/.test(text())), () => `addStamp=${/Add 1 stamp/.test(text())} removedEarlier=${/removed earlier/.test(text())} | ` + text().slice(text().indexOf("Last upload"), text().indexOf("Last upload") + 150));
       clickText("Give stamp"); await wait(200);
-      await check("'Give stamp' brings the stamp into the preview", () => (/Add 1 stamp/.test(text())));
+      await check("'Give stamp' brings the stamp into the preview, and saves nothing yet", () => (/Add 1 stamp/.test(text()) && /not saved yet/.test(text()) && store.data.dismissals.some((d) => d.id === "k1_eyebrow_2026-12-15") && !store.data.activity.some((a) => /Leave-out cancelled/.test(a.text))));
       clickText("Add 1 stamp"); await wait(250);
-      await check("and saves it", () => (store.data.visits.some((v) => v.id === "k1_eyebrow_2026-12-15" && v.source === "import")));
+      await check("and saves it with the leave-out removed", () => (store.data.visits.some((v) => v.id === "k1_eyebrow_2026-12-15" && v.source === "import") && !store.data.dismissals.some((d) => d.id === "k1_eyebrow_2026-12-15")));
+      await check("history: the cancelled leave-out is logged when saved", () => (store.data.activity.some((a) => /Leave-out cancelled \(stamped by this upload\): Ana Alpha/.test(a.text))));
 
       // --- a stamp Jessica fixed by hand vs. Fresha's date: asked, never doubled
       loyalty.ctx.go("client", "k2"); await wait();
@@ -224,9 +225,13 @@ setTimeout(async () => {
       await upload(H + L("H1", "Eva Epsilon", "Completed", "10 Dec 2026, 9:00am", "Eyebrow design", 25));
       await check("a stamp can be left out before saving", () => ([...document.querySelectorAll("button")].some((b) => b.textContent === "Don't stamp")));
       clickText("Don't stamp"); await wait(200);
-      await check("it is recorded as left out and not stamped", () => (store.data.dismissals.some((d) => d.id === "k7_eyebrow_2026-12-10") && !/Add 1 stamp/.test(text()) && /left out or removed earlier/.test(text()) && /no stamp/.test(text()) && [...document.querySelectorAll("button")].some((b) => b.textContent === "Give stamp" && /emerald/.test(b.className))), () => text().slice(0, 600));
+      await check("it is shown as left out and not stamped, but nothing is saved yet", () => (!store.data.dismissals.some((d) => d.id === "k7_eyebrow_2026-12-10") && !store.data.activity.some((a) => /Visit left out with "Don't stamp": Eva/.test(a.text)) && !/Add 1 stamp/.test(text()) && /no stamp/.test(text()) && /not saved yet/.test(text()) && [...document.querySelectorAll("button")].some((b) => b.textContent === "Give stamp" && /emerald/.test(b.className))), () => text().slice(0, 600));
+      await check("a button saves the left-out choice", () => ([...document.querySelectorAll("button")].some((b) => b.textContent === "Save 1 change to left-out visits")), () => text().slice(0, 600));
       clickText("Give stamp"); await wait(200);
-      await check("and it can be added back", () => (!store.data.dismissals.some((d) => d.id === "k7_eyebrow_2026-12-10") && /Add 1 stamp/.test(text())));
+      await check("it can be turned back before saving", () => (/Add 1 stamp/.test(text()) && !/not saved yet/.test(text()) && !store.data.dismissals.some((d) => d.id === "k7_eyebrow_2026-12-10")));
+      clickText("Don't stamp"); await wait(200);
+      clickText("Save 1 change to left-out visits"); await wait(300);
+      await check("saving stores the leave-out and logs it", () => (store.data.dismissals.some((d) => d.id === "k7_eyebrow_2026-12-10") && store.data.activity.some((a) => /Visit left out with "Don't stamp": Eva Epsilon/.test(a.text))), () => JSON.stringify(store.data.dismissals));
       await check("remembered choices are listed", () => (/The name "duda delta" is Duda Delta/.test(text())), () => text().slice(0, 800));
       clickText("Forget", [...document.querySelectorAll("li")].find((li) => li.textContent.includes("duda delta"))); await wait(150);
       for (let i = 0; i < 10 && $("dialog"); i += 1) { clickText("Forget it", $("dialog")); await wait(150); }
@@ -239,6 +244,8 @@ setTimeout(async () => {
       await check("history: remembered and forgotten names, left-out visits, uploads", () => (said(/The name "duda delta" will always be Duda Delta/) && said(/Forgot the choice for the name "duda delta"/) && said(/Visit left out with "Don't stamp": Eva Epsilon/) && said(/Appointments uploaded \(file "x\.csv", appointments .*\): 2 stamps for 2 clients/)));
       await check("history: stamps added by hand are listed", () => (said(/Stamp added \(added by hand\): Ana Alpha, eyebrow card, 20\/12\/2026/)));
       loyalty.ctx.go("history"); await wait(100);
+      typeInto($('input[aria-label="A note for the history"]'), "Test clicks on 27/12, ignore them"); clickText("Add note"); await wait(200);
+      await check("a note becomes its own History line", () => (store.data.activity.some((a) => a.type === "note" && a.text === "Test clicks on 27/12, ignore them") && /Test clicks on 27\/12, ignore them/.test(text())), () => JSON.stringify(store.data.activity.slice(0, 2)));
       await check("History screen lists the lines, newest first", () => (/Merged 2 records of Merge Twin/.test(text()) && text().indexOf("Merged 2 records") < text().indexOf("Stamp added (added by hand)")));
       typeInto($('input[aria-label="Search the history"]'), "twin"); await wait(100);
       await check("History search by name", () => (/Merge Twin/.test(text()) && !/Duda/.test(text())), () => text().slice(0, 400));

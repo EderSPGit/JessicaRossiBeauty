@@ -11,11 +11,11 @@ import { describeLine, sameNameHint, sortLines, uploadNotices } from "../lib/loy
 import { KIND_LABEL, fmtDate, fmtMoment, chip, smallButton, plural } from "./loyalty-ui.js";
 import { toDate } from "./loyalty-firestore.js";
 
-/** What importLines() needs from the data in memory. */
-export function importOptions(ctx) {
+/** What importLines() needs from the data in memory. `dismissals` replaces the stored left-out visits (the preview adds the choices not saved yet). */
+export function importOptions(ctx, { dismissals = ctx.state.dismissals } = {}) {
   const { state } = ctx;
   return {
-    clients: clientsForImport(state.clients), nameLinks: state.settings.nameLinks ?? {}, state: stateForImport(state.visits, state.dismissals),
+    clients: clientsForImport(state.clients), nameLinks: state.settings.nameLinks ?? {}, state: stateForImport(state.visits, dismissals),
     serviceCards: state.settings.serviceCards ?? {}, since: state.settings.since, today: ctx.todayIso(),
   };
 }
@@ -63,7 +63,10 @@ function listBlock(title, text, lines) {
 export function createAppointmentPreview(ctx, { mode, source, onSaved }) {
   const { state } = ctx;
   const out = h("div", {});
-  const choices = { ignoredNames: new Set(), addBoth: new Set() }; // choices for what is on screen only: names left for later, look-alike stamps kept as separate visits
+  // choices for what is on screen only: names left for later, look-alike stamps kept as separate visits, and the "Don't stamp" /
+  // "Give stamp" clicks (leave: visits to leave out, give: left-out visits to stamp). Nothing is saved, and nothing goes into the
+  // History, until the button that saves the upload is pressed.
+  const choices = { ignoredNames: new Set(), addBoth: new Set(), leave: new Map(), give: new Set(), key: "" };
   const clearing = new Set(); // settled kept lines already being deleted, so the screen does not ask twice
 
   const savedRefs = () => new Set(state.pending.map((entry) => entry.ref));
@@ -72,7 +75,16 @@ export function createAppointmentPreview(ctx, { mode, source, onSaved }) {
     const input = source();
     if (!input) { out.replaceChildren(); return; }
     const { lines, upTo, from = "", fileName = "" } = input;
-    const result = importLines(lines, importOptions(ctx));
+    if (mode === "file") { // another file: the clicks made on the previous one do not carry over
+      const key = `${fileName}|${lines.length}|${from}|${upTo}`;
+      if (key !== choices.key) { choices.key = key; choices.leave.clear(); choices.give.clear(); }
+    }
+    const staged = choices.leave.size + choices.give.size;
+    const dismissals = [
+      ...state.dismissals.filter((entry) => !choices.give.has(entry.id)),
+      ...[...choices.leave.values()].filter((entry) => !state.dismissals.some((stored) => stored.id === entry.id)),
+    ];
+    const result = importLines(lines, importOptions(ctx, { dismissals }));
     const { problems } = result;
 
     // A new stamp that may be the same visit as one Jessica already added by hand waits for her answer; the others go ahead.
@@ -203,35 +215,40 @@ export function createAppointmentPreview(ctx, { mode, source, onSaved }) {
         ...stamps.map((stamp) => ({ stamp, clientId: stamp.clientId, date: stamp.date })),
         ...leftOut.map((entry) => ({ entry, clientId: entry.clientId, date: entry.date })),
       ].sort((a, b) => a.date.localeCompare(b.date) || (names.get(a.clientId) ?? "").localeCompare(names.get(b.clientId) ?? ""));
-      const give = (entry) => smallButton("Give stamp", async (event) => {
-        const button = event.currentTarget;
-        await ctx.busy(button, "Saving…", () => ctx.store.removeDismissal(visitId(entry.clientId, entry.kind, entry.date)));
+      // these two only change the screen; the save button below stores them with the stamps
+      const give = (entry) => smallButton("Give stamp", () => {
+        const id = visitId(entry.clientId, entry.kind, entry.date);
+        if (choices.leave.has(id)) choices.leave.delete(id); else choices.give.add(id);
+        render();
       }, { tone: "good" });
-      const leave = (s) => smallButton("Don't stamp", async (event) => {
-        const button = event.currentTarget; // read before any await: the event forgets its button afterwards
-        await ctx.busy(button, "Saving…", () => ctx.store.skipVisit({ clientId: s.clientId, kind: s.kind, date: s.date, refs: s.refs }));
+      const leave = (s) => smallButton("Don't stamp", () => {
+        const id = visitId(s.clientId, s.kind, s.date);
+        if (choices.give.has(id)) choices.give.delete(id); else choices.leave.set(id, { id, clientId: s.clientId, kind: s.kind, date: s.date, refs: s.refs ?? [] });
+        render();
       });
+      const unsaved = (clientId, kind, date) => (choices.leave.has(visitId(clientId, kind, date)) || choices.give.has(visitId(clientId, kind, date)) ? chip("not saved yet", "plain") : null);
       parts.push(h("div", { class: "mt-5" },
         h("h3", { class: "font-display text-xl font-semibold text-plum-900" }, leftOut.length ? "Stamps" : "Stamps to add"),
-        leftOut.length ? h("p", { class: "mt-1 text-sm text-plum-700" }, `${plural(stamps.length, "stamp")} to add, ${plural(leftOut.length, "visit")} left out (removed earlier, or with "Don't stamp"). "Give stamp" turns a left-out visit back into a stamp; "Don't stamp" leaves one out, now and in later uploads.`) : null,
+        leftOut.length || staged ? h("p", { class: "mt-1 text-sm text-plum-700" }, `${plural(stamps.length, "stamp")} to add, ${plural(leftOut.length, "visit")} left out (removed earlier, or with "Don't stamp"). "Give stamp" turns a left-out visit back into a stamp; "Don't stamp" leaves one out, now and in later uploads.${staged ? ` ${plural(staged, "change")} made here ${staged === 1 ? "is" : "are"} not saved yet: the button below saves ${staged === 1 ? "it" : "them"} together with the upload.` : ""}`) : null,
         h("ul", { class: "mt-2 divide-y divide-blush-200 overflow-hidden rounded-2xl border border-blush-300 text-sm" },
           rows.map((row) => row.stamp
             ? h("li", { class: "flex flex-wrap items-center justify-between gap-2 bg-white px-4 py-2" },
               h("span", {}, h("span", { class: "font-medium text-plum-900" }, names.get(row.clientId) ?? row.clientId), ` · ${fmtDate(row.date)}`),
-              h("span", { class: "flex flex-wrap items-center gap-1.5 text-plum-800" }, `${KIND_LABEL[row.stamp.kind]}, circle ${row.stamp.circle}${row.stamp.cardNumber > 1 ? ` (card ${row.stamp.cardNumber})` : ""}`, row.stamp.free ? chip("FREE", "free") : null, leave(row.stamp)))
+              h("span", { class: "flex flex-wrap items-center gap-1.5 text-plum-800" }, `${KIND_LABEL[row.stamp.kind]}, circle ${row.stamp.circle}${row.stamp.cardNumber > 1 ? ` (card ${row.stamp.cardNumber})` : ""}`, row.stamp.free ? chip("FREE", "free") : null, unsaved(row.clientId, row.stamp.kind, row.date), leave(row.stamp)))
             : h("li", { class: "flex flex-wrap items-center justify-between gap-2 bg-blush-50 px-4 py-2" },
               h("span", { class: "text-plum-700" }, h("span", { class: "font-medium line-through" }, names.get(row.clientId) ?? row.clientId), ` · ${fmtDate(row.date)}`),
-              h("span", { class: "flex flex-wrap items-center gap-1.5 text-plum-700" }, `${KIND_LABEL[row.entry.kind]}: no stamp`, chip("Left out", "muted"), give(row.entry)))))));
+              h("span", { class: "flex flex-wrap items-center gap-1.5 text-plum-700" }, `${KIND_LABEL[row.entry.kind]}: no stamp`, chip("Left out", "muted"), unsaved(row.clientId, row.entry.kind, row.date), give(row.entry)))))));
 
     }
     if (stamps.length) {
       const saveButton = h("button", { type: "button", class: "btn btn-primary mt-5" }, `Add ${plural(stamps.length, "stamp")}`);
       saveButton.addEventListener("click", async () => {
         const ok = await ctx.busy(saveButton, "Saving…", () => ctx.store.importStamps({
-          stamps, promote, pending: toKeep, settledRefs: settled,
+          stamps, promote, pending: toKeep, settledRefs: settled, leaveOut: [...choices.leave.values()], giveBack: [...choices.give],
           ...(mode === "file" ? { lastImport: { fileName, from, upTo, lines: result.linesRead, stamps: stamps.length } } : {}),
         }));
         if (ok) {
+          choices.leave.clear(); choices.give.clear();
           ctx.toast(`${plural(stamps.length, "stamp")} added.`);
           if (mode === "file") onSaved?.();
           const kept = toKeep.length ? ` ${plural(toKeep.length, "appointment")} still wait for a decision and ${toKeep.length === 1 ? "is" : "are"} kept under "To decide".` : "";
@@ -240,15 +257,26 @@ export function createAppointmentPreview(ctx, { mode, source, onSaved }) {
         }
       });
       parts.push(saveButton);
-    } else if (mode === "file" && toKeep.length) {
-      // nothing to stamp, but lines wait: keep them, so Jessica can decide later without the file
-      const keepButton = h("button", { type: "button", class: "btn btn-primary mt-5" }, `Keep ${plural(problems.unknownClients.length + problems.ambiguousClients.length + problems.unknownServices.length, "decision")} for Jessica`);
+    } else if (staged || (mode === "file" && toKeep.length)) {
+      // nothing to stamp, but something waits: lines for a later decision (kept, so Jessica can decide without the file) and/or left-out changes
+      const decisions = problems.unknownClients.length + problems.ambiguousClients.length + problems.unknownServices.length;
+      const bits = [];
+      if (mode === "file" && toKeep.length) bits.push(`keep ${plural(decisions, "decision")} for Jessica`);
+      if (staged) bits.push(`save ${plural(staged, "change")} to left-out visits`);
+      const label = bits.join(" and ");
+      const keepButton = h("button", { type: "button", class: "btn btn-primary mt-5" }, label.charAt(0).toUpperCase() + label.slice(1));
       keepButton.addEventListener("click", async () => {
-        const ok = await ctx.busy(keepButton, "Saving…", () => ctx.store.importStamps({ stamps: [], pending: toKeep, settledRefs: settled, lastImport: { fileName, from, upTo, lines: result.linesRead, stamps: 0 } }));
+        const ok = await ctx.busy(keepButton, "Saving…", () => ctx.store.importStamps({
+          stamps: [], pending: toKeep, settledRefs: settled, leaveOut: [...choices.leave.values()], giveBack: [...choices.give],
+          ...(mode === "file" ? { lastImport: { fileName, from, upTo, lines: result.linesRead, stamps: 0 } } : {}),
+        }));
         if (ok) {
-          ctx.toast("Kept under \"To decide\".");
-          onSaved?.();
-          out.replaceChildren(h("p", { class: "mt-4 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-900" }, `Kept: ${plural(toKeep.length, "appointment")} wait under "To decide".`));
+          choices.leave.clear(); choices.give.clear();
+          ctx.toast("Saved.");
+          if (mode === "file") {
+            onSaved?.();
+            out.replaceChildren(h("p", { class: "mt-4 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-900" }, `Saved.${toKeep.length ? ` ${plural(toKeep.length, "appointment")} wait under "To decide".` : ""}`));
+          } else render();
         }
       });
       parts.push(keepButton);

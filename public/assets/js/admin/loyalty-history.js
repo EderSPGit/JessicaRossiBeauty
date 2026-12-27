@@ -9,7 +9,7 @@ import { searchWords, matchesWords } from "../lib/search.js";
 import { KIND_LABEL, SOURCE_LABEL, STATUS_LABEL, fmtDate, fmtMoment, chip, panel, heading, note } from "./loyalty-ui.js";
 import { toDate } from "./loyalty-firestore.js";
 
-const TYPE_LABEL = { client: "Client", stamp: "Stamp", choice: "Choice", upload: "Upload", merge: "Merge", settings: "Setting" };
+const TYPE_LABEL = { client: "Client", stamp: "Stamp", choice: "Choice", upload: "Upload", merge: "Merge", settings: "Setting", note: "Note" };
 const KIND_WORD = (kind) => KIND_LABEL[kind]?.toLowerCase() ?? kind;
 const numbers = (phones) => (phones?.length ? phones.map(formatPhone).join(", ") : "no number");
 
@@ -77,7 +77,7 @@ export function withHistory(store, state) {
     async removeDismissal(id) {
       const entry = state.dismissals.find((item) => item.id === id);
       await call("removeDismissal", id);
-      if (entry) await log("stamp", `Left-out visit given its stamp: ${nameOf(entry.clientId)}, ${KIND_WORD(entry.kind)}, ${fmtDate(entry.date)}.`);
+      if (entry) await log("stamp", `Leave-out cancelled (the visit counts again; the next upload stamps it): ${nameOf(entry.clientId)}, ${KIND_WORD(entry.kind)}, ${fmtDate(entry.date)}.`);
     },
 
     async linkStamp(visit, refs) {
@@ -108,8 +108,12 @@ export function withHistory(store, state) {
     },
 
     async importStamps(args) {
+      const { stamps, pending = [], lastImport, leaveOut = [], giveBack = [] } = args;
+      const cancelled = giveBack.map((id) => state.dismissals.find((entry) => entry.id === id)).filter(Boolean); // read before the change
       await call("importStamps", args);
-      const { stamps, pending = [], lastImport } = args;
+      // the "Don't stamp" and "Give stamp" clicks made in the preview are logged only now, when they were really saved
+      for (const entry of leaveOut) await log("stamp", `Visit left out with "Don't stamp": ${nameOf(entry.clientId)}, ${KIND_WORD(entry.kind)}, ${fmtDate(entry.date)}.`);
+      for (const entry of cancelled) await log("stamp", `Leave-out cancelled (stamped by this upload): ${nameOf(entry.clientId)}, ${KIND_WORD(entry.kind)}, ${fmtDate(entry.date)}.`);
       if (!stamps.length && !pending.length) return;
       const people = new Set(stamps.map((stamp) => stamp.clientId)).size;
       const dates = stamps.map((stamp) => stamp.date).sort();
@@ -134,6 +138,15 @@ export function createHistoryView(ctx, presetQuery = "") {
   const list = h("ul", { class: "mt-4 divide-y divide-blush-200 overflow-hidden rounded-2xl border border-blush-300 text-sm" });
   const empty = h("p", { class: "mt-4 rounded-2xl border border-dashed border-plum-300 p-5 text-sm text-plum-700", hidden: true });
   const more = h("p", { class: "mt-3 text-sm text-plum-700", hidden: true });
+  // a note is a line of its own (what a note says about the past is never edited into an old line)
+  const noteInput = h("input", { class: "field", type: "text", maxlength: 500, autocomplete: "off", placeholder: "Write a note, for example: test clicks, ignore", "aria-label": "A note for the history" });
+  const noteButton = h("button", { type: "button", class: "btn btn-ghost" }, "Add note");
+  noteButton.addEventListener("click", async () => {
+    const text = noteInput.value.trim();
+    if (!text) return ctx.toast("Write the note first.", "error");
+    const ok = await ctx.busy(noteButton, "Saving…", () => ctx.store.logActivity("note", text));
+    if (ok) noteInput.value = "";
+  });
 
   function update() {
     const words = searchWords(query);
@@ -156,8 +169,10 @@ export function createHistoryView(ctx, presetQuery = "") {
   return {
     el: h("div", {}, panel(
       heading("History"),
-      note("Every decision made in this tab, newest first: a name remembered, records merged, a stamp added, left out or removed, an upload saved. Search a client's name to see what was decided about them, then fix it on their page."),
-      h("div", { class: "mt-4" }, search), empty, list, more)),
+      note("Every decision made in this tab, newest first: a name remembered, records merged, a stamp added, left out or removed, an upload saved, or a note you add yourself. Search a client's name to see what was decided about them, then fix it on their page."),
+      h("div", { class: "mt-4" }, search),
+      h("div", { class: "mt-3 flex flex-wrap items-center gap-2" }, h("div", { class: "min-w-[14rem] flex-1" }, noteInput), noteButton),
+      empty, list, more)),
     update,
   };
 }
