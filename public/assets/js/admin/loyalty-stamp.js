@@ -25,6 +25,14 @@ export function createStampView(ctx) {
   const empty = h("p", { class: "mt-3 rounded-2xl border border-dashed border-plum-300 p-5 text-sm text-plum-700", hidden: true });
   const todayBox = h("div", { class: "mt-6" });
   const dateLine = h("p", { class: "mt-1 text-sm text-plum-700" });
+  const help = h("details", { class: "mt-3 rounded-2xl border border-blush-300 bg-blush-50 px-4 py-3 text-sm text-plum-800" },
+    h("summary", { class: "cursor-pointer font-medium text-plum-900" }, "How does this work?"),
+    h("ul", { class: "mt-2 list-disc space-y-1 pl-5" },
+      h("li", {}, "Nothing has to be uploaded for this screen. It searches your client list, so it works for anyone in Clients: booked ahead, booked online, or a walk-in."),
+      h("li", {}, "Someone new who is not found? Add them on the Clients screen first (or upload Fresha's client list again in Import from Fresha)."),
+      h("li", {}, "The stamp is dated today. The weekly Fresha upload will not stamp the same visit twice, even if you did not check out in Fresha yet."),
+      h("li", {}, "A green button says FREE visit: that visit is free."),
+      h("li", {}, "Forgot a stamp on another day? Open the client's card and use Add a stamp, or just do the Fresha upload.")));
 
   /** Adds today's stamp(s) for the chosen card(s). */
   async function stamp(client, kinds, button) {
@@ -124,7 +132,7 @@ export function createStampView(ctx) {
   const el = h("div", {}, panel(
     heading("Stamp now"),
     note("For a client who is here now: find them, then tap Eyebrow, Waxing or Both."),
-    dateLine,
+    dateLine, help,
     h("div", { class: "mt-4" }, search),
     listTitle, list, empty, todayBox));
   return { el, update, focus: () => search.focus({ preventScroll: true }) };
