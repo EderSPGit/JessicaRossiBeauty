@@ -166,8 +166,11 @@ export function createHistoryView(ctx, presetQuery = "") {
     more.textContent = "Only the latest 300 lines are shown.";
   }
 
+  const back = ctx.cameFromStamp?.()
+    ? h("button", { type: "button", class: "mb-4 inline-flex items-center gap-1 text-sm font-medium text-plum-800 underline decoration-blush-500 underline-offset-4", onClick: () => ctx.go("stamp") }, "‹ Back to Stamp now")
+    : null;
   return {
-    el: h("div", {}, panel(
+    el: h("div", {}, back, panel(
       heading("History"),
       note("Every decision made in this tab, newest first: a name remembered, records merged, a stamp added, left out or removed, an upload saved, or a note you add yourself. Search a client's name to see what was decided about them, then fix it on their page."),
       h("div", { class: "mt-4" }, search),

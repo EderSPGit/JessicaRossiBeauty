@@ -300,6 +300,23 @@ setTimeout(async () => {
       await check("the History records each stamp", () => (said(/Stamp added \(added by hand\): Bia Beta Cliente, eyebrow card, 27\/12\/2026/) && said(/Stamp added \(added by hand\): Bia Beta Cliente, waxing card, 27\/12\/2026/)));
       await find("");
       await check("with nothing typed, recently stamped clients are listed", () => (/Recently stamped/.test(text()) && !!rowOf("Bia Beta Cliente")), () => text().slice(0, 400));
+      // a look at the card and back: nothing typed is lost, and a way back is offered
+      const btn = (t) => [...document.querySelectorAll("#ly-root button")].find((b) => b.textContent === t);
+      await find("bia");
+      clickText("Open card", rowOf("Bia Beta Cliente")); await wait(150);
+      await check("a card opened from Stamp now offers the way back (not 'All clients')", () => (!!btn("‹ Back to Stamp now") && !btn("‹ All clients")), () => text().slice(0, 300));
+      clickText("History of this client"); await wait(150);
+      await check("the client's History offers it too", () => (!!btn("‹ Back to Stamp now") && /History/.test(text())));
+      clickText("‹ Back to Stamp now"); await wait(150);
+      await check("back on Stamp now, what was typed and the client are still there", () => (pressed().includes("Stamp now") && $('input[aria-label="Find the client to stamp"]').value === "bia" && !!rowOf("Bia Beta Cliente")), () => pressed().join("|") + " | " + text().slice(0, 300));
+      clickText("Open card", rowOf("Bia Beta Cliente")); await wait(150);
+      clickText("Stamp now"); await wait(150);
+      await check("the Stamp now tab brings the search back too", () => ($('input[aria-label="Find the client to stamp"]').value === "bia" && !!rowOf("Bia Beta Cliente")));
+      loyalty.ctx.go("clients"); await wait(100);
+      loyalty.ctx.go("client", "k1"); await wait(100);
+      await check("a card opened from Clients still goes back to All clients", () => (!!btn("‹ All clients") && !btn("‹ Back to Stamp now")));
+      loyalty.ctx.go("history"); await wait(100);
+      await check("History from its own tab has no way back to Stamp now", () => (!btn("‹ Back to Stamp now")));
     } catch (e) { out.push("ERROR " + e.message + " " + e.stack); }
     document.body.append(Object.assign(document.createElement("pre"), { id: "out", textContent: out.join("\n") }));
   }

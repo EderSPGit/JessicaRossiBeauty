@@ -12,13 +12,13 @@ import { KIND_SHORT, fmtDate, chip, progressText, panel, heading, note, plural, 
 const KINDS = ["eyebrow", "waxing"];
 const MAX_RESULTS = 8;
 
-export function createStampView(ctx) {
+export function createStampView(ctx, memory = { query: "" }) {
   const { state } = ctx;
-  let query = "";
+  let query = memory.query; // kept outside the screen: a look at a client's card and back must not lose what was typed
 
   const search = h("input", {
-    class: "field", type: "search", autocomplete: "off", placeholder: "Type the client's name or phone number", "aria-label": "Find the client to stamp",
-    onInput: (event) => { query = event.target.value; update(); },
+    class: "field", type: "search", autocomplete: "off", placeholder: "Type the client's name or phone number", "aria-label": "Find the client to stamp", value: query,
+    onInput: (event) => { query = event.target.value; memory.query = query; update(); },
   });
   const listTitle = h("h3", { class: "mt-5 font-display text-xl font-semibold text-plum-900" });
   const list = h("div", { class: "mt-3 space-y-3" });
@@ -50,7 +50,7 @@ export function createStampView(ctx) {
     if (!ok) return;
     const said = planned.map((item) => `${KIND_SHORT[item.kind].toLowerCase()} ${item.free ? "FREE visit" : `circle ${item.circle} of 10`}`).join(", ");
     ctx.toast(`Stamped ${client.name}: ${said}.`);
-    query = ""; search.value = "";
+    query = ""; memory.query = ""; search.value = "";
     update();
     search.focus();
   }
@@ -83,7 +83,7 @@ export function createStampView(ctx) {
           h("p", { class: "truncate text-lg font-medium text-plum-900" }, client.name),
           h("p", { class: "text-sm text-plum-700" }, phone ? formatPhone(phone) : "No phone number", client.status === "contact" ? " · contact: becomes a client with the first stamp" : "")),
         h("div", { class: "flex flex-wrap items-center gap-1.5" }, Object.values(summary).filter((s) => s.total > 0).map((s) => chip(progressText(s))),
-          smallButton("Open card", () => ctx.go("client", client.id)))),
+          smallButton("Open card", () => ctx.go("client", client.id, "stamp")))),
       h("div", { class: "mt-3 flex flex-wrap items-center gap-2" }, buttons));
   }
 
@@ -113,7 +113,7 @@ export function createStampView(ctx) {
       h("h3", { class: "font-display text-xl font-semibold text-plum-900" }, `Stamped today (${plural(byClient.size, "client")})`),
       h("ul", { class: "mt-2 divide-y divide-blush-200 overflow-hidden rounded-2xl border border-blush-300 text-sm" }, [...byClient].map(([clientId, kinds]) => h("li", { class: "flex flex-wrap items-center justify-between gap-2 bg-white px-4 py-2" },
         h("span", {}, h("span", { class: "font-medium text-plum-900" }, state.clientById.get(clientId)?.name ?? "A client"), ` · ${kinds.map((kind) => KIND_SHORT[kind].toLowerCase()).join(", ")}`),
-        smallButton("Open card", () => ctx.go("client", clientId))))));
+        smallButton("Open card", () => ctx.go("client", clientId, "stamp"))))));
   }
 
   function update() {

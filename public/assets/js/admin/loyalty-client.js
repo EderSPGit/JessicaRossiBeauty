@@ -243,7 +243,8 @@ export function createClientView(ctx, clientId) {
     refreshPreview();
   }
 
-  const back = h("button", { type: "button", class: "mb-4 inline-flex items-center gap-1 text-sm font-medium text-plum-800 underline decoration-blush-500 underline-offset-4", onClick: () => ctx.go("clients") }, "‹ All clients");
+  const fromStamp = ctx.cameFromStamp?.(); // opened from Stamp now: the way back goes there, to the search as it was left
+  const back = h("button", { type: "button", class: "mb-4 inline-flex items-center gap-1 text-sm font-medium text-plum-800 underline decoration-blush-500 underline-offset-4", onClick: () => ctx.go(fromStamp ? "stamp" : "clients") }, fromStamp ? "‹ Back to Stamp now" : "‹ All clients");
   const el = h("div", {},
     back,
     panel(header, cards),

@@ -26,8 +26,11 @@ export function initLoyaltyAdmin({ root, store, todayIso, toast, busy, confirmDi
   const state = { clients: [], visits: [], dismissals: [], pending: [], activity: [], settings: { since: "2026-08-01", serviceCards: {}, nameLinks: {} }, ready: false, byClient: new Map(), clientById: new Map() };
   let stop = null;
   let current = null; // { name, arg, view: { el, update } }
+  let origin = null;  // "stamp" while Jessica is on a client's card or History that she opened from Stamp now: a way back is offered
+  const stampMemory = { query: "" }; // what was typed in Stamp now, kept while she looks at a card and comes back
 
-  const ctx = { state, store: withHistory(store, state), toast, busy, confirmDialog, todayIso, ownPhones, go: (name, arg) => show(name, arg) };
+  // go(name, arg, from): `from` = "stamp" when the screen is opened from Stamp now (the client page and History then show "Back to Stamp now")
+  const ctx = { state, store: withHistory(store, state), toast, busy, confirmDialog, todayIso, ownPhones, go: (name, arg, from) => { if (from) origin = from; show(name, arg); }, cameFromStamp: () => origin === "stamp" };
 
   const nav = h("div", { class: "flex flex-wrap gap-2", role: "group", "aria-label": "Loyalty screens" });
   const body = h("div", { class: "mt-6" });
@@ -40,18 +43,20 @@ export function initLoyaltyAdmin({ root, store, todayIso, toast, busy, confirmDi
       type: "button",
       "aria-pressed": String(current?.name === name || (name === "clients" && current?.name === "client")),
       class: "rounded-full border px-4 py-2 text-sm font-medium transition aria-pressed:border-plum-700 aria-pressed:bg-plum-700 aria-pressed:text-blush-50 border-plum-300 text-plum-800 hover:bg-plum-100",
-      onClick: () => show(name),
+      onClick: () => { origin = null; show(name); },
     }, label)));
   }
 
   function show(name, arg) {
-    const view = name === "stamp" ? createStampView(ctx) : name === "client" ? createClientView(ctx, arg) : name === "import" ? createImportView(ctx) : name === "pending" ? createPendingView(ctx) : name === "history" ? createHistoryView(ctx, arg) : createClientsView(ctx);
+    if (name !== "client" && name !== "history") origin = null;
+    const returning = name === "stamp" && (current?.name === "client" || current?.name === "history");
+    const view = name === "stamp" ? createStampView(ctx, stampMemory) : name === "client" ? createClientView(ctx, arg) : name === "import" ? createImportView(ctx) : name === "pending" ? createPendingView(ctx) : name === "history" ? createHistoryView(ctx, arg) : createClientsView(ctx);
     current = { name, arg, view };
     body.replaceChildren(view.el);
     renderNav();
     view.update();
     view.focus?.();
-    if (name !== "clients" && name !== "stamp") window.scrollTo({ top: root.getBoundingClientRect().top + window.scrollY - 100, behavior: "smooth" });
+    if ((name !== "clients" && name !== "stamp") || returning) window.scrollTo({ top: root.getBoundingClientRect().top + window.scrollY - 100, behavior: "smooth" });
   }
 
   function receive(data) {
@@ -87,6 +92,7 @@ export function initLoyaltyAdmin({ root, store, todayIso, toast, busy, confirmDi
       stop?.();
       stop = null;
       current = null;
+      origin = null; stampMemory.query = "";
       state.clients = []; state.visits = []; state.dismissals = []; state.pending = []; state.activity = []; decisions = 0; state.byClient = new Map(); state.clientById = new Map(); state.ready = false;
       body.replaceChildren();
     },
