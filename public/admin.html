@@ -23,7 +23,10 @@
   </main>
 
   <!-- Login -->
-  <main id="login-view" class="grid min-h-screen place-items-center px-4 py-10" hidden>
+  <main id="login-view" class="relative grid min-h-screen place-items-center px-4 py-10" hidden>
+    <div class="absolute right-4 top-4">
+      <button type="button" data-lang-switch data-lang="en" class="lang-switch pointer-events-auto" aria-pressed="false" aria-label="English is on. Switch to Portuguese (BR)." title="English is on. Switch to Portuguese (BR)."><span>EN</span><span>PT</span></button>
+    </div>
     <form id="login-form" class="w-full max-w-md rounded-3xl border border-blush-300 bg-white p-6 shadow-soft sm:p-8" novalidate>
       <img src="assets/img/jr-logo-horizontal.svg" alt="Jessica Rossi Beauty" class="mx-auto mb-6 h-16 w-auto">
       <p class="eyebrow">Private area</p>
@@ -61,6 +64,13 @@
         </div>
       </div>
     </header>
+
+    <!-- Language switch (English / Portuguese BR): hangs just under the bar, on the right, like the theme switch of the site. -->
+    <div class="pointer-events-none sticky top-16 z-20 h-0">
+      <div class="container-x flex justify-end pt-2">
+        <button type="button" data-lang-switch data-lang="en" class="lang-switch pointer-events-auto" aria-pressed="false" aria-label="English is on. Switch to Portuguese (BR)." title="English is on. Switch to Portuguese (BR)."><span>EN</span><span>PT</span></button>
+      </div>
+    </div>
 
     <div class="container-x py-8 sm:py-10">
       <!-- The clinic's logo, big and centred under the bar, above the section buttons. -->

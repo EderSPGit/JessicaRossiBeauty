@@ -169,8 +169,9 @@ export function createHistoryView(ctx, presetQuery = "") {
   function textCell(entry) {
     const classes = "min-w-0 basis-full break-words text-plum-900 sm:flex-1 sm:basis-0";
     if (entry.type !== "note") return h("span", { class: classes }, entry.text);
+    // a note is what Jessica wrote: it is never translated (data-no-translate)
     if (editingId === entry.id) {
-      const input = h("input", { class: "field", type: "text", maxlength: 500, autocomplete: "off", value: editText, "aria-label": "Edit the note", onInput: (event) => { editText = event.target.value; } });
+      const input = h("input", { class: "field", type: "text", maxlength: 500, autocomplete: "off", value: editText, "aria-label": "Edit the note", "data-no-translate": "", onInput: (event) => { editText = event.target.value; } });
       const save = smallButton("Save", () => saveEdit(entry, save), "border-plum-700 bg-plum-700 !text-blush-50 hover:!bg-plum-800");
       input.addEventListener("keydown", (event) => { if (event.key === "Enter") { event.preventDefault(); save.click(); } else if (event.key === "Escape") { editingId = null; update(); } });
       queueMicrotask(() => { input.focus(); input.setSelectionRange(input.value.length, input.value.length); });
@@ -178,7 +179,7 @@ export function createHistoryView(ctx, presetQuery = "") {
     }
     const edited = toDate(entry.editedAt);
     return h("span", { class: classes },
-      entry.text, edited ? h("span", { class: "ml-2 text-xs text-plum-600" }, `(edited ${fmtMoment(edited)})`) : [],
+      h("span", { "data-no-translate": "" }, entry.text), edited ? h("span", { class: "ml-2 text-xs text-plum-600" }, `(edited ${fmtMoment(edited)})`) : [],
       h("span", { class: "mt-2 flex gap-2" },
         smallButton("Edit", () => { editingId = entry.id; editText = entry.text; update(); }),
         smallButton("Delete", () => removeNote(entry))));

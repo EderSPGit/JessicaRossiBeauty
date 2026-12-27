@@ -18,7 +18,7 @@ const server = http.createServer((req, res) => {
   res.writeHead(200, { "content-type": TYPES[path.extname(file)] ?? "application/octet-stream" }).end(fs.readFileSync(file));
 });
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-const url = `http://127.0.0.1:${server.address().port}/tests/harness/loyalty-admin.html#selftest`;
+const url = `http://127.0.0.1:${server.address().port}/tests/harness/loyalty-admin.html#${process.env.HASH || "selftest"}`;
 
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), "jrb-chrome-"));
 const chrome = spawn(chromePath, ["--headless=new", "--disable-gpu", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
@@ -49,9 +49,11 @@ try {
   if (output === null) console.error("The page did not finish in 2 minutes.");
   else {
     console.log(output);
+    if (process.env.HASH && process.env.HASH !== "selftest") { code = 0; } else {
     const bad = output.split("\n").filter((line) => !line.startsWith("PASS"));
     console.log(`\n${output.split("\n").length - bad.length} passed, ${bad.length} failed`);
     code = bad.length ? 1 : 0;
+    }
   }
 } finally {
   ws.close();

@@ -291,6 +291,50 @@
     .theme-switch__thumb, .theme-switch { transition: none; }
   }
 
+  /* Language switch of the admin (EN / PT): the same small track as the theme switch, with the two codes inside and a thumb that
+     slides under the one in use (data-lang). components/language-switch.js sets data-lang. */
+  .lang-switch {
+    position: relative;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    width: 4.75rem;
+    height: 1.75rem;
+    border-radius: 9999px;
+    border: 1px solid theme("colors.blush.400");
+    background: theme("colors.blush.100 / 90%");
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+    box-shadow: inset 0 1px 2px theme("colors.plum.900 / 12%");
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    color: theme("colors.plum.700");
+    transition: background-color 0.2s;
+  }
+  .lang-switch:hover { background: theme("colors.blush.200"); }
+  @media (min-width: 768px) {
+    .lang-switch { height: 2rem; width: 5.25rem; }
+  }
+  .lang-switch::before {
+    content: "";
+    position: absolute;
+    top: 0.1875rem;
+    bottom: 0.1875rem;
+    left: 0.1875rem;
+    width: calc(50% - 0.1875rem);
+    border-radius: 9999px;
+    background: theme("colors.plum.700");
+    box-shadow: 0 1px 3px theme("colors.plum.900 / 35%");
+    transition: left 0.3s ease;
+  }
+  .lang-switch[data-lang="pt"]::before { left: 50%; }
+  .lang-switch > span { position: relative; display: grid; place-items: center; transition: color 0.3s; }
+  .lang-switch[data-lang="en"] > span:first-child,
+  .lang-switch[data-lang="pt"] > span:last-child { color: theme("colors.blush.50"); }
+  @media (prefers-reduced-motion: reduce) {
+    .lang-switch::before, .lang-switch { transition: none; }
+  }
+
   .no-scrollbar {
     scrollbar-width: none;
   }

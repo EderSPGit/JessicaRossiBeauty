@@ -75,6 +75,101 @@ setTimeout(async () => {
         + row("11","Gina","E.","353 86 555 2222") + row("12","Jane","Doe","353 87 000 0000") + row("13","Hugo","Theta","","353 1 555 1111") + row("14","Iris","Iota",""));
     }
   }
+  if (hash === "i18n" || hash === "i18n-pairs") {
+    // Lists every text of the admin screens that has no Portuguese translation yet (runs in English, so the texts are the English ones).
+    const { hasTranslation, translate, EXACT } = await import("./assets/js/lib/admin-translate.js");
+    const pairs = new Map();
+    const missing = new Map();
+    const collect = (label) => {
+      const roots = [document.querySelector("#ly-root"), document.querySelector("#toast"), ...document.querySelectorAll("dialog")];
+      for (const root of roots) {
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        for (let n = walker.nextNode(); n; n = walker.nextNode()) { const t = n.data.replace(/\s+/g, " ").trim(); if (/[A-Za-z]{3}/.test(t) && !hasTranslation(t) && !n.parentElement.closest("[data-no-translate]")) missing.set(t, label); else if (/[A-Za-z]{3}/.test(t) && !(t in EXACT)) pairs.set(t, translate(t)); }
+        for (const el of [root, ...root.querySelectorAll("*")]) for (const a of ["placeholder", "aria-label", "title", "alt"]) { const t = (el.getAttribute?.(a) ?? "").replace(/\s+/g, " ").trim(); if (/[A-Za-z]{3}/.test(t) && !hasTranslation(t)) missing.set(t, label + " [" + a + "]"); }
+      }
+    };
+    const $ = (sel, root = document) => root.querySelector(sel);
+    const typeInto = (el, value) => { el.value = value; el.dispatchEvent(new Event("input", { bubbles: true })); };
+    const clickText = (label, root = document) => { const b = [...root.querySelectorAll("button")].find((x) => x.textContent.trim() === label || x.textContent.trim().startsWith(label)); if (!b) { missing.set("(test: no button " + label + ")", "?"); return; } b.click(); };
+    const step = async (label, fn) => { try { await fn(); await wait(150); collect(label); } catch (e) { missing.set("(test error in " + label + ": " + e.message + ")", label); } };
+    const closeDialog = async () => { for (let i = 0; i < 5 && $("dialog[open]"); i += 1) { const b = [...$("dialog[open]").querySelectorAll("button")].find((x) => /^(Cancel)$/.test(x.textContent.trim())); b?.click(); await wait(80); } };
+    const dateText = (y, m, d) => `${String(d).padStart(2, "0")}/${String(m).padStart(2, "0")}/${y}`;
+
+    await step("stamp", async () => { loyalty.ctx.go("stamp"); await wait(); });
+    await step("stamp: details", async () => { $("#ly-root details summary").click(); });
+    await step("stamp: search", async () => { typeInto($('input[aria-label="Find the client to stamp"]'), "ana"); });
+    await step("stamp: contact", async () => { typeInto($('input[aria-label="Find the client to stamp"]'), "eva"); });
+    await step("stamp: nobody", async () => { typeInto($('input[aria-label="Find the client to stamp"]'), "zzzz"); });
+    await step("stamp: stamped", async () => { typeInto($('input[aria-label="Find the client to stamp"]'), "ana"); await wait(50); const b = [...$("#ly-root").querySelectorAll("button")].find((x) => /^Eyebrow · /.test(x.textContent)); b?.click(); await wait(200); });
+    await step("stamp: after", async () => { typeInto($('input[aria-label="Find the client to stamp"]'), ""); await wait(80); });
+    await step("stamp: free", async () => { typeInto($('input[aria-label="Find the client to stamp"]'), "bia"); });
+
+    await step("clients", async () => { loyalty.ctx.go("clients"); await wait(); });
+    for (const f of ["Close to a free visit", "Needs attention", "Contacts", "Ignored"]) await step("clients: " + f, async () => clickText(f));
+    await step("clients: clients", async () => clickText("Clients ("));
+    for (const k of ["close", "soon", "total", "recent", "away", "newest", "oldest"]) await step("clients: sort " + k, async () => { const s = $("#ly-sort"); s.value = k; s.dispatchEvent(new Event("change", { bubbles: true })); });
+    await step("clients: nobody", async () => { const s = $("#ly-sort"); s.value = "name"; s.dispatchEvent(new Event("change", { bubbles: true })); typeInto($('input[aria-label="Search clients"]'), "zzzz"); });
+    await step("clients: search", async () => { typeInto($('input[aria-label="Search clients"]'), "eva"); });
+    await step("clients: add open", async () => { typeInto($('input[aria-label="Search clients"]'), ""); clickText("Add a client"); });
+    await step("clients: add errors", async () => { clickText("Add client"); });
+    await step("clients: add bad phone", async () => { const [n, p] = [...document.querySelectorAll("#ly-root form input")]; n.value = "Zoe"; p.value = "12"; clickText("Add client"); });
+    await step("clients: add twin", async () => { const [n, p] = [...document.querySelectorAll("#ly-root form input")]; n.value = "Zoe"; p.value = "085 123 4567"; clickText("Add client"); });
+
+    await step("client k1", async () => { loyalty.ctx.go("client", "k1"); await wait(); });
+    await step("client k1 stamp preview", async () => { const d = $('input[aria-label="Date of the visit"]'); typeInto(d, dateText(2026, 3, 10)); });
+    await step("client k1 duplicate", async () => { typeInto($('input[aria-label="Date of the visit"]'), dateText(2026, 4, 6)); });
+    await step("client k1 future", async () => { typeInto($('input[aria-label="Date of the visit"]'), dateText(2027, 1, 6)); clickText("Add stamp"); });
+    await step("client k1 add", async () => { typeInto($('input[aria-label="Date of the visit"]'), dateText(2026, 12, 20)); clickText("Add stamp"); await wait(200); });
+    await step("client k1 edit", async () => { clickText("Edit details"); });
+    await step("client k1 edit errors", async () => { const phones = $("#lc-phones"); phones.value = "nonsense"; clickText("Save details"); });
+    await step("client k1 edit twin", async () => { $("#lc-phones").value = "085 123 4567\n+353861112222"; clickText("Save details"); });
+    await step("client k1 saved", async () => { $("#lc-phones").value = "085 123 4567"; clickText("Save details"); await wait(200); });
+    await step("client k1 change date", async () => { clickText("Change date"); });
+    await step("client k1 remove dialog", async () => { clickText("Remove"); await wait(150); });
+    await step("client k1 remove cancel", async () => { await closeDialog(); });
+    await step("client k3 paper", async () => { loyalty.ctx.go("client", "k3"); await wait(); typeInto($("#lp-count"), "99"); clickText("Add paper stamps"); });
+    await step("client k3 paper ok", async () => { typeInto($("#lp-count"), "1"); clickText("Add paper stamps"); await wait(200); });
+    await step("client k3 delete dialog", async () => { clickText("Delete this client"); await wait(150); });
+    await step("client k3 delete cancel", async () => { await closeDialog(); });
+    await step("client k2 (contact)", async () => { loyalty.ctx.go("client", "k4"); await wait(); });
+    await step("client k8 (ignored)", async () => { loyalty.ctx.go("client", "k8"); await wait(); });
+    await step("client k4 history", async () => { loyalty.ctx.go("client", "k4"); await wait(); clickText("History of this client"); });
+
+    await step("import", async () => { loyalty.ctx.go("import"); await wait(); });
+    await step("import: date", async () => { typeInto($('input[aria-label="Counting starts on"], #li-since') ?? document.body, ""); });
+    await step("import: appts", async () => { await pick("#li-appts-file", H
+      + L("A1", "Ana Alpha", "Completed", "21 Dec 2026, 10:00am", "Eyebrow design ", 25) + L("A2", "Ana Alpha", "Completed", "21 Dec 2026, 10:00am", "Eyebrow design with tint ", 10)
+      + L("A3", "Bia Beta Cliente", "Completed", "22 Dec 2026, 3:00pm", "Eyebrows shape wax ", 0) + L("A4", "Duda Delta", "Completed", "22 Dec 2026, 4:00pm", "Hollywood wax ", 60)
+      + L("A4b", "Duda Delta", "Completed", "22 Dec 2026, 6:00pm", "Underarm wax ", 15) + L("A5", "Newcomer Nina", "Completed", "23 Dec 2026, 4:00pm", "Full leg wax ", 60)
+      + L("A6", "Eva Epsilon", "Completed", "23 Dec 2026, 5:00pm", "Mystery glow ritual", 60) + L("A7", "Carol Gamma", "Completed", "23 Dec 2026, 6:00pm", "Lip wax", 8)
+      + L("A8", "Jane Doe", "Completed", "23 Dec 2026, 6:00pm", "Lip wax", 8) + L("A9", "Ana Alpha", "Cancelled", "24 Dec 2026, 6:00pm", "Eyebrow design", 0)
+      + L("A10", "Bia Beta Cliente", "New", "18 Dec 2026, 6:00pm", "Eyebrow design", 25) + L("A11", "Ana Alpha", "Completed", "15 Dec 2026, 5:00pm", "Eyebrow design", 25)
+      + L("A12", "Carol Gamma", "Completed", "10 Jan 2026, 5:00pm", "Eyebrow design", 25));
+      for (let i = 0; i < 60; i += 1) { await wait(50); if (/Read \d+ lines?/.test($("#ly-root").textContent)) break; } });
+    await step("import: appts preview more", async () => { $("#ly-root details summary")?.click(); });
+    await step("import: duda decide", async () => { const sel = [...document.querySelectorAll("select")].find((s) => s.getAttribute("aria-label")?.startsWith("Which client is")); if (sel) { sel.value = "k5"; clickText("Remember"); await wait(200); } });
+    await step("import: merge dialog", async () => { clickText("Same person: merge into one client"); await wait(150); });
+    await step("import: merge cancel", async () => { await closeDialog(); });
+    await step("import: not now", async () => { clickText("Not now"); });
+    await step("import: save", async () => { const b = [...$("#ly-root").querySelectorAll("button")].find((x) => /^(Add \d+ stamps?|Save and keep|Add \d+ stamps? and|keep )/.test(x.textContent.trim())); b?.click(); await wait(300); });
+    await step("import: second upload", async () => { await pick("#li-appts-file", H + L("A1", "Ana Alpha", "Completed", "21 Dec 2026, 10:00am", "Eyebrow design ", 25)); for (let i = 0; i < 60; i += 1) { await wait(50); if (/Read \d+ lines?|No new stamps/.test($("#ly-root").textContent)) break; } });
+    await step("import: clients file", async () => { const row = (id, f, l, m, t = "") => `"${id}","${f}","${l}","${f} ${l}","No","","","${m}","${t}",""\r\n`; await pick("#li-clients-file", '"Client ID","First Name","Last Name","Full Name","Blocked","Block Reason","Gender","Mobile Number","Telephone","Email"\r\n' + row("1","Ana","Alpha","353 85 123 4567") + row("9","Fiona","Zeta","353 85 555 1111") + row("11","Gina","E.","353 86 555 2222") + row("12","Jane","Doe","353 87 000 0000") + row("13","Hugo","Theta","","353 1 555 1111") + row("14","Iris","Iota","")); await wait(300); });
+    await step("import: clients save", async () => { clickText("Save these records"); await wait(250); });
+    await step("import: bad file", async () => { await pick("#li-appts-file", "a,b\r\n1,2\r\n"); await wait(200); });
+    await step("import: bad clients file", async () => { await pick("#li-clients-file", "a,b\r\n1,2\r\n"); await wait(200); });
+    await step("import: backup", async () => { clickText("Clients (Excel)"); await wait(150); });
+    await step("pending", async () => { loyalty.ctx.go("pending"); await wait(); });
+    await step("history", async () => { loyalty.ctx.go("history"); await wait(); });
+    await step("history: note", async () => { typeInto($('input[aria-label="A note for the history"]'), "My note"); clickText("Add note"); await wait(150); });
+    await step("history: note empty", async () => { clickText("Add note"); });
+    await step("history: edit", async () => { const li = [...document.querySelectorAll("#ly-root li")].find((x) => x.textContent.includes("My note")); clickText("Edit", li); });
+    await step("history: edit empty", async () => { typeInto($('input[aria-label="Edit the note"]'), ""); clickText("Save", $("#ly-root ul")); });
+    await step("history: delete dialog", async () => { const li = [...document.querySelectorAll("#ly-root li")].find((x) => x.textContent.includes("Note")); clickText("Cancel", li); await wait(80); clickText("Delete", [...document.querySelectorAll("#ly-root li")].find((x) => x.textContent.includes("My note"))); await wait(150); });
+    await step("history: dialog cancel", async () => { await closeDialog(); });
+    await step("history: search none", async () => { typeInto($('input[aria-label="Search the history"]'), "zzzzzz"); });
+    await step("history: search", async () => { typeInto($('input[aria-label="Search the history"]'), "ana"); });
+    document.body.append(Object.assign(document.createElement("pre"), { id: "out", textContent: hash === "i18n-pairs" ? [...pairs].map(([a, b]) => `${a}\n   => ${b}`).join("\n") : ([...missing].map(([t, w]) => `${w} | ${t}`).join("\n") || "(nothing missing)") }));
+  }
   if (hash === "selftest") {
     const out = [];
     window.addEventListener("error", (e) => out.push("PAGE ERROR " + e.message));
@@ -327,6 +422,26 @@ setTimeout(async () => {
       await check("a card opened from Clients still goes back to All clients", () => (!!btn("‹ All clients") && !btn("‹ Back to Stamp now")));
       loyalty.ctx.go("history"); await wait(100);
       await check("History from its own tab has no way back to Stamp now", () => (!btn("‹ Back to Stamp now")));
+
+      // --- English / Portuguese switch
+      const { setupLanguageSwitch } = await import("./assets/js/components/language-switch.js");
+      const langButton = h("button", { type: "button", "data-lang-switch": "", "data-lang": "en" }, h("span", {}, "EN"), h("span", {}, "PT"));
+      document.body.append(langButton);
+      try { localStorage.removeItem("jrbAdminLang"); } catch {}
+      const language = setupLanguageSwitch();
+      loyalty.ctx.go("clients"); await wait(100);
+      await check("the language starts in English and nothing changes", () => (language.lang === "en" && /Close to a free visit/.test(text()) && langButton.getAttribute("aria-pressed") === "false"));
+      langButton.click(); await wait(80);
+      await check("Portuguese: texts, filters and placeholders are translated, names are not", () => (language.lang === "pt" && /Perto de uma visita grátis/.test(text()) && /Ordenar por/.test(text()) && $('input[aria-label="Buscar clientes"]')?.placeholder === "Buscar por nome ou telefone" && /Ana Alpha/.test(text()) && document.documentElement.lang === "pt-BR"), () => text().slice(0, 300));
+      loyalty.ctx.go("stamp"); await wait(100);
+      await check("a screen drawn after the switch is translated too", () => (/Carimbar agora/.test(text()) && /Como isto funciona/.test(text())), () => text().slice(0, 300));
+      loyalty.ctx.go("history"); await wait(100);
+      typeInto($('input[aria-label="Uma observação para o histórico"]'), "Edit later: my own words"); clickText("Adicionar observação"); await wait(150);
+      await check("Portuguese: a note typed by Jessica stays exactly as written, its buttons are translated", () => (/Edit later: my own words/.test(text()) && [...document.querySelectorAll("#ly-root li")].some((li) => li.textContent.includes("Edit later: my own words") && [...li.querySelectorAll("button")].some((b) => b.textContent === "Editar"))), () => document.querySelector("#ly-root ul").textContent.slice(0, 300));
+      langButton.click(); await wait(80);
+      await check("back to English: everything is restored", () => (language.lang === "en" && /Search by name, number or word/.test(text()) === false && /History/.test(text()) && !/Carimbar agora|Histórico/.test(text()) && $('input[aria-label="A note for the history"]')?.placeholder === "Write a note, for example: test clicks, ignore"), () => text().slice(0, 300));
+      language.refresh();
+      langButton.remove();
 
       // --- the client list can be sorted
       loyalty.ctx.go("clients"); await wait(100);
