@@ -3,6 +3,8 @@
 
 export const SITE = {
   name: "Jessica Rossi Beauty",
+  // The public address of the site, used in the links Jessica sends clients (the access link to their loyalty card).
+  url: "https://jessicarossibeauty.com",
   tagline: "Brows, facials & waxing in Temple Bar, Dublin",
 
   // The clinic's WhatsApp: country code + number.

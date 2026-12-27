@@ -1,0 +1,90 @@
+// "My card" (card.html): a client signs in with her mobile number and password and sees her two loyalty cards.
+// She only ever gets her own stamps (the dates), from the Cloud Function `myCard`; the browser reads nothing from the database.
+import { app } from "./firebase-config.js";
+import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/12.14.0/firebase-auth.js";
+import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/12.14.0/firebase-functions.js";
+import { h } from "./utils.js";
+import { useEmulatorsIfAsked } from "./lib/dev-emulators.js";
+import { whatsappLink, WHATSAPP_MESSAGES } from "./site-config.js";
+import { createLoyaltyCard } from "./components/loyalty-card.js";
+import { createPasswordField } from "./components/password-field.js";
+import { CARD_KINDS } from "./lib/loyalty-card.js";
+import { phoneToEmail, cardsFromResult, SIGN_IN_FAILED, FUNCTIONS_REGION, HIDDEN_DOMAIN, ASK_ACCESS_MESSAGE, ASK_RESET_MESSAGE } from "./lib/client-login.js";
+
+const $ = (id) => document.getElementById(id);
+const auth = getAuth(app);
+const functions = getFunctions(app, FUNCTIONS_REGION);
+useEmulatorsIfAsked(auth, functions);
+const myCard = httpsCallable(functions, "myCard");
+
+const password = createPasswordField({ id: "password", label: "Password" });
+$("password-slot").append(password.el);
+$("ask-access").href = whatsappLink(ASK_ACCESS_MESSAGE);
+$("ask-reset").href = whatsappLink(ASK_RESET_MESSAGE);
+$("ask-help").href = whatsappLink(WHATSAPP_MESSAGES.loyalty);
+
+const show = (name) => {
+  $("loading").hidden = name !== "loading";
+  $("sign-in").hidden = name !== "sign-in";
+  $("card-view").hidden = name !== "card";
+  $("sign-out").hidden = name !== "card";
+};
+const fail = (box, text) => { box.textContent = text; box.hidden = !text; };
+const fmt = (iso) => (iso ? iso.split("-").reverse().join("/") : "");
+
+function nextText(summary) {
+  const stamps = `${summary.total} ${summary.total === 1 ? "stamp" : "stamps"} so far. `;
+  return stamps + (summary.nextIsFree ? "Your next visit is FREE!" : `${summary.paidBefore} more ${summary.paidBefore === 1 ? "visit" : "visits"}, then FREE.`);
+}
+
+async function showCard() {
+  show("loading");
+  try {
+    const { data } = await myCard({});
+    $("hello").textContent = data.firstName ? `Hi ${data.firstName}!` : "Hi!";
+    fail($("card-error"), "");
+    $("cards").replaceChildren(...cardsFromResult(data).map(({ kind, card, summary }) => h("section", {},
+      h("h2", { class: "font-display text-xl font-semibold text-plum-900" }, CARD_KINDS[kind].title),
+      card
+        ? h("div", { class: "mt-3" }, createLoyaltyCard({ kind, stamps: card.stamps, label: `${CARD_KINDS[kind].title} with ${card.stamps.length} stamps` }))
+        : h("p", { class: "mt-3 rounded-2xl border border-dashed border-plum-300 p-5 text-sm text-plum-700" }, "No stamps yet. Your card appears with your first stamp."),
+      card && summary.cards.length > 1 ? h("p", { class: "mt-2 text-sm text-plum-700" }, `This is card ${card.number}. You have completed ${summary.cards.length - (card.full ? 0 : 1)} before it.`) : null,
+      summary.total ? h("p", { class: "mt-2 text-sm font-medium text-plum-900" }, nextText(summary)) : null,
+      card?.stamps.length ? h("p", { class: "mt-1 text-sm text-plum-700" }, `Last stamp: ${fmt([...card.stamps].reverse().find((s) => s.date)?.date) || "on a paper card"}`) : null)));
+    show("card");
+  } catch (error) {
+    // The access was switched off, or something is wrong with the connection: sign out and say so plainly.
+    await signOut(auth).catch(() => {});
+    show("sign-in");
+    fail($("sign-in-error"), error?.code === "functions/permission-denied" || error?.code === "functions/unauthenticated"
+      ? "Your access to My card is switched off. Ask Jessica on WhatsApp." : "We couldn't open your card. Please try again in a moment.");
+  }
+}
+
+$("sign-in").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const button = $("sign-in-submit");
+  const email = phoneToEmail($("phone").value);
+  if (!email || !password.value()) return fail($("sign-in-error"), SIGN_IN_FAILED);
+  button.disabled = true;
+  fail($("sign-in-error"), "");
+  try {
+    await signInWithEmailAndPassword(auth, email, password.value()); // onAuthStateChanged shows the card
+  } catch (error) {
+    fail($("sign-in-error"), error?.code === "auth/too-many-requests" ? "Too many tries. Please wait a few minutes, or ask Jessica on WhatsApp." : SIGN_IN_FAILED); // the same words whatever went wrong
+  } finally {
+    button.disabled = false;
+    password.input.value = "";
+  }
+});
+
+$("sign-out").addEventListener("click", async () => {
+  await signOut(auth);
+  $("phone").value = "";
+});
+
+// Someone else may be signed in on this browser (Jessica's admin session): that is not a client, so show the sign-in form and leave it alone.
+onAuthStateChanged(auth, (user) => {
+  if (user?.email?.endsWith(`@${HIDDEN_DOMAIN}`)) showCard();
+  else show("sign-in");
+});

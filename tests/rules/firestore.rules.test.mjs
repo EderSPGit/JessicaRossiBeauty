@@ -169,6 +169,24 @@ test("activity: Jessica's own notes can be edited and deleted; the other lines c
   await assertSucceeds(deleteDoc(doc(db, "activity", "n1")));
 });
 
+test("access: the admin can read who has access, nobody can write it; the codes and limits are closed to everyone", async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, "access", "c1"), { state: "pending", phone: "+353851234567" });
+    await setDoc(doc(db, "accessCodes", "c1"), { hash: "x", salt: "y", tries: 0 });
+    await setDoc(doc(db, "accessAttempts", "phone_1"), { count: 1, windowStart: 1 });
+  });
+  await assertSucceeds(getDoc(doc(admin(), "access", "c1")));
+  await assertFails(getDoc(doc(stranger(), "access", "c1")));
+  await assertFails(getDoc(doc(anon(), "access", "c1")));
+  await assertFails(setDoc(doc(admin(), "access", "c1"), { state: "active" }), "not even the admin writes access from the browser");
+  await assertFails(deleteDoc(doc(admin(), "access", "c1")));
+  await assertFails(getDoc(doc(admin(), "accessCodes", "c1")), "codes are never readable");
+  await assertFails(setDoc(doc(admin(), "accessCodes", "c2"), { hash: "x" }));
+  await assertFails(getDoc(doc(admin(), "accessAttempts", "phone_1")));
+  await assertFails(setDoc(doc(admin(), "accessAttempts", "phone_2"), { count: 0 }));
+});
+
 test("settings/loyalty: only valid settings, only for admins", async () => {
   const ok = { since: "2026-12-01", serviceCards: { "eyebrow design": "eyebrow" }, nameLinks: { "duda delta": "c2" }, lastImport: { at: serverTimestamp(), fileName: "appointments.csv", from: "2026-11-24", upTo: "2026-12-23", lines: 185, stamps: 80 }, lastBackup: { at: serverTimestamp(), clients: 436, stamps: 80 }, updatedAt: serverTimestamp() };
   await assertSucceeds(setDoc(doc(admin(), "settings", "loyalty"), ok));

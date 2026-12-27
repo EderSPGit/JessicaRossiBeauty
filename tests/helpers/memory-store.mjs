@@ -2,12 +2,12 @@
 // in a browser page (tests/harness/loyalty-admin.html) without a database. Data passed to it is invented.
 import { visitId, pendingId } from "../../public/assets/js/lib/loyalty-store.js";
 
-export function createMemoryStore({ clients = [], visits = [], dismissals = [], pending = [], activity = [], settings = {} } = {}) {
-  const data = { clients: structuredClone(clients), visits: structuredClone(visits), dismissals: structuredClone(dismissals), pending: structuredClone(pending), activity: structuredClone(activity), settings: { since: "2026-12-01", serviceCards: {}, nameLinks: {}, ...settings } };
+export function createMemoryStore({ clients = [], visits = [], dismissals = [], pending = [], activity = [], access = [], settings = {} } = {}) {
+  const data = { clients: structuredClone(clients), visits: structuredClone(visits), dismissals: structuredClone(dismissals), access: structuredClone(access), pending: structuredClone(pending), activity: structuredClone(activity), settings: { since: "2026-12-01", serviceCards: {}, nameLinks: {}, ...settings } };
   const listeners = new Set();
   let counter = 0;
   const nextId = (prefix) => `${prefix}${String(++counter).padStart(4, "0")}`;
-  const emit = () => listeners.forEach((fn) => fn({ clients: [...data.clients], visits: [...data.visits], dismissals: [...data.dismissals], pending: [...data.pending], activity: [...data.activity], settings: data.settings, ready: { clients: true, visits: true, dismissals: true, pending: true, activity: true, settings: true } }));
+  const emit = () => listeners.forEach((fn) => fn({ clients: [...data.clients], visits: [...data.visits], dismissals: [...data.dismissals], pending: [...data.pending], activity: [...data.activity], access: [...data.access], settings: data.settings, ready: { clients: true, visits: true, dismissals: true, pending: true, activity: true, access: true, settings: true } }));
   const find = (id) => data.clients.find((client) => client.id === id);
 
   return {
@@ -16,6 +16,23 @@ export function createMemoryStore({ clients = [], visits = [], dismissals = [], 
       listeners.add(onChange);
       queueMicrotask(emit);
       return () => listeners.delete(onChange);
+    },
+    /** Like the Cloud Functions: a made-up code, the access record kept in data.access. `data.codes` holds the codes made (for the tests). */
+    async issueAccessCode(clientId) {
+      const client = find(clientId);
+      const before = data.access.find((entry) => entry.id === clientId);
+      const kind = before?.state === "active" ? "reset" : "first";
+      const code = String(100000 + (counter += 7) * 13).slice(0, 6);
+      const expiresAt = Date.now() + 7 * 86400_000;
+      (data.codes ??= []).push({ clientId, code });
+      const next = { id: clientId, state: kind === "reset" ? "active" : "pending", phone: client.phones[0], codeSentAt: new Date(), codeExpiresAt: new Date(expiresAt), ...(before?.activatedAt ? { activatedAt: before.activatedAt } : {}) };
+      data.access = [...data.access.filter((entry) => entry.id !== clientId), next];
+      emit();
+      return { code, kind, phone: client.phones[0], firstName: String(client.name).split(" ")[0], expiresAt };
+    },
+    async switchAccessOff(clientId, remove = false) {
+      data.access = remove ? data.access.filter((entry) => entry.id !== clientId) : data.access.map((entry) => (entry.id === clientId ? { ...entry, state: "off", offAt: new Date() } : entry));
+      emit();
     },
     async logActivity(type, text) { data.activity.unshift({ id: nextId("a"), type, text, createdAt: new Date() }); emit(); },
     async updateNote(id, text) { const line = data.activity.find((entry) => entry.id === id && entry.type === "note"); if (!line) throw Object.assign(new Error("not a note"), { code: "permission-denied" }); line.text = text; line.editedAt = new Date(); emit(); },

@@ -24,7 +24,7 @@ import { countDecisions } from "./loyalty-preview.js";
 const MAX_ROWS = 300;
 
 export function initLoyaltyAdmin({ root, store, todayIso, toast, busy, confirmDialog, ownPhones = [] }) {
-  const state = { clients: [], visits: [], dismissals: [], pending: [], activity: [], settings: { since: "2026-08-01", serviceCards: {}, nameLinks: {} }, ready: false, byClient: new Map(), clientById: new Map() };
+  const state = { clients: [], visits: [], dismissals: [], pending: [], activity: [], access: [], accessById: new Map(), settings: { since: "2026-08-01", serviceCards: {}, nameLinks: {} }, ready: false, byClient: new Map(), clientById: new Map() };
   let stop = null;
   let current = null; // { name, arg, view: { el, update } }
   let origin = null;  // "stamp" while Jessica is on a client's card or History that she opened from Stamp now: a way back is offered
@@ -66,6 +66,8 @@ export function initLoyaltyAdmin({ root, store, todayIso, toast, busy, confirmDi
     state.dismissals = data.dismissals ?? [];
     state.pending = data.pending ?? [];
     state.activity = data.activity ?? [];
+    state.access = data.access ?? [];
+    state.accessById = new Map(state.access.map((entry) => [entry.id, entry]));
     state.settings = data.settings;
     state.ready = Object.values(data.ready ?? {}).every(Boolean);
     state.byClient = new Map();
@@ -94,7 +96,7 @@ export function initLoyaltyAdmin({ root, store, todayIso, toast, busy, confirmDi
       stop = null;
       current = null;
       origin = null; stampMemory.query = "";
-      state.clients = []; state.visits = []; state.dismissals = []; state.pending = []; state.activity = []; decisions = 0; state.byClient = new Map(); state.clientById = new Map(); state.ready = false;
+      state.clients = []; state.visits = []; state.dismissals = []; state.pending = []; state.activity = []; state.access = []; state.accessById = new Map(); decisions = 0; state.byClient = new Map(); state.clientById = new Map(); state.ready = false;
       body.replaceChildren();
     },
   };

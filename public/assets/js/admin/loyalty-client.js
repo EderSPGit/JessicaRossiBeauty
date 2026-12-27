@@ -5,7 +5,10 @@ import { createLoyaltyCard } from "../components/loyalty-card.js";
 import { createDateField } from "../components/date-field.js";
 import { summarizeClient, previewStamp, checkStamp, numberStamps } from "../lib/loyalty-store.js";
 import { clientProblems, normalizePhone, formatPhone, whatsappChatLink } from "../lib/loyalty-clients.js";
-import { KIND_LABEL, SOURCE_LABEL, STATUS_LABEL, fmtDate, chip, problemChips, nextFreeText, panel, heading, note, errorBox, showError, smallButton } from "./loyalty-ui.js";
+import { accessProblem, describeAccess, phoneChanged } from "../lib/loyalty-access.js";
+import { activationLink, accessMessage } from "../lib/client-login.js";
+import { SITE } from "../site-config.js";
+import { KIND_LABEL, SOURCE_LABEL, STATUS_LABEL, fmtDate, fmtMoment, chip, problemChips, nextFreeText, panel, heading, note, errorBox, showError, smallButton } from "./loyalty-ui.js";
 
 const KINDS = ["eyebrow", "waxing"];
 
@@ -137,6 +140,85 @@ export function createClientView(ctx, clientId) {
     h("div", {}, h("label", { class: "label", for: "lp-count" }, "How many stamps are on the paper card?"), paperCount)),
   paperError, h("div", { class: "mt-4" }, paperButton));
 
+  /* ---------------- access to "My card" (Phase 2) ---------------- */
+  // The code comes back from the Cloud Function once; it is kept here only while this page is open, so Jessica can send it.
+  let issued = null; // { code, kind, phone, firstName, expiresAt }
+  const accessBox = h("div", { class: "mt-4" });
+  const accessError = errorBox();
+  const dayOf = (date) => fmtMoment(date).split(",")[0];
+  const accessWords = (c, access) => {
+    const info = describeAccess(access, new Date());
+    const when = (date) => (date ? dayOf(date) : "");
+    switch (info.kind) {
+      case "none": return ["No access yet", "plain", "She cannot see her card on the website yet."];
+      case "pending": return ["Code sent", "warn", `A code was made on ${when(info.sentAt)}. It has not been used yet and works until ${when(info.expiresAt)}.`];
+      case "expired": return ["Code expired", "warn", `The code made on ${when(info.sentAt)} was not used and has expired. Send a new one.`];
+      case "active": return ["Active", "good", info.since ? `She chose her password on ${when(info.since)} and can see her card on the website.` : "She can see her card on the website."];
+      case "active-reset": return ["Active", "good", `She can see her card. A code for a new password is waiting for her until ${when(info.expiresAt)}.`];
+      default: return ["Switched off", "muted", "She cannot sign in. Send a new access code to turn it on again."];
+    }
+  };
+  const failWords = (error) => (["functions/failed-precondition", "functions/invalid-argument", "functions/not-found"].includes(error?.code) && error.message && error.message !== "NOT_FOUND"
+    ? error.message : "Could not do that. Check the internet connection and try again in a minute.");
+
+  async function sendCode(event) {
+    const button = event.currentTarget; // read before the await: it is gone afterwards
+    const original = button.textContent;
+    button.disabled = true;
+    button.textContent = "Making the code…";
+    showError(accessError, "");
+    try { issued = await ctx.store.issueAccessCode(clientId); }
+    catch (error) { console.error(error); showError(accessError, failWords(error)); }
+    finally { button.disabled = false; button.textContent = original; }
+    renderAccess();
+  }
+
+  async function switchOff(event) {
+    const button = event.currentTarget; // read before the first await: it is null afterwards
+    const c = client();
+    const sure = await ctx.confirmDialog({ title: `Switch off ${c.name}'s access?`, message: "She will not be able to open My card until you send her a new code. Her stamps stay as they are.", confirmLabel: "Switch off", danger: true });
+    if (!sure) return;
+    const ok = await ctx.busy(button, "Switching off…", () => ctx.store.switchAccessOff(clientId));
+    if (ok) { issued = null; ctx.toast("Access switched off."); }
+  }
+
+  function renderIssued(c) {
+    const link = activationLink(SITE.url, issued.phone, issued.code);
+    const message = accessMessage({ firstName: issued.firstName, link, code: issued.code, kind: issued.kind });
+    const copy = smallButton("Copy the message", async (event) => {
+      const button = event.currentTarget;
+      try { await navigator.clipboard.writeText(message); button.textContent = "Copied"; } catch { button.textContent = "Select and copy it by hand"; }
+    });
+    return h("div", { class: "mt-4 rounded-2xl border border-emerald-300 bg-emerald-50 p-4", "data-access-result": "" },
+      h("p", { class: "text-sm text-emerald-900" }, issued.kind === "reset" ? `Code for ${c.name} to choose a new password:` : `Access code for ${c.name}:`),
+      h("p", { class: "mt-1 font-display text-3xl font-semibold tracking-[0.25em] text-plum-900", "data-no-translate": "" }, issued.code),
+      h("p", { class: "mt-2 text-sm text-plum-800" }, `Works for 7 days, once. Tap the green button: WhatsApp opens with the message and the link ready, you only press send. This code is shown only here and now. If you lose it, make a new one.`),
+      h("div", { class: "mt-3 flex flex-wrap gap-2" },
+        h("a", { class: "btn btn-primary", href: `${whatsappChatLink(issued.phone)}?text=${encodeURIComponent(message)}`, target: "_blank", rel: "noopener noreferrer" }, "Send on WhatsApp", h("span", { class: "sr-only" }, " (opens in a new tab)")),
+        copy,
+        smallButton("Hide the code", () => { issued = null; renderAccess(); })));
+  }
+
+  function renderAccess() {
+    const c = client();
+    if (!c) return;
+    const access = state.accessById?.get(clientId);
+    const [label, tone, text] = accessWords(c, access);
+    const problem = accessProblem(c);
+    const kind = describeAccess(access, new Date()).kind;
+    const active = kind === "active" || kind === "active-reset";
+    const sendLabel = active ? "Send a code for a new password" : "Send access code";
+    const send = h("button", { type: "button", class: "btn btn-primary", disabled: Boolean(problem), onClick: sendCode }, sendLabel);
+    const off = kind === "none" || kind === "off" || kind === "expired" ? null : h("button", { type: "button", class: "btn border border-red-300 text-red-800 hover:bg-red-50", onClick: switchOff }, "Switch access off");
+    accessBox.replaceChildren(...[
+      h("p", { class: "flex flex-wrap items-center gap-2" }, chip(label, tone), h("span", { class: "text-sm text-plum-800" }, text)),
+      phoneChanged(access, c) ? h("p", { class: "mt-3 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900" }, "Her main number has changed. She still signs in with the old one. Send a code for a new password: it moves her sign-in to the new number.") : null,
+      problem ? h("p", { class: "mt-3 rounded-xl bg-blush-100 px-4 py-3 text-sm text-plum-900" }, problem) : null,
+      h("div", { class: "mt-4 flex flex-wrap gap-2" }, send, off),
+      accessError,
+      issued ? renderIssued(c) : null].filter(Boolean));
+  }
+
   /* ---------------- delete ---------------- */
   const deleteButton = h("button", { type: "button", class: "btn border border-red-300 text-red-800 hover:bg-red-50", onClick: async () => {
     const c = client();
@@ -239,6 +321,7 @@ export function createClientView(ctx, clientId) {
     const summary = summarizeClient(visits());
     renderHeader(c);
     renderCards(summary);
+    renderAccess();
     renderHistory();
     refreshPreview();
   }
@@ -248,6 +331,8 @@ export function createClientView(ctx, clientId) {
   const el = h("div", {},
     back,
     panel(header, cards),
+    h("div", { class: "mt-6" }, panel(heading("My card on the website"),
+      note("Lets her see her own card with her mobile number and a password she chooses. You never see the password. You send her a link and a 6-digit code on WhatsApp, and she does the rest."), accessBox)),
     h("div", { class: "mt-6 grid gap-6 lg:grid-cols-2" },
       panel(heading("Add a stamp"), note("For a visit the QR code or Fresha upload did not stamp, or one Jessica forgot. Choose the day it really was: it can be earlier than today."), addForm),
       panel(heading("Stamps from a paper card"), note("Enter the stamps a client already has on a paper card. They count, but have no date."), paperForm)),

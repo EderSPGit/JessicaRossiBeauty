@@ -1,0 +1,141 @@
+// The two client pages, for real: Chrome opens the pages served from public/, which talk to the Firebase emulators
+// (Auth + Functions + Firestore), the way a client does. Run with:  npm run test:e2e   (needs Chrome and the Java of the emulators)
+// Needs internet (the Firebase SDK comes from the CDN). Invented data only.
+import http from "node:http";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { initializeApp } from "firebase-admin/app";
+import { getFirestore } from "firebase-admin/firestore";
+
+// The pages carry the real project id (public/assets/js/firebase-config.js), so the emulators run under it; they are separate from
+// the real project. This guard makes sure nothing below can ever reach the real database.
+if (!process.env.FIRESTORE_EMULATOR_HOST || !process.env.FIREBASE_AUTH_EMULATOR_HOST) throw new Error("Run this with npm run test:e2e (the emulators must be running).");
+const PROJECT = "jessica-rossi-beauty";
+initializeApp({ projectId: PROJECT });
+const db = getFirestore();
+const root = path.resolve(import.meta.dirname, "../../public");
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".txt": "text/plain" };
+const server = http.createServer((req, res) => {
+  let name = decodeURIComponent(new URL(req.url, "http://x").pathname);
+  if (!path.extname(name)) name += ".html";
+  const file = path.join(root, name);
+  if (!file.startsWith(root) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404).end(); return; }
+  res.writeHead(200, { "content-type": TYPES[path.extname(file)] ?? "application/octet-stream" }).end(fs.readFileSync(file));
+});
+await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+const base = `http://127.0.0.1:${server.address().port}`;
+
+const callable = async (name, data, token) => (await fetch(`http://127.0.0.1:5001/${PROJECT}/europe-west1/${name}`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, body: JSON.stringify({ data }) })).json();
+const adminUser = await (await fetch("http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signUp?key=fake", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: "admin@example.test", password: "admin-password", returnSecureToken: true }) })).json();
+await db.doc(`admins/${adminUser.localId}`).set({ ok: true });
+await db.doc("clients/c1").set({ name: "Ana Alpha Cliente", phones: ["+353851234567"], status: "client", note: "PRIVATE-NOTE" });
+await db.doc("visits/c1_eyebrow_2026-11-02").set({ clientId: "c1", kind: "eyebrow", date: "2026-11-02", source: "import", note: "PRIVATE-VISIT" });
+await db.doc("visits/c1_eyebrow_2026-12-02").set({ clientId: "c1", kind: "eyebrow", date: "2026-12-02", source: "import" });
+const { result: issued } = await callable("issueAccessCode", { clientId: "c1" }, adminUser.idToken);
+assert.match(issued.code, /^\d{6}$/);
+
+const chromePath = process.env.CHROME || ["C:/Program Files/Google/Chrome/Application/chrome.exe", "C:/Program Files (x86)/Google/Chrome/Application/chrome.exe", "/usr/bin/google-chrome"].find((p) => fs.existsSync(p));
+const profile = fs.mkdtempSync(path.join(os.tmpdir(), "jrb-e2e-"));
+const chrome = spawn(chromePath, ["--headless=new", "--disable-gpu", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+const wsUrl = await new Promise((resolve, reject) => {
+  let log = "";
+  chrome.stderr.on("data", (chunk) => { log += chunk; const m = log.match(/ws:\/\/\S+/); if (m) resolve(m[0]); });
+  setTimeout(() => reject(new Error("Chrome did not start")), 20000);
+});
+const ws = new WebSocket(wsUrl);
+await new Promise((resolve) => ws.addEventListener("open", resolve));
+let nextId = 0;
+const waiting = new Map();
+ws.addEventListener("message", (event) => { const msg = JSON.parse(event.data); waiting.get(msg.id)?.(msg); if (msg.method === "Runtime.consoleAPICalled" && msg.params.type === "error") console.error("[page]", msg.params.args.map((a) => a.value ?? a.description).join(" ")); if (msg.method === "Runtime.exceptionThrown") console.error("[page exception]", msg.params.exceptionDetails.exception?.description ?? msg.params.exceptionDetails.text); });
+const send = (method, params = {}, sessionId) => new Promise((resolve) => { const id = ++nextId; waiting.set(id, resolve); ws.send(JSON.stringify({ id, method, params, sessionId })); });
+
+let code = 1;
+try {
+  const { result: { targetId } } = await send("Target.createTarget", { url: `${base}/robots.txt` });
+  const { result: { sessionId } } = await send("Target.attachToTarget", { targetId, flatten: true });
+  await send("Runtime.enable", {}, sessionId);
+  const run = async (expression) => {
+    const { result } = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true }, sessionId);
+    if (result?.exceptionDetails) throw new Error(JSON.stringify(result.exceptionDetails));
+    return result?.result?.value;
+  };
+  const until = async (expression, what, ms = 20000) => {
+    for (let waited = 0; waited < ms; waited += 250) { if (await run(expression).catch(() => false)) return; await new Promise((r) => setTimeout(r, 250)); }
+    throw new Error(`Timed out waiting for: ${what}\n${await run("document.body.innerText").catch(() => "")}`);
+  };
+  const go = async (url) => { await send("Page.navigate", { url }, sessionId); await new Promise((r) => setTimeout(r, 800)); };
+  const type = (id, value) => run(`(() => { const el = document.getElementById(${JSON.stringify(id)}); el.value = ${JSON.stringify(value)}; el.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+  const results = [];
+  const check = (name, ok) => { results.push(`${ok ? "PASS" : "FAIL"} ${name}`); if (!ok) process.exitCode = 1; };
+
+  await run(`localStorage.setItem("jrbEmulators", "1")`);
+  // Optional: SHOT_DIR=somewhere saves a phone-sized picture of each page, to look at.
+  const shot = async (name) => {
+    if (!process.env.SHOT_DIR) return;
+    await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 900, deviceScaleFactor: 1.5, mobile: true }, sessionId);
+    await new Promise((r) => setTimeout(r, 1200));
+    const { result } = await send("Page.captureScreenshot", { format: "png", captureBeyondViewport: true }, sessionId);
+    fs.writeFileSync(path.join(process.env.SHOT_DIR, `${name}.png`), Buffer.from(result.data, "base64"));
+  };
+
+  // 1. Jessica's link opens the page with the number and the code filled in; the fragment is removed from the address bar.
+  const link = `${base}/activate#p=353851234567&c=${issued.code}`;
+  await go(link);
+  await until(`document.getElementById("code")?.value === ${JSON.stringify(issued.code)}`, "code prefilled");
+  await shot("activate");
+  check("the link fills in the code", true);
+  check("the link fills in the number", (await run(`document.getElementById("phone").value`)).replace(/\D/g, "") === "353851234567");
+  check("the address bar no longer holds the code", !(await run("location.href")).includes(issued.code));
+
+  // 2. Passwords that differ, or are short, are refused before anything is sent.
+  await type("password", "abcdefgh"); await type("again", "abcdefgX");
+  await run(`document.getElementById("activate-submit").click()`);
+  await until(`!document.getElementById("activate-error").hidden`, "mismatch message");
+  check("different passwords are refused", /not the same/.test(await run(`document.getElementById("activate-error").textContent`)));
+
+  // 3. Right passwords: the account is made, she is signed in and lands on My card with her own stamps.
+  await type("password", "my-test-password"); await type("again", "my-test-password");
+  await run(`document.getElementById("activate-submit").click()`);
+  await until(`location.pathname.endsWith("/card") && !document.getElementById("card-view").hidden`, "My card");
+  check("My card greets her by first name", (await run(`document.getElementById("hello").textContent`)) === "Hi Ana!");
+  await shot("card");
+  const text = await run("document.body.innerText");
+  check("two stamps with dates on the eyebrow card", (await run(`document.querySelectorAll('[data-circle]').length`)) === 2 && text.includes("02/11/26") && text.includes("02/12/26"));
+  check("the page shows the date of the last stamp as dd/mm/yyyy", text.includes("02/12/2026"));
+  check("no private note reaches the page", !/PRIVATE/.test(await run("document.documentElement.outerHTML")));
+  check("it says how many visits until free", /2 more visits, then FREE/.test(text));
+
+  // 4. Sign out, then sign in with a wrong password (neutral message) and the right one.
+  await run(`document.getElementById("sign-out").click()`);
+  await until(`!document.getElementById("sign-in").hidden`, "sign-in form");
+  await type("phone", "085 123 4567"); await type("password", "wrong-password");
+  await run(`document.getElementById("sign-in-submit").click()`);
+  await until(`!document.getElementById("sign-in-error").hidden`, "sign-in error");
+  const wrong = await run(`document.getElementById("sign-in-error").textContent`);
+  check("a wrong password gets the neutral message", wrong.startsWith("We couldn't sign you in"));
+  await type("phone", "087 000 0000"); await type("password", "wrong-password");
+  await run(`document.getElementById("sign-in-submit").click()`);
+  await new Promise((r) => setTimeout(r, 1500));
+  check("an unknown number gets the very same message", (await run(`document.getElementById("sign-in-error").textContent`)) === wrong);
+  await type("phone", "+353 85 123 4567"); await type("password", "my-test-password");
+  await run(`document.getElementById("sign-in-submit").click()`);
+  await until(`!document.getElementById("card-view").hidden`, "card after sign in");
+  check("signing in with the right password opens the card", true);
+
+  // 5. Jessica switches the access off: My card closes at the next visit.
+  await callable("switchAccessOff", { clientId: "c1" }, adminUser.idToken);
+  await go(`${base}/card`);
+  await until(`!document.getElementById("sign-in").hidden`, "sign-in form after switch off");
+  check("with the access switched off the card does not open", true);
+
+  console.log(results.join("\n"));
+  code = process.exitCode ?? 0;
+} catch (error) {
+  console.error(error.message);
+} finally {
+  ws.close(); chrome.kill(); server.close();
+  setTimeout(() => { try { fs.rmSync(profile, { recursive: true, force: true }); } catch { /* still in use */ } process.exit(code); }, 1500);
+}

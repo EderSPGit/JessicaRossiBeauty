@@ -43,6 +43,7 @@ export function withHistory(store, state) {
     async deleteClient(id, visits, dismissals) {
       const client = state.clientById.get(id);
       const stamps = visits.filter((visit) => visit.clientId === id).length;
+      if (state.accessById?.has(id)) await call("switchAccessOff", id, true); // her sign-in account goes first, so it is never left behind
       await call("deleteClient", id, visits, dismissals);
       if (client && client.name.trim().length >= 3) { // a request to be forgotten: the History lines that name the person go too
         const needle = client.name.trim().toLowerCase();
@@ -50,6 +51,18 @@ export function withHistory(store, state) {
         if (lines.length) { try { await store.deleteActivity(lines); } catch (error) { console.error(error); } }
       }
       await log("client", `A client record was deleted, with ${stamps} ${stamps === 1 ? "stamp" : "stamps"} (the name is not kept here).`);
+    },
+
+    /** Returns { code, kind, phone, firstName, expiresAt }. The History says that a code was made, never what it was. */
+    async issueAccessCode(clientId) {
+      const result = await call("issueAccessCode", clientId);
+      await log("client", `${result.kind === "reset" ? "A code for a new password" : "An access code for My card"} was made for ${nameOf(clientId)}, valid until ${fmtDate(new Date(result.expiresAt).toISOString().slice(0, 10))}.`);
+      return result;
+    },
+
+    async switchAccessOff(clientId, remove = false) {
+      await call("switchAccessOff", clientId, remove);
+      await log("client", `${remove ? "Access to My card was removed for" : "Access to My card was switched off for"} ${nameOf(clientId)}.`);
     },
 
     async addStamp(args) {
@@ -125,6 +138,7 @@ export function withHistory(store, state) {
     async mergeClients(plan) {
       const keep = state.clientById.get(plan.keepId);
       const removed = plan.dropIds.map((id) => state.clientById.get(id)).filter(Boolean);
+      for (const id of plan.dropIds) if (state.accessById?.has(id)) await call("switchAccessOff", id, true);
       await call("mergeClients", plan);
       await log("merge", `Merged ${removed.length + 1} records of ${keep?.name ?? "a client"} into one. Numbers now: ${numbers(plan.changes.phones)}. Removed ${removed.length === 1 ? "record" : "records"}: ${removed.map((client) => `${client.name} (${numbers(client.phones)})`).join("; ")}. Stamps moved: ${plan.visits.create.length}.`);
     },

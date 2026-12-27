@@ -7,13 +7,14 @@
 import {
   collection, doc, setDoc, updateDoc, writeBatch, onSnapshot, serverTimestamp, Timestamp, query, orderBy, limit,
 } from "https://www.gstatic.com/firebasejs/12.14.0/firebase-firestore.js";
+import { httpsCallable } from "https://www.gstatic.com/firebasejs/12.14.0/firebase-functions.js";
 import { visitId, pendingId, chunkByClient } from "../lib/loyalty-store.js";
 
 export const DEFAULT_SETTINGS = { since: "2026-08-01", serviceCards: {}, nameLinks: {} };
 export const ACTIVITY_LIMIT = 300; // the History screen shows the latest lines
 const BATCH = 400; // Firestore allows 500 operations per batch
 
-export function createFirestoreStore({ db }) {
+export function createFirestoreStore({ db, functions }) {
   let settings = { ...DEFAULT_SETTINGS };
 
   /** Runs `operations` ((batch) => void) in batches of at most BATCH operations, in order. */
@@ -39,7 +40,7 @@ export function createFirestoreStore({ db }) {
   return {
     /** onChange({ clients, visits, settings, ready }) on every change. Returns the function that stops listening. */
     listen(onChange, onError) {
-      const data = { clients: [], visits: [], dismissals: [], pending: [], activity: [], settings, ready: { clients: false, visits: false, dismissals: false, pending: false, activity: false, settings: false } };
+      const data = { clients: [], visits: [], dismissals: [], pending: [], activity: [], access: [], settings, ready: { clients: false, visits: false, dismissals: false, pending: false, activity: false, access: false, settings: false } };
       const push = () => onChange({ ...data, settings });
       const read = (snap) => snap.docs.map((d) => ({ ...d.data(), id: d.id }));
       const stops = [
@@ -47,6 +48,8 @@ export function createFirestoreStore({ db }) {
         onSnapshot(collection(db, "visits"), (snap) => { data.visits = read(snap); data.ready.visits = true; push(); }, onError),
         onSnapshot(collection(db, "dismissals"), (snap) => { data.dismissals = read(snap); data.ready.dismissals = true; push(); }, onError),
         onSnapshot(collection(db, "pendingLines"), (snap) => { data.pending = read(snap); data.ready.pending = true; push(); }, onError),
+        // the access list is optional: if it cannot be read (rules not published yet) the rest of the tab still works
+        onSnapshot(collection(db, "access"), (snap) => { data.access = read(snap); data.ready.access = true; push(); }, (error) => { console.error("access list not readable", error); data.ready.access = true; push(); }),
         onSnapshot(query(collection(db, "activity"), orderBy("createdAt", "desc"), limit(ACTIVITY_LIMIT)), (snap) => { data.activity = read(snap); data.ready.activity = true; push(); }, onError),
         onSnapshot(doc(db, "settings", "loyalty"), (snap) => {
           settings = snap.exists() ? { ...DEFAULT_SETTINGS, ...snap.data() } : { ...DEFAULT_SETTINGS };
@@ -54,6 +57,16 @@ export function createFirestoreStore({ db }) {
         }, onError),
       ];
       return () => stops.forEach((stop) => stop());
+    },
+
+    /** Phase 2: a code for the client to choose a password with (Cloud Function; the code comes back once, only its hash is stored). */
+    async issueAccessCode(clientId) {
+      return (await httpsCallable(functions, "issueAccessCode")({ clientId })).data;
+    },
+
+    /** Phase 2: switches the client's access off (`remove`: deletes her account too, for a deleted or merged client). */
+    async switchAccessOff(clientId, remove = false) {
+      await httpsCallable(functions, "switchAccessOff")({ clientId, remove });
     },
 
     /** One line of the History: `type` is client, stamp, choice, upload, merge or settings. Never changes an existing line. */

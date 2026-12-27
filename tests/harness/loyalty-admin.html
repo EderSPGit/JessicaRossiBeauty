@@ -158,6 +158,13 @@ setTimeout(async () => {
     await step("import: bad file", async () => { await pick("#li-appts-file", "a,b\r\n1,2\r\n"); await wait(200); });
     await step("import: bad clients file", async () => { await pick("#li-clients-file", "a,b\r\n1,2\r\n"); await wait(200); });
     await step("import: backup", async () => { clickText("Clients (Excel)"); await wait(150); });
+    await step("access: client k1", async () => { loyalty.ctx.go("client", "k1"); await wait(); });
+    await step("access: send code", async () => { clickText("Send access code"); await wait(200); });
+    await step("access: send reset code", async () => { await wait(100); });
+    await step("access: switch off dialog", async () => { clickText("Switch access off"); await wait(150); });
+    await step("access: dialog cancel", async () => { await closeDialog(); });
+    await step("access: landline client", async () => { loyalty.ctx.go("client", "k6"); await wait(); });
+    await step("access: ignored client", async () => { loyalty.ctx.go("client", "k8"); await wait(); });
     await step("pending", async () => { loyalty.ctx.go("pending"); await wait(); });
     await step("history", async () => { loyalty.ctx.go("history"); await wait(); });
     await step("history: note", async () => { typeInto($('input[aria-label="A note for the history"]'), "My note"); clickText("Add note"); await wait(150); });
@@ -461,6 +468,51 @@ setTimeout(async () => {
       await check("closest to a free visit shows how many paid visits are left", () => (/paid visits? before the free one|next visit is free/i.test(list.textContent)), () => list.textContent.slice(0, 300));
       await sortBy("name");
       await check("back to name order, the extra lines are gone", () => (!/\d+ stamps? in total|paid visits? before/.test(list.textContent)));
+
+      // --- access to My card (Phase 2)
+      const accessText = () => document.querySelector("#ly-root").textContent;
+      const said2 = (re) => store.data.activity.some((entry) => re.test(entry.text));
+      loyalty.ctx.go("client", "k1"); await wait(120);
+      await check("access: a client without access says so and offers a code", () => (/My card on the website/.test(accessText()) && /No access yet/.test(accessText()) && !!btn("Send access code") && !btn("Switch access off")), () => accessText().slice(0, 600));
+      clickText("Send access code"); await wait(250);
+      const result = document.querySelector("[data-access-result]");
+      const shownCode = result?.querySelector("p.font-display")?.textContent ?? "";
+      await check("access: the code is shown, 6 digits, and the state says a code was sent", () => (/^\d{6}$/.test(shownCode) && /Code sent/.test(accessText()) && !!btn("Switch access off")), () => accessText().slice(0, 600));
+      const mainDigits = store.data.clients.find((client) => client.id === "k1").phones[0].replace(/\D/g, "");
+      const sendLink = result?.querySelector("a")?.getAttribute("href") ?? "";
+      const sendText = decodeURIComponent(sendLink.split("?text=")[1] ?? "");
+      await check("access: the WhatsApp button opens the client's number with the link and the code in the message", () => (sendLink.startsWith(`https://wa.me/${mainDigits}?text=`) && sendText.includes(`https://jessicarossibeauty.com/activate#p=${mainDigits}&c=${shownCode}`) && sendText.startsWith("Hi Ana!")), () => sendLink);
+      await check("access: the History says a code was made, and never what it was", () => (said2(/An access code for My card was made for Ana Alpha, valid until \d\d\/\d\d\/\d{4}\./) && !store.data.activity.some((entry) => entry.text.includes(shownCode))), () => JSON.stringify(store.data.activity.slice(0, 2)));
+      clickText("Hide the code"); await wait(100);
+      await check("access: the code can be hidden", () => (!document.querySelector("[data-access-result]")));
+      // she chooses her password (done by the Cloud Function in real life): the access becomes active
+      store.data.access = store.data.access.map((entry) => ({ ...entry, state: "active", activatedAt: new Date("2026-12-26T10:00:00Z"), codeExpiresAt: null }));
+      await store.logActivity("note", "x"); await wait(150);
+      await check("access: active shows since when and offers a code for a new password", () => (/Active/.test(accessText()) && /chose her password on 26\/12\/2026/.test(accessText()) && !!btn("Send a code for a new password")), () => accessText().slice(0, 600));
+      const originalPhones = store.data.clients.find((client) => client.id === "k1").phones;
+      await store.saveClient("k1", { phones: ["+353879990000"] }); await wait(150);
+      await check("access: a changed main number is pointed out", () => (/main number has changed/.test(accessText())), () => accessText().slice(0, 700));
+      await store.saveClient("k1", { phones: originalPhones }); await wait(100);
+      clickText("Send a code for a new password"); await wait(250);
+      await check("access: a reset code says it is for a new password and the access stays active", () => (/to choose a new password/.test(accessText()) && /Active/.test(accessText()) && store.data.access[0].state === "active" && said2(/A code for a new password was made for Ana Alpha/)), () => accessText().slice(0, 600));
+      clickText("Switch access off"); await wait(150);
+      await check("access: switching off asks first", () => (/Switch off Ana Alpha's access/.test(document.querySelector("dialog")?.textContent ?? "")), () => document.body.textContent.slice(-300));
+      for (let i = 0; i < 10 && $("dialog"); i += 1) { clickText("Switch off", $("dialog")); await wait(150); }
+      await check("access: after switching off it says so, and a new code can be sent", () => (/Switched off/.test(accessText()) && !!btn("Send access code") && store.data.access[0].state === "off" && said2(/Access to My card was switched off for Ana Alpha/)), () => accessText().slice(0, 600));
+      loyalty.ctx.go("client", "k6"); await wait(120);
+      await check("access: a landline cannot get a code, and the page says why", () => (/landline/.test(accessText()) && btn("Send access code")?.disabled), () => accessText().slice(0, 600));
+      loyalty.ctx.go("client", "k8"); await wait(120);
+      await check("access: an ignored client cannot get a code", () => (/ignored client cannot have access/i.test(accessText()) && btn("Send access code")?.disabled), () => accessText().slice(0, 600));
+      // deleting a client who has access removes the sign-in account first
+      loyalty.ctx.go("client", "k1"); await wait(100);
+      clickText("Send access code"); await wait(200);
+      store.data.access = store.data.access.map((entry) => ({ ...entry, state: "active" })); await store.logActivity("note", "y"); await wait(100);
+      let removedFirst = false;
+      const switchOffReal = store.switchAccessOff;
+      store.switchAccessOff = async (id, remove) => { removedFirst = remove === true && store.data.clients.some((client) => client.id === id); return switchOffReal(id, remove); };
+      clickText("Delete this client"); await wait(150);
+      for (let i = 0; i < 10 && $("dialog"); i += 1) { clickText("Delete", $("dialog")); await wait(150); }
+      await check("access: deleting a client removes her access account first, and its record", () => (removedFirst && !store.data.clients.some((client) => client.id === "k1") && !store.data.access.some((entry) => entry.id === "k1")), () => JSON.stringify({ removedFirst, access: store.data.access }));
     } catch (e) { out.push("ERROR " + e.message + " " + e.stack); }
     document.body.append(Object.assign(document.createElement("pre"), { id: "out", textContent: out.join("\n") }));
   }

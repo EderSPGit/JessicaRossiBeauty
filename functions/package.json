@@ -1,0 +1,14 @@
+{
+  "name": "jessica-rossi-beauty-functions",
+  "private": true,
+  "description": "Cloud Functions for the loyalty cards: access codes, choosing a password, My card (see docs/v2-loyalty-cards.md, section 16)",
+  "type": "module",
+  "main": "index.js",
+  "engines": {
+    "node": "22"
+  },
+  "dependencies": {
+    "firebase-admin": "^14.7.0",
+    "firebase-functions": "^7.4.1"
+  }
+}

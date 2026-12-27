@@ -328,6 +328,14 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // access/{clientId}: who may open "My card" (state pending / active / off). Written only by the Cloud Functions (they ignore
+    // these rules); the admin reads it to show the state on the client page. accessCodes (hashed codes) and accessAttempts (rate
+    // limits) have no rule on purpose: the catch-all at the end denies them, so only the functions can touch them.
+    match /access/{clientId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
     match /settings/loyalty {
       allow read: if isAdmin();   // not public, unlike the other settings documents
       allow create, update: if isAdmin() && validLoyaltySettings(request.resource.data);

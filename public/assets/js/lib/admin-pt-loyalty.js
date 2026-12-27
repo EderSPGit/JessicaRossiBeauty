@@ -282,9 +282,53 @@ export const EXACT_LOYALTY = {
 
   // confirm dialogs
   "Remove": "Remover",
+
+  // access to "My card" on the website (a client's page)
+  "My card on the website": "Meu cartão no site",
+  "Lets her see her own card with her mobile number and a password she chooses. You never see the password. You send her a link and a 6-digit code on WhatsApp, and she does the rest.": "Permite que ela veja o próprio cartão com o número do celular e uma senha que ela escolhe. Você nunca vê a senha. Você manda um link e um código de 6 dígitos pelo WhatsApp, e ela faz o resto.",
+  "No access yet": "Sem acesso ainda",
+  "She cannot see her card on the website yet.": "Ela ainda não consegue ver o cartão no site.",
+  "Code sent": "Código enviado",
+  "Code expired": "Código vencido",
+  "Active": "Ativo",
+  "Switched off": "Desligado",
+  "She can see her card on the website.": "Ela consegue ver o cartão no site.",
+  "She cannot sign in. Send a new access code to turn it on again.": "Ela não consegue entrar. Mande um novo código de acesso para ligar de novo.",
+  "Send access code": "Enviar código de acesso",
+  "Send a code for a new password": "Enviar código para uma nova senha",
+  "Switch access off": "Desligar o acesso",
+  "Switch off": "Desligar",
+  "Making the code…": "Criando o código…",
+  "Switching off…": "Desligando…",
+  "Access switched off.": "Acesso desligado.",
+  "Send on WhatsApp": "Enviar pelo WhatsApp",
+  "Copy the message": "Copiar a mensagem",
+  "Copied": "Copiado",
+  "Select and copy it by hand": "Selecione e copie à mão",
+  "Hide the code": "Esconder o código",
+  "Works for 7 days, once. Tap the green button: WhatsApp opens with the message and the link ready, you only press send. This code is shown only here and now. If you lose it, make a new one.": "Vale por 7 dias, uma vez só. Toque no botão verde: o WhatsApp abre com a mensagem e o link prontos, você só aperta enviar. Este código aparece só aqui e agora. Se perder, crie outro.",
+  "She will not be able to open My card until you send her a new code. Her stamps stay as they are.": "Ela não vai conseguir abrir o Meu cartão até você mandar um novo código. Os carimbos dela continuam como estão.",
+  "Her main number has changed. She still signs in with the old one. Send a code for a new password: it moves her sign-in to the new number.": "O número principal dela mudou. Ela ainda entra com o antigo. Envie um código para uma nova senha: ele passa o acesso dela para o número novo.",
+  "An ignored client cannot have access. Change the status first.": "Uma cliente ignorada não pode ter acesso. Mude a situação primeiro.",
+  "Add a mobile number first (Edit details).": "Adicione antes um celular (Editar dados).",
+  "The main number is a landline, and WhatsApp cannot reach it. Put a mobile number first (Edit details).": "O número principal é fixo e o WhatsApp não chega nele. Coloque antes um celular (Editar dados).",
+  "Could not do that. Check the internet connection and try again in a minute.": "Não deu certo. Confira a internet e tente de novo em um minuto.",
 };
 
 export const PATTERNS_LOYALTY = [
+  // access to "My card"
+  [/^A code was made on (.+)\. It has not been used yet and works until (.+)\.$/, "Um código foi criado em $1. Ainda não foi usado e vale até $2."],
+  [/^The code made on (.+) was not used and has expired\. Send a new one\.$/, "O código criado em $1 não foi usado e venceu. Envie um novo."],
+  [/^She chose her password on (.+) and can see her card on the website\.$/, "Ela escolheu a senha em $1 e consegue ver o cartão no site."],
+  [/^She can see her card\. A code for a new password is waiting for her until (.+)\.$/, "Ela consegue ver o cartão. Um código para uma nova senha espera por ela até $1."],
+  [/^Access code for (.+):$/, "Código de acesso de $1:"],
+  [/^Code for (.+) to choose a new password:$/, "Código para $1 escolher uma nova senha:"],
+  [/^Switch off (.+)'s access\?$/, "Desligar o acesso de $1?"],
+  [/^An access code for My card was made for (.+), valid until (.+)\.$/, "Foi criado um código de acesso ao Meu cartão para $1, válido até $2."],
+  [/^A code for a new password was made for (.+), valid until (.+)\.$/, "Foi criado um código para uma nova senha para $1, válido até $2."],
+  [/^Access to My card was switched off for (.+)\.$/, "O acesso ao Meu cartão foi desligado para $1."],
+  [/^Access to My card was removed for (.+)\.$/, "O acesso ao Meu cartão foi removido para $1."],
+
   // remembered choices
   [/^The name "(.+)" is (a client that no longer exists|.+)$/, ([name, who], tr) => `O nome "${name}" é ${who === "a client that no longer exists" ? "uma cliente que não existe mais" : who}`],
   [/^"(.+)" counts for: (Eyebrow card|Waxing card|no card)$/, ([name, kind], tr) => `"${name}" conta para: ${kind === "no card" ? "nenhum cartão" : tr(kind)}`],

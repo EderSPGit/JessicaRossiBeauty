@@ -8,6 +8,7 @@ import {
 import {
   getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged, sendPasswordResetEmail,
 } from "https://www.gstatic.com/firebasejs/12.14.0/firebase-auth.js";
+import { getFunctions } from "https://www.gstatic.com/firebasejs/12.14.0/firebase-functions.js";
 import {
   getStorage, ref, uploadBytesResumable, getDownloadURL, deleteObject,
 } from "https://www.gstatic.com/firebasejs/12.14.0/firebase-storage.js";
@@ -22,6 +23,7 @@ import { initLoyaltyAdmin } from "./admin/loyalty.js";
 import { setupLanguageSwitch } from "./components/language-switch.js";
 import { createFirestoreStore } from "./admin/loyalty-firestore.js";
 import { normalizePhone } from "./lib/loyalty-clients.js";
+import { FUNCTIONS_REGION } from "./lib/client-login.js";
 import { clinicToday } from "./lib/clinic-date.js";
 import { initServiceVisibility } from "./admin/service-visibility-field.js";
 import { availabilityStatus, withoutHide } from "./lib/service-visibility.js";
@@ -279,7 +281,7 @@ function boot() {
   const pad2 = (n) => String(n).padStart(2, "0");
   const loyalty = initLoyaltyAdmin({
     root: $("#ly-root"),
-    store: createFirestoreStore({ db }),
+    store: createFirestoreStore({ db, functions: getFunctions(app, FUNCTIONS_REGION) }),
     todayIso: () => { const t = clinicToday(CLINIC.timeZone); return `${t.y}-${pad2(t.m)}-${pad2(t.d)}`; },
     toast, busy, confirmDialog,
     ownPhones: [normalizePhone(SITE.whatsappNumber)?.e164].filter(Boolean),
