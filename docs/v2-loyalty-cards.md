@@ -41,7 +41,7 @@ In the 18 days to mid-December she had about **108 clients**, in an unusually bu
 - Manual stamping would be a real chore in busy weeks, so the weekly import (section 3) is the main path and manual stamping is only the safety net.
 - Adding clients one by one is not acceptable: the client list is imported from Fresha (section 5).
 - Access codes: one tap from Jessica per client who asks, about 10 seconds each, spread over months. Nothing is paid per login.
-- December visits are **backfilled** from a Fresha export at launch (decided: December 2026 counts).
+- Visits are **backfilled** from a Fresha export at launch. Decided 27 Dec: everything since Fresha started (26 Aug 2026) counts, so Jessica has little manual fixing when clients say stamps are missing (first decided as December only).
 
 ## 2. Login: phone number + password, activated with a WhatsApp code from Jessica
 
@@ -197,7 +197,7 @@ Goal: clients who have never done an eligible treatment, and new people browsing
 
 - A short heading and one line: "Your 5th eyebrow design is on us" / "Every 10th wax is on us".
 - The two cards drawn as in the artwork, with a few sample stamps (and the free circles in purple), so the idea is understood at a glance.
-- The rules in plain words: how many visits, what counts, what does not (tinting; lip, chin and nostril), that **stamps never expire**, that a **new card starts automatically** when one is full, that earlier visits since December count.
+- The rules in plain words: how many visits, what counts, what does not (tinting; lip, chin and nostril), that **stamps never expire**, that a **new card starts automatically** when one is full, that every visit since Jessica started on Fresha (26 Aug 2026) counts.
 - Two buttons: **"Ask Jessica about it"** (WhatsApp, "Loyalty cards section" message) and **"See my card"** (goes to the login).
 - Optional small badge on eligible services in the menu ("Counts for your eyebrow card"). To decide when the menu is touched.
 
@@ -255,7 +255,7 @@ Decisions:
 - **Services that belong to no card** (massage, facial, lash lift...) never stamp.
 - **Two cards in one visit are independent** (eyebrow 5 free plus waxing 9 paid, for example).
 - **One stamp per card per visit**, never two on the same card in the same visit. A visit is one client on one day.
-- **Each service stamps only its own card.** Stamps **never expire**. A card appears for a client automatically at their first qualifying visit. **Paper stamps count** (typed in by Jessica) and **visits since December 2026** are imported.
+- **Each service stamps only its own card.** Stamps **never expire**. A card appears for a client automatically at their first qualifying visit. **Paper stamps count** (typed in by Jessica) and **visits since the account started (26 Aug 2026)** are imported.
 - **Services classified by Jessica** (names as Fresha prints them):
   - **Eyebrow card:** Eyebrow design, Eyebrow design with tint, Eye combo, and **Eyebrows shape wax**.
   - **Waxing card:** all other waxing. When a client has several waxing areas on one day it is **one stamp**, and **the cheapest area is the free one** (Jessica, 27 Dec; the price check warns if no area was at €0). (Hollywood, Brazilian, Californian, Full leg, Half leg, Full arm, Underarm, Full face, Side of face...).
@@ -362,7 +362,7 @@ Five admin-only places in Firestore, plus the settings document. **Nothing is pu
 | `dismissals/{visitId}` | `clientId`, `kind`, `date`, `refs`, `createdAt` | "This visit's stamp was removed on purpose." Same id as the stamp it replaced. Written when a stamp is removed; deleted when a stamp is added for that visit again, or with "Add back". |
 | `pendingLines/{ref}` | `ref` (the Fresha appointment reference, also the id), `client` (the name as Fresha writes it), `date`, `service`, `category`, `netSales`, `time` ("17:00", optional), `reason` (`unknown-client`, `ambiguous-client`, `unknown-service`), `createdAt` | **Completed appointments that waited for a decision** when a file was saved, kept so Jessica can decide later without the file (see "To decide" below). Deleted once settled. |
 | `activity/{id}` | `type` (client, stamp, choice, upload, merge, settings), `text` (one sentence), `createdAt` | **The History**: one line for every decision made in the tab. Written once, never edited; the admin may delete lines. Shows the latest 300. |
-| `settings/loyalty` | `since` (counting starts, "2026-12-01"), `serviceCards` (services Jessica classified), `nameLinks` (a name matched by hand to a client), `lastImport` (when, up to which date, how many stamps) | Not public, unlike the other `settings/*` documents. |
+| `settings/loyalty` | `since` (counting starts, default "2026-08-01"; can be changed on the Import screen), `serviceCards` (services Jessica classified), `nameLinks` (a name matched by hand to a client), `lastImport` (when, up to which date, how many stamps) | Not public, unlike the other `settings/*` documents. |
 
 **The circle of a stamp is never stored.** For one client and one card kind, the stamps are put in date order and numbered: stamp *n* is circle ((n-1) mod 10)+1 of card floor((n-1)/10)+1, and it is free if that circle is a Free one. So a stamp added with an earlier date slides into place and the later circles (and which one is free) are recalculated by themselves; removing a stamp moves the later ones back. Stamps from a paper card have no date and count first. This lives in `lib/loyalty-store.js` (tested), and the future "My card" page will use the same functions.
 

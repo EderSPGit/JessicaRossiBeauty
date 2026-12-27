@@ -22,7 +22,7 @@ import { countDecisions } from "./loyalty-preview.js";
 const MAX_ROWS = 100;
 
 export function initLoyaltyAdmin({ root, store, todayIso, toast, busy, confirmDialog, ownPhones = [] }) {
-  const state = { clients: [], visits: [], dismissals: [], pending: [], activity: [], settings: { since: "2026-12-01", serviceCards: {}, nameLinks: {} }, ready: false, byClient: new Map(), clientById: new Map() };
+  const state = { clients: [], visits: [], dismissals: [], pending: [], activity: [], settings: { since: "2026-08-01", serviceCards: {}, nameLinks: {} }, ready: false, byClient: new Map(), clientById: new Map() };
   let stop = null;
   let current = null; // { name, arg, view: { el, update } }
 

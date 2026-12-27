@@ -163,7 +163,7 @@ const counterKey = (clientId, kind) => `${clientId}|${kind}`;
  *        stampedVisits  ["clientId|YYYY-MM-DD|kind", ...]
  *        processedRefs  ["Fresha appointment ref", ...]
  *        dismissedVisits ["clientId|YYYY-MM-DD|kind", ...]  visits whose stamp Jessica removed on purpose: never added again, but reported
- * @param {string} [options.since]     visits before this day are ignored ("2026-12-01")
+ * @param {string} [options.since]     visits before this day are ignored ("2026-08-01")
  * @param {string} [options.today]     "YYYY-MM-DD", to tell a past appointment still "New" from a future one
  * @param {Record<string,string>} [options.serviceCards]       overrides for classifyService()
  */

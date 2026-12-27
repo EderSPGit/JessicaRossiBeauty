@@ -9,7 +9,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/12.14.0/firebase-firestore.js";
 import { visitId, pendingId } from "../lib/loyalty-store.js";
 
-export const DEFAULT_SETTINGS = { since: "2026-12-01", serviceCards: {}, nameLinks: {} };
+export const DEFAULT_SETTINGS = { since: "2026-08-01", serviceCards: {}, nameLinks: {} };
 export const ACTIVITY_LIMIT = 300; // the History screen shows the latest lines
 const BATCH = 400; // Firestore allows 500 operations per batch
 
