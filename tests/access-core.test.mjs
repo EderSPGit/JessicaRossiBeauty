@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { normalizePhone as serverPhone, phoneToEmail as serverEmail, makeCode, newSalt, hashCode, codeMatches, firstName, passwordProblem, HIDDEN_DOMAIN } from "../functions/lib/access-core.js";
 import { normalizePhone as sitePhone, displayFirstName } from "../public/assets/js/lib/loyalty-clients.js";
-import { phoneToEmail as siteEmail, HIDDEN_DOMAIN as SITE_DOMAIN, activationLink, readActivationFragment, accessMessage, checkPasswords, cardsFromResult } from "../public/assets/js/lib/client-login.js";
+import { phoneProblem, phoneToEmail as siteEmail, HIDDEN_DOMAIN as SITE_DOMAIN, activationLink, readActivationFragment, accessMessage, checkPasswords, cardsFromResult } from "../public/assets/js/lib/client-login.js";
 
 const PHONES = ["085 123 4567", "+353 85 123 4567", "353851234567", "0851234567", "00353 85 123 4567", "01 234 5678", "+55 11 91234-5678", "+55 11 3123-4567", "+44 7700 900123", "12", "", null, undefined, "abc", "+353 85 123 45678", "0055 11 91234-5678", "(085) 123-4567", "0123456789012345678"];
 
@@ -71,4 +71,15 @@ test("My card: numbers the stamps like the admin does, dates only", () => {
   const twelve = cardsFromResult({ stamps: Array.from({ length: 12 }, (_, i) => ({ kind: "waxing", date: `2026-0${(i % 9) + 1}-1${Math.floor(i / 9)}` })) }).find((c) => c.kind === "waxing");
   assert.equal(twelve.card.number, 2, "the card in use is the second one");
   assert.equal(twelve.card.stamps.length, 2);
+});
+
+test("a number typed the wrong way gets a message that says how to write it", () => {
+  for (const ok of ["085 123 4567", "0851234567", "+353 85 123 4567", "353851234567", "00353 85 123 4567", "+55 11 91234-5678", "+44 7700 900123", "(085) 123-4567"]) assert.equal(phoneProblem(ok), "", ok);
+  assert.match(phoneProblem("838431968"), /should start with 0: try 0838431968/, "the zero is missing");
+  assert.match(phoneProblem("83 843 1968"), /try 0838431968/);
+  assert.match(phoneProblem(""), /type your mobile number/);
+  assert.match(phoneProblem("abc"), /doesn't look like a mobile number.*085 123 4567.*\+353 85 123 4567/);
+  assert.match(phoneProblem("44 7700 900123"), /doesn't look like/, "no + and no 0: the country is a guess");
+  assert.match(phoneProblem("01 234 5678"), /landline/);
+  assert.match(phoneProblem("12345"), /doesn't look like/);
 });

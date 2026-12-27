@@ -8,7 +8,7 @@ import { useEmulatorsIfAsked } from "./lib/dev-emulators.js";
 import { whatsappLink } from "./site-config.js";
 import { createPasswordField } from "./components/password-field.js";
 import { normalizePhone, formatPhone } from "./lib/loyalty-clients.js";
-import { phoneToEmail, readActivationFragment, checkPasswords, FUNCTIONS_REGION } from "./lib/client-login.js";
+import { phoneToEmail, phoneProblem, readActivationFragment, checkPasswords, FUNCTIONS_REGION } from "./lib/client-login.js";
 
 const $ = (id) => document.getElementById(id);
 const auth = getAuth(app);
@@ -35,7 +35,8 @@ $("activate-form").addEventListener("submit", async (event) => {
   const button = $("activate-submit");
   const phone = normalizePhone($("phone").value);
   const code = $("code").value.replace(/\D/g, "");
-  if (!phone || phone.landline) return fail("Please check your mobile number.");
+  const numberProblem = phoneProblem($("phone").value);
+  if (numberProblem) return fail(numberProblem);
   if (code.length !== 6) return fail("The code has 6 digits. Please check it.");
   const problem = checkPasswords(password.value(), again.value());
   if (problem) return fail(problem);
@@ -44,7 +45,7 @@ $("activate-form").addEventListener("submit", async (event) => {
   try {
     await redeem({ phone: phone.e164, code, password: password.value() });
     await signInWithEmailAndPassword(auth, phoneToEmail(phone.e164), password.value());
-    location.replace("card");
+    location.replace("card.html");
   } catch (error) {
     console.error("Choosing a password failed:", error?.code, error?.message);
     const known = error?.code === "functions/invalid-argument" || error?.code === "functions/permission-denied" || error?.code === "functions/resource-exhausted";

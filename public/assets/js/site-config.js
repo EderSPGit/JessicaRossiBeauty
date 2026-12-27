@@ -22,9 +22,9 @@ export const SITE = {
   // dialog directly; while empty it opens the clinic's Maps page instead.
   googlePlaceId: "",
 
-  // The "Loyalty card" section of the page (and its menu entries). Keep it false until clients can see their card online:
-  // the text still describes the paper card. On localhost the section is always shown so it can be worked on.
-  showLoyaltySection: false,
+  // The "Loyalty card" section of the page and its menu entries ("Loyalty" and the "My card" sign-in link). On since 28 Dec 2026,
+  // when clients could see their card online. On localhost the section is always shown so it can be worked on.
+  showLoyaltySection: true,
 
   addressLine: "26 Eustace Street, Temple Bar",
   city: "Dublin 2, D02 TR98",

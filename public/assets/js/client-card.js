@@ -9,7 +9,7 @@ import { whatsappLink, WHATSAPP_MESSAGES } from "./site-config.js";
 import { createLoyaltyCard } from "./components/loyalty-card.js";
 import { createPasswordField } from "./components/password-field.js";
 import { CARD_KINDS } from "./lib/loyalty-card.js";
-import { phoneToEmail, cardsFromResult, SIGN_IN_FAILED, FUNCTIONS_REGION, HIDDEN_DOMAIN, ASK_ACCESS_MESSAGE, ASK_RESET_MESSAGE } from "./lib/client-login.js";
+import { phoneToEmail, phoneProblem, cardsFromResult, SIGN_IN_FAILED, FUNCTIONS_REGION, HIDDEN_DOMAIN, ASK_ACCESS_MESSAGE, ASK_RESET_MESSAGE } from "./lib/client-login.js";
 
 const $ = (id) => document.getElementById(id);
 const auth = getAuth(app);
@@ -26,6 +26,7 @@ $("ask-help").href = whatsappLink(WHATSAPP_MESSAGES.loyalty);
 const show = (name) => {
   $("loading").hidden = name !== "loading";
   $("sign-in").hidden = name !== "sign-in";
+  $("how").hidden = name !== "sign-in";
   $("card-view").hidden = name !== "card";
   $("sign-out").hidden = name !== "card";
 };
@@ -64,8 +65,10 @@ async function showCard() {
 $("sign-in").addEventListener("submit", async (event) => {
   event.preventDefault();
   const button = $("sign-in-submit");
+  const problem = phoneProblem($("phone").value);
+  if (problem) return fail($("sign-in-error"), problem);
   const email = phoneToEmail($("phone").value);
-  if (!email || !password.value()) return fail($("sign-in-error"), SIGN_IN_FAILED);
+  if (!password.value()) return fail($("sign-in-error"), "Please type your password.");
   button.disabled = true;
   fail($("sign-in-error"), "");
   try {

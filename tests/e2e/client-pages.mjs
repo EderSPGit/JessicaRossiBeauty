@@ -99,7 +99,7 @@ try {
   // 3. Right passwords: the account is made, she is signed in and lands on My card with her own stamps.
   await type("password", "my-test-password"); await type("again", "my-test-password");
   await run(`document.getElementById("activate-submit").click()`);
-  await until(`location.pathname.endsWith("/card") && !document.getElementById("card-view").hidden`, "My card");
+  await until(`location.pathname.includes("/card") && !document.getElementById("card-view").hidden`, "My card");
   check("My card greets her by first name", (await run(`document.getElementById("hello").textContent`)) === "Hi Ana!");
   await shot("card");
   const text = await run("document.body.innerText");
@@ -111,6 +111,10 @@ try {
   // 4. Sign out, then sign in with a wrong password (neutral message) and the right one.
   await run(`document.getElementById("sign-out").click()`);
   await until(`!document.getElementById("sign-in").hidden`, "sign-in form");
+  await type("phone", "851234567"); await type("password", "whatever-password");
+  await run(`document.getElementById("sign-in-submit").click()`);
+  await until(`!document.getElementById("sign-in-error").hidden`, "format message");
+  check("a number without its 0 is told how to write it", /should start with 0: try 0851234567/.test(await run(`document.getElementById("sign-in-error").textContent`)));
   await type("phone", "085 123 4567"); await type("password", "wrong-password");
   await run(`document.getElementById("sign-in-submit").click()`);
   await until(`!document.getElementById("sign-in-error").hidden`, "sign-in error");

@@ -434,7 +434,7 @@ Every date shown or typed anywhere in the admin is **dd/mm/yyyy** (27/12/2026), 
 
 1. Deploy the **functions** (`npx firebase deploy --only functions`; the first time it enables some Google APIs, Blaze is already on), the **Firestore rules** (adds `access`), and **hosting** (the two pages and the admin panel). The admin's Loyalty tab reads the `access` list: if the rules are not published yet it still works (the list is optional), it just shows no access state.
 2. In the Firebase console: Authentication > Settings > turn **email enumeration protection** on and set the **password policy** to at least 8 characters. Add a **budget alert** (Billing). Optional: App Check.
-3. **Before inviting real clients:** update the privacy notice (what is kept: name, number, stamp dates, the hidden sign-in account; how to be forgotten = Delete this client removes the account too) and turn on `SITE.showLoyaltySection` with a "My card" button.
+3. **Before inviting real clients:** update the privacy notice (what is kept: name, number, stamp dates, the hidden sign-in account; how to be forgotten = Delete this client removes the account too) (**done 28 Dec in the code, awaiting deploy:** `SITE.showLoyaltySection` is on; the header has a **My card** link (desktop and burger menu), and the Loyalty section has a "Check your stamps online" box with a **Sign in to My card** button; the burger menu now starts below 1000px wide so the longer menu fits.) The privacy notice is still to do.
 4. Rehearse with one person first (Everson): add him as a client with his mobile number, Send access code, open the link on his phone, choose a password, see My card; then set him to Ignored or delete him.
 
 ### Tests of this phase

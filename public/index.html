@@ -93,6 +93,7 @@
         <a class="hover:text-plum-500" href="#results" data-results-link hidden>Results</a>
         <a class="hover:text-plum-500" href="#gift-cards">Gift cards</a>
         <a class="hover:text-plum-500" href="#loyalty" data-loyalty-link hidden>Loyalty</a>
+        <a class="rounded-full border border-plum-300 px-3.5 py-1.5 text-plum-900 transition hover:bg-plum-100" href="card.html" data-loyalty-link hidden>My card</a>
         <a class="hover:text-plum-500" href="#reviews">Reviews</a>
         <a class="hover:text-plum-500" href="#contact">Contact</a>
       </nav>
@@ -129,6 +130,7 @@
         <li data-results-link hidden><a class="flex min-h-[3.25rem] items-center border-b border-blush-300/60 font-display text-2xl font-medium text-plum-900" href="#results">Results</a></li>
         <li><a class="flex min-h-[3.25rem] items-center border-b border-blush-300/60 font-display text-2xl font-medium text-plum-900" href="#gift-cards">Gift cards</a></li>
         <li data-loyalty-link hidden><a class="flex min-h-[3.25rem] items-center border-b border-blush-300/60 font-display text-2xl font-medium text-plum-900" href="#loyalty">Loyalty</a></li>
+        <li data-loyalty-link hidden><a class="flex min-h-[3.25rem] items-center border-b border-blush-300/60 font-display text-2xl font-medium text-plum-900" href="card.html">My card</a></li>
         <li><a class="flex min-h-[3.25rem] items-center border-b border-blush-300/60 font-display text-2xl font-medium text-plum-900" href="#reviews">Reviews</a></li>
         <li><a class="flex min-h-[3.25rem] items-center font-display text-2xl font-medium text-plum-900" href="#contact">Contact</a></li>
       </ul>
@@ -154,7 +156,7 @@
             A quiet, tranquil studio focused on expert brow design, high-end facial treatments and precision waxing and threading. Be your best version.
           </p>
           <div class="mt-9 flex flex-col gap-3 xs:flex-row xs:flex-wrap">
-            <a data-book href="https://www.fresha.com/en-GB/a/jessica-rossi-beauty-dublin-eustace-street-26-otlpp5u4/booking?entryPoint=venue_see_all_services" target="_blank" rel="noopener noreferrer" class="btn btn-light [text-shadow:none] !px-8 !py-4 text-base">Book on Fresha<span class="sr-only"> (opens in a new tab)</span></a>
+            <a href="card.html" data-loyalty-link hidden class="btn btn-light [text-shadow:none] !px-8 !py-4 text-base">My loyalty card</a>
             <a href="#results" id="hero-results-cta" class="btn border border-blush-200/70 [text-shadow:none] !px-8 !py-4 text-base text-white hover:bg-white/10" hidden>See the results</a>
             <a href="#services" class="btn border border-blush-200/70 [text-shadow:none] !px-8 !py-4 text-base text-white hover:bg-white/10">View services &amp; prices</a>
           </div>
@@ -408,8 +410,14 @@
           </li>
         </ol>
 
-        <div class="mt-12 flex flex-col items-center justify-center gap-3 xs:flex-row">
-          <a id="loyalty-whatsapp" href="https://wa.me/353830110511" target="_blank" rel="noopener noreferrer" class="btn btn-light">Ask about the loyalty card<span class="sr-only"> (opens WhatsApp in a new tab)</span></a>
+        <div class="mx-auto mt-12 max-w-2xl rounded-3xl border border-blush-300/40 bg-white/5 p-6 text-center sm:p-8">
+          <h3 class="font-display text-2xl font-semibold text-white">Check your stamps online</h3>
+          <p class="mt-2">Already collecting stamps? Sign in to <strong>My card</strong> with your mobile number and your password to see your cards any time. New to it? Ask Jessica for access: she sends you a link on WhatsApp and you choose your own password.</p>
+          <a href="card.html" class="btn btn-light mt-5">Sign in to My card</a>
+        </div>
+
+        <div class="mt-8 flex flex-col items-center justify-center gap-3 xs:flex-row">
+          <a id="loyalty-whatsapp" href="https://wa.me/353830110511" target="_blank" rel="noopener noreferrer" class="btn btn-light">Ask about the loyalty card or access<span class="sr-only"> (opens WhatsApp in a new tab)</span></a>
           <a data-book href="https://www.fresha.com/en-GB/a/jessica-rossi-beauty-dublin-eustace-street-26-otlpp5u4/booking?entryPoint=venue_see_all_services" target="_blank" rel="noopener noreferrer" class="btn btn-outline-light">Book on Fresha<span class="sr-only"> (opens in a new tab)</span></a>
         </div>
       </div>

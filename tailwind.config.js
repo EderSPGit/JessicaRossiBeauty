@@ -9,7 +9,7 @@ module.exports = {
       xs: "400px",
       sm: "640px",
       md: "768px",
-      nav: "850px", // the header shows the full menu from here; below it, the burger button (also read by setupNav() in main.js)
+      nav: "1000px", // the header shows the full menu from here; below it, the burger button (also read by setupNav() in main.js)
       lg: "1024px",
       xl: "1280px",
       "2xl": "1536px",

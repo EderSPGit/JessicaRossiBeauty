@@ -29,6 +29,7 @@ import { setupWhatsAppWidget } from "./components/whatsapp-widget.js";
 import { renderVacation } from "./sections/vacation.js";
 import { renderGoogleStats } from "./sections/google-stats.js";
 import { initLoyalty } from "./sections/loyalty.js";
+import { holdHashTarget } from "./components/hash-anchor.js";
 import { setupThemeSwitch } from "./components/theme-switch.js";
 import { setupHeaderAutohide } from "./components/header-autohide.js";
 import { setupBackToTop } from "./components/back-to-top.js";
@@ -469,10 +470,10 @@ function renderGoogleBanner() {
 }
 
 /* ------------------------------------------------------------------ */
-/* Header: burger menu below 850px                                     */
+/* Header: burger menu below 1000px                                     */
 /* ------------------------------------------------------------------ */
 
-const NAV_BREAKPOINT = "(min-width: 850px)"; // the `nav` screen in tailwind.config.js: from here the header shows the full menu instead of the burger
+const NAV_BREAKPOINT = "(min-width: 1000px)"; // the `nav` screen in tailwind.config.js: from here the header shows the full menu instead of the burger
 
 function setupNav() {
   const header = $("#site-header");
@@ -617,6 +618,7 @@ function init() {
   const onLocalhost = LOCAL_HOSTS.has(location.hostname);
   if (onLocalhost && !SITE.showLoyaltySection) console.info("[JRB] The Loyalty card section is visible on this computer only. Set SITE.showLoyaltySection to true in site-config.js to publish it.");
   initLoyalty({ whatsappUrl: whatsappLink(WHATSAPP_MESSAGES.loyalty), visible: SITE.showLoyaltySection || onLocalhost });
+  holdHashTarget(); // a link such as index.html#loyalty stays on its section while the page above it finishes loading
   start();
 }
 

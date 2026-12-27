@@ -10,6 +10,26 @@ export const FUNCTIONS_REGION = "europe-west1"; // must match setGlobalOptions i
 /** What the page says when anything about signing in or choosing a password fails: it never says whether a number is registered. */
 export const SIGN_IN_FAILED = "We couldn't sign you in. Check your number and password, or ask Jessica on WhatsApp.";
 
+/**
+ * "" when what was typed is a number we can use; otherwise a sentence that says how to write it. It only looks at HOW the number is
+ * written (never whether anybody has it), so it can be specific without telling anything about who has access.
+ * A number needs its 0 at the start (085 123 4567) or its country code (+353 85 123 4567); without either the country is a guess.
+ */
+export function phoneProblem(raw) {
+  const text = String(raw ?? "").trim();
+  if (!text) return "Please type your mobile number.";
+  const digits = text.replace(/\D/g, "");
+  const example = "For example 085 123 4567, or with the country code: +353 85 123 4567.";
+  if (/^[1-9]/.test(digits) && !text.startsWith("+") && digits.length === 9 && digits.startsWith("8")) {
+    return `Your number should start with 0: try 0${digits}. ${example}`;
+  }
+  const known = text.startsWith("+") || digits.startsWith("0") || digits.startsWith("353") || digits.startsWith("55");
+  const phone = known ? normalizePhone(text) : null;
+  if (!phone) return `That doesn't look like a mobile number. ${example}`;
+  if (phone.landline) return "That looks like a landline. Please use your mobile number (the one on WhatsApp).";
+  return "";
+}
+
 /** "085 123 4567" -> "353851234567@clients.jessicarossibeauty.com", or "" when it is not a usable mobile number. */
 export function phoneToEmail(raw) {
   const phone = normalizePhone(raw);
