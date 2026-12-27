@@ -246,6 +246,16 @@ setTimeout(async () => {
       loyalty.ctx.go("history"); await wait(100);
       typeInto($('input[aria-label="A note for the history"]'), "Test clicks on 27/12, ignore them"); clickText("Add note"); await wait(200);
       await check("a note becomes its own History line", () => (store.data.activity.some((a) => a.type === "note" && a.text === "Test clicks on 27/12, ignore them") && /Test clicks on 27\/12, ignore them/.test(text())), () => JSON.stringify(store.data.activity.slice(0, 2)));
+      const noteRow = () => [...document.querySelectorAll("#ly-root li")].find((li) => li.textContent.includes("Test clicks on 27/12") || li.textContent.includes("Test clicks, now explained"));
+      await check("a note has Edit and Delete, a line the system wrote has neither", () => (!![...noteRow().querySelectorAll("button")].find((b) => b.textContent === "Edit") && ![...document.querySelectorAll("#ly-root li")].some((li) => !li.textContent.includes("Note") && /\bEdit\b|\bDelete\b/.test(li.textContent))), () => document.querySelector("#ly-root ul").textContent.slice(0, 300));
+      clickText("Edit", noteRow()); await wait(80);
+      typeInto($('input[aria-label="Edit the note"]'), "Test clicks, now explained"); clickText("Save", noteRow()); await wait(150);
+      await check("editing a note changes its text and marks it edited", () => (store.data.activity.some((a) => a.type === "note" && a.text === "Test clicks, now explained" && a.editedAt) && /Test clicks, now explained/.test(text()) && /\(edited /.test(text()) && !store.data.activity.some((a) => a.text === "Test clicks on 27/12, ignore them")));
+      clickText("Edit", noteRow()); await wait(80); clickText("Cancel", noteRow()); await wait(80);
+      await check("Cancel leaves the note as it was", () => (store.data.activity.some((a) => a.text === "Test clicks, now explained") && !$('input[aria-label="Edit the note"]')));
+      clickText("Delete", noteRow()); await wait(100);
+      for (let i = 0; i < 10 && $("dialog") && store.data.activity.some((a) => a.text === "Test clicks, now explained"); i += 1) { clickText("Delete", $("dialog")); await wait(100); }
+      await check("deleting a note removes it from the History", () => (!store.data.activity.some((a) => a.text === "Test clicks, now explained") && !/Test clicks, now explained/.test(text())));
       await check("History screen lists the lines, newest first", () => (/Merged 2 records of Merge Twin/.test(text()) && text().indexOf("Merged 2 records") < text().indexOf("Stamp added (added by hand)")));
       typeInto($('input[aria-label="Search the history"]'), "twin"); await wait(100);
       await check("History search by name", () => (/Merge Twin/.test(text()) && !/Duda/.test(text())), () => text().slice(0, 400));
@@ -317,6 +327,25 @@ setTimeout(async () => {
       await check("a card opened from Clients still goes back to All clients", () => (!!btn("‹ All clients") && !btn("‹ Back to Stamp now")));
       loyalty.ctx.go("history"); await wait(100);
       await check("History from its own tab has no way back to Stamp now", () => (!btn("‹ Back to Stamp now")));
+
+      // --- the client list can be sorted
+      loyalty.ctx.go("clients"); await wait(100);
+      const sortBox = $("#ly-sort");
+      const rowNames = () => [...document.querySelectorAll("#ly-root .divide-y > button")].map((r) => r.querySelector("span.font-medium")?.textContent);
+      const list = sortBox.parentElement.parentElement.querySelector(".divide-y");
+      const sortBy = async (key) => { sortBox.value = key; sortBox.dispatchEvent(new Event("change", { bubbles: true })); await wait(80); };
+      await check("the list starts in name order and has a Sort by menu", () => (!!sortBox && sortBox.value === "name" && /Sort by/.test(text()) && rowNames().join("|") === [...rowNames()].sort((x, y) => x.localeCompare(y, "en")).join("|")), () => rowNames().join("|"));
+      const alphabetical = rowNames();
+      for (const key of ["close", "soon", "total", "recent", "away", "newest", "oldest"]) {
+        await sortBy(key);
+        await check(`sort "${key}" lists the same clients`, () => (rowNames().length === alphabetical.length && [...rowNames()].sort().join("|") === [...alphabetical].sort().join("|")), () => rowNames().join("|"));
+      }
+      await sortBy("total");
+      await check("most stamps first, with a line saying so", () => (/\d+ stamps? in total/.test(list.textContent)), () => list.textContent.slice(0, 300));
+      await sortBy("close");
+      await check("closest to a free visit shows how many paid visits are left", () => (/paid visits? before the free one|next visit is free/i.test(list.textContent)), () => list.textContent.slice(0, 300));
+      await sortBy("name");
+      await check("back to name order, the extra lines are gone", () => (!/\d+ stamps? in total|paid visits? before/.test(list.textContent)));
     } catch (e) { out.push("ERROR " + e.message + " " + e.stack); }
     document.body.append(Object.assign(document.createElement("pre"), { id: "out", textContent: out.join("\n") }));
   }

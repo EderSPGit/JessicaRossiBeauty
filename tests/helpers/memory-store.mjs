@@ -18,6 +18,7 @@ export function createMemoryStore({ clients = [], visits = [], dismissals = [], 
       return () => listeners.delete(onChange);
     },
     async logActivity(type, text) { data.activity.unshift({ id: nextId("a"), type, text, createdAt: new Date() }); emit(); },
+    async updateNote(id, text) { const line = data.activity.find((entry) => entry.id === id && entry.type === "note"); if (!line) throw Object.assign(new Error("not a note"), { code: "permission-denied" }); line.text = text; line.editedAt = new Date(); emit(); },
     async deleteActivity(ids) { data.activity = data.activity.filter((entry) => !ids.includes(entry.id)); emit(); },
     async addClient({ name, phones = [], status = "client", freshaNames, note }) {
       const id = nextId("k");

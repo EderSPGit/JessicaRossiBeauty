@@ -138,7 +138,7 @@ export function createHistoryView(ctx, presetQuery = "") {
   const list = h("ul", { class: "mt-4 divide-y divide-blush-200 overflow-hidden rounded-2xl border border-blush-300 text-sm" });
   const empty = h("p", { class: "mt-4 rounded-2xl border border-dashed border-plum-300 p-5 text-sm text-plum-700", hidden: true });
   const more = h("p", { class: "mt-3 text-sm text-plum-700", hidden: true });
-  // a note is a line of its own (what a note says about the past is never edited into an old line)
+  // a note is a line of its own; Jessica's notes can be edited and deleted, the lines the system wrote cannot be edited
   const noteInput = h("input", { class: "field", type: "text", maxlength: 500, autocomplete: "off", placeholder: "Write a note, for example: test clicks, ignore", "aria-label": "A note for the history" });
   const noteButton = h("button", { type: "button", class: "btn btn-ghost" }, "Add note");
   noteButton.addEventListener("click", async () => {
@@ -148,6 +148,42 @@ export function createHistoryView(ctx, presetQuery = "") {
     if (ok) noteInput.value = "";
   });
 
+  let editingId = null; // the note being edited, if any
+  let editText = "";
+
+  const smallButton = (label, onClick, extra = "") => h("button", { type: "button", class: `rounded-full border border-plum-300 px-3 py-1 text-xs font-medium text-plum-800 transition hover:bg-plum-100 ${extra}`, onClick }, label);
+
+  async function saveEdit(entry, button) {
+    const text = editText.trim();
+    if (!text) return ctx.toast("A note cannot be empty. Use Delete to remove it.", "error");
+    const ok = await ctx.busy(button, "Saving…", () => ctx.store.updateNote(entry.id, text));
+    if (ok) { editingId = null; update(); }
+  }
+
+  async function removeNote(entry) {
+    const sure = await ctx.confirmDialog({ title: "Delete this note?", message: `"${entry.text.length > 160 ? `${entry.text.slice(0, 160)}…` : entry.text}" will be removed from the History for good.`, confirmLabel: "Delete", danger: true });
+    if (!sure) return;
+    try { await ctx.store.deleteActivity([entry.id]); ctx.toast("Note deleted."); } catch (error) { console.error(error); ctx.toast("Could not delete the note. Please try again.", "error"); }
+  }
+
+  function textCell(entry) {
+    const classes = "min-w-0 basis-full break-words text-plum-900 sm:flex-1 sm:basis-0";
+    if (entry.type !== "note") return h("span", { class: classes }, entry.text);
+    if (editingId === entry.id) {
+      const input = h("input", { class: "field", type: "text", maxlength: 500, autocomplete: "off", value: editText, "aria-label": "Edit the note", onInput: (event) => { editText = event.target.value; } });
+      const save = smallButton("Save", () => saveEdit(entry, save), "border-plum-700 bg-plum-700 !text-blush-50 hover:!bg-plum-800");
+      input.addEventListener("keydown", (event) => { if (event.key === "Enter") { event.preventDefault(); save.click(); } else if (event.key === "Escape") { editingId = null; update(); } });
+      queueMicrotask(() => { input.focus(); input.setSelectionRange(input.value.length, input.value.length); });
+      return h("span", { class: classes }, input, h("span", { class: "mt-2 flex gap-2" }, save, smallButton("Cancel", () => { editingId = null; update(); })));
+    }
+    const edited = toDate(entry.editedAt);
+    return h("span", { class: classes },
+      entry.text, edited ? h("span", { class: "ml-2 text-xs text-plum-600" }, `(edited ${fmtMoment(edited)})`) : [],
+      h("span", { class: "mt-2 flex gap-2" },
+        smallButton("Edit", () => { editingId = entry.id; editText = entry.text; update(); }),
+        smallButton("Delete", () => removeNote(entry))));
+  }
+
   function update() {
     const words = searchWords(query);
     const digits = query.replace(/\D/g, "");
@@ -155,9 +191,9 @@ export function createHistoryView(ctx, presetQuery = "") {
     list.replaceChildren(...rows.map((entry) => {
       const at = toDate(entry.createdAt);
       return h("li", { class: "flex flex-wrap items-start gap-x-3 gap-y-1 bg-white px-4 py-3" },
-        h("span", { class: "w-36 shrink-0 text-plum-700" }, at ? fmtMoment(at) : "just now"),
+        h("span", { class: "shrink-0 text-plum-700 sm:w-36" }, at ? fmtMoment(at) : "just now"),
         h("span", { class: "shrink-0" }, chip(TYPE_LABEL[entry.type] ?? entry.type, "plain")),
-        h("span", { class: "min-w-0 flex-1 text-plum-900" }, entry.text));
+        textCell(entry));
     }));
     list.hidden = rows.length === 0;
     empty.hidden = rows.length > 0;

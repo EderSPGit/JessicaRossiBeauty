@@ -203,6 +203,7 @@ function boot() {
     $("#user-email").textContent = user.email || "";
     show("app");
     listen();
+    selectTab(tabs[0]); // Loyalty is the first tab and the one Jessica uses most: it opens by itself (and starts loading its data)
   });
 
   const AUTH_MESSAGES = {

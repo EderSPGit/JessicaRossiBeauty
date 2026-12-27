@@ -2,8 +2,10 @@
 // Invented data only.
 import test, { before, after, beforeEach } from "node:test";
 import fs from "node:fs";
+import assert from "node:assert/strict";
 import { initializeTestEnvironment, assertFails, assertSucceeds } from "@firebase/rules-unit-testing";
-import { doc, setDoc, getDoc, updateDoc, deleteDoc, serverTimestamp } from "firebase/firestore";
+import { doc, setDoc, getDoc, updateDoc, deleteDoc, serverTimestamp, writeBatch } from "firebase/firestore";
+import { chunkByClient } from "../../public/assets/js/lib/loyalty-store.js";
 
 let env;
 const admin = () => env.authenticatedContext("admin-uid").firestore();
@@ -81,6 +83,18 @@ test("visits: only for a client that exists", async () => {
   await assertFails(setDoc(doc(admin(), "visits", "ghost_eyebrow_2026-12-20"), visit({ clientId: "ghost" })));
 });
 
+test("visits: a big upload is saved in groups, because one batched save may look up only 20 documents", async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    for (let i = 0; i < 30; i += 1) await setDoc(doc(ctx.firestore(), "clients", `k${i}`), { name: `Client ${i}`, freshaNames: [`Client ${i}`], phones: [], status: "client" });
+  });
+  const stamps = Array.from({ length: 30 }, (_, i) => ({ id: `k${i}_eyebrow_2026-12-20`, data: visit({ clientId: `k${i}`, source: "import" }) }));
+  const db = admin();
+  const save = async (group) => { const batch = writeBatch(db); for (const s of group) batch.set(doc(db, "visits", s.id), s.data); await batch.commit(); };
+  await assertFails(save(stamps), "30 different clients in one batch go over the limit of lookups (this was the real upload's failure)");
+  for (const group of chunkByClient(stamps, (s) => s.data.clientId)) await assertSucceeds(save(group));
+  await assertSucceeds(getDoc(doc(admin(), "visits", "k29_eyebrow_2026-12-20")));
+});
+
 test("visits: paper stamps may have no date and any id; they cannot pretend to be something else", async () => {
   const db = admin();
   await assertSucceeds(setDoc(doc(db, "visits", "random1"), visit({ source: "paper", date: "" })));
@@ -138,6 +152,21 @@ test("activity: history lines are private, validated, written once", async () =>
   await assertFails(getDoc(doc(stranger(), "activity", "a1")));
   await assertFails(setDoc(doc(anon(), "activity", "a3"), line));
   await assertSucceeds(deleteDoc(doc(admin(), "activity", "a1")));
+});
+
+test("activity: Jessica's own notes can be edited and deleted; the other lines cannot be edited", async () => {
+  const db = admin();
+  await assertSucceeds(setDoc(doc(db, "activity", "n1"), { type: "note", text: "remember to call Ana", createdAt: serverTimestamp() }));
+  await assertSucceeds(setDoc(doc(db, "activity", "m1"), { type: "merge", text: "Merged two records of Bia Beta", createdAt: serverTimestamp() }));
+  await assertSucceeds(updateDoc(doc(db, "activity", "n1"), { text: "called Ana, all good", editedAt: serverTimestamp() }));
+  assert.equal((await getDoc(doc(db, "activity", "n1"))).data().text, "called Ana, all good");
+  await assertFails(updateDoc(doc(db, "activity", "n1"), { text: "" }), "a note cannot be emptied");
+  await assertFails(updateDoc(doc(db, "activity", "n1"), { type: "merge" }), "a note cannot turn into a system line");
+  await assertFails(updateDoc(doc(db, "activity", "n1"), { createdAt: new Date("2020-01-01") }), "the date of a note is fixed");
+  await assertFails(updateDoc(doc(db, "activity", "n1"), { extra: 1 }));
+  await assertFails(updateDoc(doc(db, "activity", "m1"), { text: "changed", editedAt: serverTimestamp() }), "system lines are never edited");
+  await assertFails(updateDoc(doc(stranger(), "activity", "n1"), { text: "hacked" }));
+  await assertSucceeds(deleteDoc(doc(db, "activity", "n1")));
 });
 
 test("settings/loyalty: only valid settings, only for admins", async () => {

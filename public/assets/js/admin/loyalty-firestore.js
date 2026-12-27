@@ -7,7 +7,7 @@
 import {
   collection, doc, setDoc, updateDoc, writeBatch, onSnapshot, serverTimestamp, Timestamp, query, orderBy, limit,
 } from "https://www.gstatic.com/firebasejs/12.14.0/firebase-firestore.js";
-import { visitId, pendingId } from "../lib/loyalty-store.js";
+import { visitId, pendingId, chunkByClient } from "../lib/loyalty-store.js";
 
 export const DEFAULT_SETTINGS = { since: "2026-08-01", serviceCards: {}, nameLinks: {} };
 export const ACTIVITY_LIMIT = 300; // the History screen shows the latest lines
@@ -21,6 +21,15 @@ export function createFirestoreStore({ db }) {
     for (let start = 0; start < items.length; start += BATCH) {
       const batch = writeBatch(db);
       items.slice(start, start + BATCH).forEach((item) => apply(batch, item));
+      await batch.commit();
+    }
+  }
+
+  /** The same for stamps: a batch may touch only a few different clients (see chunkByClient), or Firestore refuses the whole save. */
+  async function stampsInBatches(stamps, apply) {
+    for (const group of chunkByClient(stamps, (stamp) => stamp.clientId, { maxItems: BATCH })) {
+      const batch = writeBatch(db);
+      group.forEach((stamp) => apply(batch, stamp));
       await batch.commit();
     }
   }
@@ -52,7 +61,12 @@ export function createFirestoreStore({ db }) {
       await setDoc(doc(collection(db, "activity")), { type, text: String(text).slice(0, 600), createdAt: serverTimestamp() });
     },
 
-    /** Removes History lines (ids): used when a person asks to be forgotten. */
+    /** Changes the text of a NOTE (a line Jessica wrote herself). The other History lines are never edited (the rules refuse). */
+    async updateNote(id, text) {
+      await updateDoc(doc(db, "activity", id), { text: String(text).slice(0, 600), editedAt: serverTimestamp() });
+    },
+
+    /** Removes History lines (ids): used when a person asks to be forgotten, or Jessica deletes one of her notes. */
     async deleteActivity(ids) {
       await inBatches(ids, (batch, id) => batch.delete(doc(db, "activity", id)));
     },
@@ -180,7 +194,7 @@ export function createFirestoreStore({ db }) {
     async importStamps({ stamps, promote = [], lastImport, pending = [], settledRefs = [], leaveOut = [], giveBack = [] }) {
       // the "Give stamp" / "Don't stamp" choices made in the preview are stored only now, together with the stamps
       await inBatches(giveBack, (batch, id) => batch.delete(doc(db, "dismissals", id)));
-      await inBatches(stamps, (batch, stamp) => batch.set(doc(db, "visits", stamp.id), stripEmpty({
+      await stampsInBatches(stamps, (batch, stamp) => batch.set(doc(db, "visits", stamp.id), stripEmpty({
         clientId: stamp.clientId, kind: stamp.kind, date: stamp.date, source: "import", refs: stamp.refs?.length ? stamp.refs.slice(0, 10) : undefined, createdAt: serverTimestamp(),
       })));
       await inBatches(promote, (batch, clientId) => batch.update(doc(db, "clients", clientId), { status: "client", updatedAt: serverTimestamp() }));

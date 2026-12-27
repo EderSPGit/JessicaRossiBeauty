@@ -1,7 +1,7 @@
 // Tests for how stored stamps become cards. All data is invented.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { numberStamps, summarizeKind, summarizeClient, stateForImport, checkStamp, previewStamp, priceWarnings, placeNew, findLookalikes, visitId, visitKey } from "../public/assets/js/lib/loyalty-store.js";
+import { numberStamps, summarizeKind, summarizeClient, stateForImport, checkStamp, previewStamp, priceWarnings, placeNew, findLookalikes, visitId, visitKey, chunkByClient } from "../public/assets/js/lib/loyalty-store.js";
 import { importAppointments } from "../public/assets/js/lib/loyalty-import.js";
 
 const stamp = (n, extra = {}) => ({ id: `s${n}`, clientId: "c1", kind: "eyebrow", date: `2026-12-${String(n).padStart(2, "0")}`, source: "manual", ...extra });
@@ -143,4 +143,18 @@ test("look-alikes: a new stamp near a stamp added by hand (no Fresha reference) 
   assert.equal(findLookalikes([byHand], [{ ...fresha, kind: "waxing" }]).length, 0, "another card");
   assert.equal(findLookalikes([byHand], [{ ...fresha, clientId: "c2" }]).length, 0, "another client");
   assert.equal(findLookalikes([{ ...byHand, date: "", source: "paper" }], [fresha]).length, 0, "paper stamps without a date never match");
+});
+
+test("batches of stamps: few different clients per batch (Firestore allows 20 lookups in one batched save)", () => {
+  const many = Array.from({ length: 60 }, (_, i) => ({ id: `s${i}`, clientId: `c${i % 40}` })); // 40 different clients, in turn
+  const groups = chunkByClient(many, (item) => item.clientId);
+  assert.equal(groups.flat().length, 60, "every stamp is in exactly one group");
+  assert.deepEqual([...new Set(groups.flat().map((item) => item.id))].length, 60);
+  for (const group of groups) assert.ok(new Set(group.map((item) => item.clientId)).size <= 15, "at most 15 clients in a group");
+  assert.ok(groups.length >= 3, "40 clients need at least 3 groups of 15");
+  // one client with many stamps stays together (up to the size limit)
+  const one = Array.from({ length: 30 }, (_, i) => ({ id: `t${i}`, clientId: "solo" }));
+  assert.equal(chunkByClient(one, (item) => item.clientId).length, 1);
+  assert.equal(chunkByClient(one, (item) => item.clientId, { maxItems: 10 }).length, 3);
+  assert.deepEqual(chunkByClient([], (item) => item.clientId), []);
 });

@@ -68,6 +68,25 @@ export function summarizeClient(visits) {
  * `visits` are the stamps of ALL clients, whatever their source: a stamp added by hand or by a QR scan must stop the Fresha
  * upload from stamping the same visit again.
  */
+/**
+ * Splits `items` into groups that Firestore will accept as ONE batched save. The rule that creates a stamp looks the client up
+ * (exists(clients/<id>)), and a batched write may do only 20 such lookups in all (the admin check is one of them, and each
+ * different client is another). So a group holds at most `maxClients` different clients (and `maxItems` writes).
+ */
+export function chunkByClient(items, clientOf, { maxClients = 15, maxItems = 400 } = {}) {
+  const groups = [];
+  let group = [];
+  let clients = new Set();
+  for (const item of items) {
+    const id = clientOf(item);
+    if (group.length && (group.length >= maxItems || (!clients.has(id) && clients.size >= maxClients))) { groups.push(group); group = []; clients = new Set(); }
+    group.push(item);
+    clients.add(id);
+  }
+  if (group.length) groups.push(group);
+  return groups;
+}
+
 export function stateForImport(visits, dismissals = []) {
   const counts = {};
   const stampedVisits = [];

@@ -227,9 +227,10 @@ service cloud.firestore {
     }
 
     // activity/{id}: the History of the Loyalty tab, one line per decision ("Name remembered", "Records merged"...). Written
-    // once and never changed; the admin may delete lines (a request to be forgotten removes the lines that name the person).
+    // once and never changed, except the notes Jessica writes herself: she may edit those (text only). The admin may delete
+    // lines (a request to be forgotten removes the lines that name the person).
     function validActivity(data) {
-      return data.keys().hasOnly(["type", "text", "createdAt"])
+      return data.keys().hasOnly(["type", "text", "createdAt", "editedAt"])
         && data.type in ["client", "stamp", "choice", "upload", "merge", "settings", "note"]
         && isText(data.text, 1, 600);
     }
@@ -320,7 +321,10 @@ service cloud.firestore {
     match /activity/{activityId} {
       allow read: if isAdmin();
       allow create: if isAdmin() && validActivity(request.resource.data);
-      allow update: if false;
+      allow update: if isAdmin()
+        && resource.data.type == "note" && request.resource.data.type == "note"
+        && request.resource.data.createdAt == resource.data.createdAt
+        && validActivity(request.resource.data);
       allow delete: if isAdmin();
     }
 

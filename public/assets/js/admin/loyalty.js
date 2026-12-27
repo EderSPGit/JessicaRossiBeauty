@@ -11,6 +11,7 @@ import { h } from "../utils.js";
 import { searchWords, matchesWords } from "../lib/search.js";
 import { summarizeClient } from "../lib/loyalty-store.js";
 import { clientProblems, formatPhone, normalizePhone } from "../lib/loyalty-clients.js";
+import { SORTS, clientFacts, sortEntries, hintFor } from "../lib/loyalty-sort.js";
 import { fmtDate, chip, problemChips, progressText, STATUS_LABEL, panel, heading, errorBox, showError } from "./loyalty-ui.js";
 import { toDate } from "./loyalty-firestore.js";
 import { createClientView } from "./loyalty-client.js";
@@ -20,7 +21,7 @@ import { createStampView } from "./loyalty-stamp.js";
 import { createHistoryView, withHistory } from "./loyalty-history.js";
 import { countDecisions } from "./loyalty-preview.js";
 
-const MAX_ROWS = 100;
+const MAX_ROWS = 300;
 
 export function initLoyaltyAdmin({ root, store, todayIso, toast, busy, confirmDialog, ownPhones = [] }) {
   const state = { clients: [], visits: [], dismissals: [], pending: [], activity: [], settings: { since: "2026-08-01", serviceCards: {}, nameLinks: {} }, ready: false, byClient: new Map(), clientById: new Map() };
@@ -42,7 +43,7 @@ export function initLoyaltyAdmin({ root, store, todayIso, toast, busy, confirmDi
     nav.replaceChildren(...NAV.map(([name, baseLabel]) => [name, name === "pending" && decisions ? `${baseLabel} (${decisions})` : baseLabel]).map(([name, label]) => h("button", {
       type: "button",
       "aria-pressed": String(current?.name === name || (name === "clients" && current?.name === "client")),
-      class: "rounded-full border px-4 py-2 text-sm font-medium transition aria-pressed:border-plum-700 aria-pressed:bg-plum-700 aria-pressed:text-blush-50 border-plum-300 text-plum-800 hover:bg-plum-100",
+      class: "grow rounded-full border px-4 py-2 text-center text-sm font-medium transition aria-pressed:border-plum-700 aria-pressed:bg-plum-700 aria-pressed:text-blush-50 border-plum-300 text-plum-800 hover:bg-plum-100",
       onClick: () => { origin = null; show(name); },
     }, label)));
   }
@@ -115,12 +116,17 @@ function createClientsView(ctx) {
   const { state } = ctx;
   let query = "";
   let filter = "clients";
+  let sortKey = "name";
+  let facts = new Map(); // id -> what the stamps say about the client, worked out in update()
 
   const search = h("input", {
     class: "field", type: "search", autocomplete: "off", placeholder: "Search by name or phone number", "aria-label": "Search clients",
     onInput: (event) => { query = event.target.value; update(); },
   });
-  const filters = h("div", { class: "mt-4 flex flex-wrap gap-2", role: "group", "aria-label": "Which records to show" });
+  const filters = h("div", { class: "mt-4 flex flex-wrap gap-1.5", role: "group", "aria-label": "Which records to show" });
+  const sortSelect = h("select", { class: "field !w-auto min-w-[14rem]", id: "ly-sort", onChange: (event) => { sortKey = event.target.value; update(); } },
+    SORTS.map(([key, label]) => h("option", { value: key }, label)));
+  const sortRow = h("div", { class: "mt-3 flex flex-wrap items-center gap-2 text-sm text-plum-800" }, h("label", { for: "ly-sort" }, "Sort by"), sortSelect);
   const list = h("div", { class: "mt-4 divide-y divide-blush-200 overflow-hidden rounded-2xl border border-blush-300" });
   const more = h("p", { class: "mt-3 text-sm text-plum-700", hidden: true });
   const empty = h("p", { class: "mt-4 rounded-2xl border border-dashed border-plum-300 p-5 text-sm text-plum-700", hidden: true });
@@ -160,6 +166,7 @@ function createClientsView(ctx) {
     const visits = state.byClient.get(client.id) ?? [];
     const summary = summarizeClient(visits);
     const phone = client.phones?.[0];
+    const hint = hintFor(sortKey, facts.get(client.id));
     const cards = Object.values(summary).filter((s) => s.total > 0);
     const free = cards.filter((s) => s.nextIsFree).map((s) => chip(`${s.kind === "eyebrow" ? "Eyebrow" : "Waxing"}: next is FREE`, "free"));
     return h("button", {
@@ -168,7 +175,8 @@ function createClientsView(ctx) {
     },
     h("span", { class: "min-w-0" },
       h("span", { class: "block truncate font-medium text-plum-900" }, client.name),
-      h("span", { class: "block text-sm text-plum-700" }, phone ? formatPhone(phone) : "No phone number")),
+      h("span", { class: "block text-sm text-plum-700" }, phone ? formatPhone(phone) : "No phone number"),
+      hint ? h("span", { class: "block text-sm text-plum-600" }, hint) : []),
     h("span", { class: "flex flex-wrap items-center gap-1.5" },
       cards.map((s) => chip(progressText(s))), free,
       client.status === "client" ? problemChips(clientProblems(client)) : [],
@@ -200,10 +208,11 @@ function createClientsView(ctx) {
   function update() {
     renderFreshness();
     const extras = new Map(state.clients.map((client) => [client.id, { problems: clientProblems(client), summary: summarizeClient(state.byClient.get(client.id) ?? []) }]));
+    facts = new Map(state.clients.map((client) => [client.id, clientFacts(state.byClient.get(client.id) ?? [], ctx.todayIso())]));
     const counts = Object.fromEntries(FILTERS.map(([key]) => [key, state.clients.filter((client) => inFilter(client, key, extras.get(client.id))).length]));
     filters.replaceChildren(...FILTERS.map(([key, label]) => h("button", {
       type: "button", "aria-pressed": String(filter === key),
-      class: "rounded-full border border-plum-300 px-3.5 py-1.5 text-sm text-plum-800 transition hover:bg-plum-100 aria-pressed:border-plum-700 aria-pressed:bg-plum-700 aria-pressed:text-blush-50",
+      class: "grow rounded-full border border-plum-300 px-3 py-1.5 text-center text-sm text-plum-800 transition hover:bg-plum-100 aria-pressed:border-plum-700 aria-pressed:bg-plum-700 aria-pressed:text-blush-50",
       onClick: () => { filter = key; update(); },
     }, `${label} (${counts[key]})`)));
 
@@ -217,12 +226,13 @@ function createClientsView(ctx) {
         return true; // a search looks at every record, whatever the filter
       }
       return inFilter(client, filter, extras.get(client.id));
-    }).sort((a, b) => a.name.localeCompare(b.name, "en"));
+    });
+    const ordered = sortEntries(matches.map((client) => ({ client, facts: facts.get(client.id) })), sortKey).map((entry) => entry.client);
 
-    list.replaceChildren(...matches.slice(0, MAX_ROWS).map(rowFor));
-    more.hidden = matches.length <= MAX_ROWS;
-    more.textContent = `Showing the first ${MAX_ROWS} of ${matches.length}. Type a name or number to narrow it down.`;
-    const none = matches.length === 0;
+    list.replaceChildren(...ordered.slice(0, MAX_ROWS).map(rowFor));
+    more.hidden = ordered.length <= MAX_ROWS;
+    more.textContent = `Showing the first ${MAX_ROWS} of ${ordered.length}. Type a name or number to narrow it down.`;
+    const none = ordered.length === 0;
     list.hidden = none;
     empty.hidden = !none;
     if (none) {
@@ -242,7 +252,7 @@ function createClientsView(ctx) {
       h("p", { class: "mt-1 text-sm text-plum-700" }, "A client has a loyalty card. Fresha's contacts stay in \"Contacts\" until they get a first stamp. A search looks at everybody."),
       freshness, addForm,
       h("div", { class: "mt-4" }, h("label", { class: "sr-only", for: "ly-search" }, "Search"), search),
-      filters, empty, list, more));
+      filters, sortRow, empty, list, more));
   search.id = "ly-search";
   return { el, update };
 }
