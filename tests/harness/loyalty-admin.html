@@ -277,6 +277,29 @@ setTimeout(async () => {
       await check("and written in the History", () => (said(/Backup downloaded \(everything\)/)));
       loyalty.ctx.go("clients"); await wait(100);
       await check("the backup reminder is gone", () => (!/No backup has been downloaded yet/.test(text())));
+
+      // --- Stamp now: the shortcut for the client who is here
+      const pressed = () => [...document.querySelectorAll('#ly-root button[aria-pressed="true"]')].map((b) => b.textContent);
+      loyalty.ctx.go("stamp"); await wait(100);
+      await check("Stamp now is a screen of its own, today's date is explained", () => (pressed().includes("Stamp now") && /Stamps are dated today, 27\/12\/2026/.test(text()) && document.activeElement === $('input[aria-label="Find the client to stamp"]')), () => pressed().join("|") + " | " + text().slice(0, 300));
+      const find = (q) => { typeInto($('input[aria-label="Find the client to stamp"]'), q); return wait(100); };
+      const rowOf = (name) => [...document.querySelectorAll("#ly-root div.rounded-2xl")].find((d) => d.querySelector("p.text-lg")?.textContent === name);
+      await find("bia");
+      await check("typing finds the client with a button for each card and Both", () => { const r = rowOf("Bia Beta Cliente"); const b = r ? [...r.querySelectorAll("button")].map((x) => x.textContent) : []; return b.some((t) => /^Eyebrow · /.test(t)) && b.some((t) => /^Waxing · /.test(t)) && b.includes("Both"); }, () => text().slice(0, 500));
+      clickText("Both", rowOf("Bia Beta Cliente")); await wait(250);
+      await check("Both stamps the two cards with today's date", () => (store.data.visits.some((x) => x.id === "k2_eyebrow_2026-12-27" && x.source === "manual") && store.data.visits.some((x) => x.id === "k2_waxing_2026-12-27")));
+      await check("the search is cleared and 'Stamped today' lists the client", () => ($('input[aria-label="Find the client to stamp"]').value === "" && /Stamped today \(1 client\)/.test(text()) && /Bia Beta Cliente · eyebrow, waxing/.test(text())), () => text().slice(0, 600));
+      await find("bia");
+      await check("a card already stamped today cannot be stamped twice", () => { const r = rowOf("Bia Beta Cliente"); const b = r ? [...r.querySelectorAll("button")].map((x) => x.textContent) : []; return /Eyebrow: stamped today/.test(r?.textContent ?? "") && !b.includes("Both") && !b.some((t) => /^Eyebrow · /.test(t)); }, () => text().slice(0, 500));
+      await find("3871110000");
+      await check("a phone number finds a contact", () => (!!rowOf("Duda Delta") && /becomes a client with the first stamp/.test(text())), () => text().slice(0, 400));
+      [...rowOf("Duda Delta").querySelectorAll("button")].find((b) => /^Waxing · /.test(b.textContent)).click(); await wait(250);
+      await check("the first stamp makes the contact a client", () => (store.data.visits.some((x) => x.id === "k4_waxing_2026-12-27") && store.data.clients.find((c) => c.id === "k4").status === "client"));
+      await find("jane");
+      await check("an ignored record is never offered", () => (!rowOf("Jane Doe") && /Nobody found/.test(text())), () => text().slice(0, 400));
+      await check("the History records each stamp", () => (said(/Stamp added \(added by hand\): Bia Beta Cliente, eyebrow card, 27\/12\/2026/) && said(/Stamp added \(added by hand\): Bia Beta Cliente, waxing card, 27\/12\/2026/)));
+      await find("");
+      await check("with nothing typed, recently stamped clients are listed", () => (/Recently stamped/.test(text()) && !!rowOf("Bia Beta Cliente")), () => text().slice(0, 400));
     } catch (e) { out.push("ERROR " + e.message + " " + e.stack); }
     document.body.append(Object.assign(document.createElement("pre"), { id: "out", textContent: out.join("\n") }));
   }

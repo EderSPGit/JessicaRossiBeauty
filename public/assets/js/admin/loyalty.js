@@ -1,4 +1,4 @@
-// Admin tab "Loyalty": clients and their cards, stamps added by hand, and the imports from Fresha.
+// Admin tab "Loyalty": the quick stamp for the client who is here now, clients and their cards, stamps added by hand, and the imports from Fresha.
 //
 // This file is the shell (the two buttons at the top, which screen is showing, the data kept in memory) and the client list.
 // The screens are in loyalty-client.js (one client) and loyalty-import.js (the Fresha uploads). Nothing here talks to
@@ -16,6 +16,7 @@ import { toDate } from "./loyalty-firestore.js";
 import { createClientView } from "./loyalty-client.js";
 import { createImportView } from "./loyalty-import.js";
 import { createPendingView } from "./loyalty-pending.js";
+import { createStampView } from "./loyalty-stamp.js";
 import { createHistoryView, withHistory } from "./loyalty-history.js";
 import { countDecisions } from "./loyalty-preview.js";
 
@@ -33,7 +34,7 @@ export function initLoyaltyAdmin({ root, store, todayIso, toast, busy, confirmDi
   root.replaceChildren(nav, body);
 
   let decisions = 0; // how many names and treatments wait for a decision
-  const NAV = [["clients", "Clients"], ["pending", "To decide"], ["import", "Import from Fresha"], ["history", "History"]];
+  const NAV = [["stamp", "Stamp now"], ["clients", "Clients"], ["pending", "To decide"], ["import", "Import from Fresha"], ["history", "History"]];
   function renderNav() {
     nav.replaceChildren(...NAV.map(([name, baseLabel]) => [name, name === "pending" && decisions ? `${baseLabel} (${decisions})` : baseLabel]).map(([name, label]) => h("button", {
       type: "button",
@@ -44,12 +45,13 @@ export function initLoyaltyAdmin({ root, store, todayIso, toast, busy, confirmDi
   }
 
   function show(name, arg) {
-    const view = name === "client" ? createClientView(ctx, arg) : name === "import" ? createImportView(ctx) : name === "pending" ? createPendingView(ctx) : name === "history" ? createHistoryView(ctx, arg) : createClientsView(ctx);
+    const view = name === "stamp" ? createStampView(ctx) : name === "client" ? createClientView(ctx, arg) : name === "import" ? createImportView(ctx) : name === "pending" ? createPendingView(ctx) : name === "history" ? createHistoryView(ctx, arg) : createClientsView(ctx);
     current = { name, arg, view };
     body.replaceChildren(view.el);
     renderNav();
     view.update();
-    if (name !== "clients") window.scrollTo({ top: root.getBoundingClientRect().top + window.scrollY - 100, behavior: "smooth" });
+    view.focus?.();
+    if (name !== "clients" && name !== "stamp") window.scrollTo({ top: root.getBoundingClientRect().top + window.scrollY - 100, behavior: "smooth" });
   }
 
   function receive(data) {
@@ -73,7 +75,7 @@ export function initLoyaltyAdmin({ root, store, todayIso, toast, busy, confirmDi
     ctx,
     start() {
       if (stop) return;
-      show("clients");
+      show("stamp");
       stop = store.listen(receive, (error) => {
         console.error(error);
         toast(error?.code === "permission-denied"
