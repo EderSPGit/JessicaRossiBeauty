@@ -7,6 +7,7 @@ import { h } from "./utils.js";
 import { useEmulatorsIfAsked } from "./lib/dev-emulators.js";
 import { whatsappLink, WHATSAPP_MESSAGES } from "./site-config.js";
 import { createLoyaltyCard } from "./components/loyalty-card.js";
+import { createCelebration } from "./components/celebration.js";
 import { createPasswordField } from "./components/password-field.js";
 import { CARD_KINDS } from "./lib/loyalty-card.js";
 import { phoneToEmail, phoneProblem, cardsFromResult, SIGN_IN_FAILED, FUNCTIONS_REGION, HIDDEN_DOMAIN, ASK_ACCESS_MESSAGE, ASK_RESET_MESSAGE } from "./lib/client-login.js";
@@ -34,9 +35,15 @@ const show = (name) => {
 const fail = (box, text) => { box.textContent = text; box.hidden = !text; };
 const fmt = (iso) => (iso ? iso.split("-").reverse().join("/") : "");
 
+const FREE_THING = { eyebrow: "eyebrow design", waxing: "waxing treatment" };
+const freeBanner = (kind, firstName) => createCelebration({
+  headline: `${firstName ? `Congratulations, ${firstName}! ` : "Congratulations! "}Your next ${FREE_THING[kind]} is FREE!`,
+  text: "You have earned it. Thank you for coming back to Jessica again and again. She can't wait to see you!",
+});
+
 function nextText(summary) {
   const stamps = `${summary.total} ${summary.total === 1 ? "stamp" : "stamps"} so far. `;
-  return stamps + (summary.nextIsFree ? "Your next visit is FREE!" : `${summary.paidBefore} more ${summary.paidBefore === 1 ? "visit" : "visits"}, then FREE.`);
+  return stamps + (summary.nextIsFree ? "" : `${summary.paidBefore} more ${summary.paidBefore === 1 ? "visit" : "visits"}, then FREE.`);
 }
 
 async function showCard() {
@@ -48,8 +55,9 @@ async function showCard() {
     $("cards").replaceChildren(...cardsFromResult(data).map(({ kind, card, summary }) => h("section", {},
       h("h2", { class: "font-display text-xl font-semibold text-plum-900" }, CARD_KINDS[kind].title),
       card
-        ? h("div", { class: "mt-3" }, createLoyaltyCard({ kind, stamps: card.stamps, label: `${CARD_KINDS[kind].title} with ${card.stamps.length} stamps` }))
+        ? h("div", { class: "mt-3" }, createLoyaltyCard({ kind, stamps: card.stamps, label: `${CARD_KINDS[kind].title} with ${card.stamps.length} stamps`, shadow: true, highlight: summary.nextIsFree && !card.full ? summary.nextCircle : null }))
         : h("p", { class: "mt-3 rounded-2xl border border-dashed border-plum-300 p-5 text-sm text-plum-700" }, "No stamps yet. Your card appears with your first stamp."),
+      summary.nextIsFree ? freeBanner(kind, data.firstName) : null,
       card && summary.cards.length > 1 ? h("p", { class: "mt-2 text-sm text-plum-700" }, `This is card ${card.number}. You have completed ${summary.cards.length - (card.full ? 0 : 1)} before it.`) : null,
       summary.total ? h("p", { class: "mt-2 text-sm font-medium text-plum-900" }, nextText(summary)) : null,
       card?.stamps.length ? h("p", { class: "mt-1 text-sm text-plum-700" }, `Last stamp: ${fmt([...card.stamps].reverse().find((s) => s.date)?.date) || "on a paper card"}`) : null)));

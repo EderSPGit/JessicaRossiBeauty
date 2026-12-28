@@ -50,11 +50,32 @@ module.exports = {
           "0%": { opacity: "0", transform: "translateY(14px)" },
           "100%": { opacity: "1", transform: "translateY(0)" },
         },
+        "pop-in": {
+          "0%": { opacity: "0", transform: "scale(0.9)" },
+          "70%": { opacity: "1", transform: "scale(1.03)" },
+          "100%": { opacity: "1", transform: "scale(1)" },
+        },
+        float: {
+          "0%, 100%": { transform: "translateY(0) rotate(-6deg)" },
+          "50%": { transform: "translateY(-8px) rotate(6deg)" },
+        },
+        shine: {
+          "0%": { transform: "translateX(-130%) skewX(-20deg)" },
+          "55%, 100%": { transform: "translateX(230%) skewX(-20deg)" },
+        },
+        "free-pulse": {
+          "0%, 100%": { transform: "scale(1)", opacity: "1" },
+          "50%": { transform: "scale(1.13)", opacity: "0.45" },
+        },
       },
       animation: {
         "drop-in": "drop-in 0.2s ease-out both",
         "fade-up": "fade-up 0.8s ease-out both",
         "spin-slow": "spin 90s linear infinite",
+        "pop-in": "pop-in 0.7s ease-out both",
+        float: "float 2.6s ease-in-out infinite",
+        shine: "shine 3.6s ease-in-out infinite",
+        "free-pulse": "free-pulse 1.8s ease-in-out infinite",
       },
     },
   },

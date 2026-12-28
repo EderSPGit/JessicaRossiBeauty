@@ -108,6 +108,16 @@ try {
   check("no private note reaches the page", !/PRIVATE/.test(await run("document.documentElement.outerHTML")));
   check("it says how many visits until free", /2 more visits, then FREE/.test(text));
 
+  // 3b. With four stamps the next visit is free: the celebration banner and the ring on the Free circle appear.
+  check("no celebration while the free visit is still 2 away", (await run(`document.querySelectorAll('[data-celebration]').length`)) === 0);
+  await db.doc("visits/c1_eyebrow_2026-12-10").set({ clientId: "c1", kind: "eyebrow", date: "2026-12-10", source: "import" });
+  await db.doc("visits/c1_eyebrow_2026-12-20").set({ clientId: "c1", kind: "eyebrow", date: "2026-12-20", source: "import" });
+  await go(`${base}/card`);
+  await until(`!document.getElementById("card-view").hidden && document.querySelectorAll('[data-circle]').length === 4`, "card with four stamps");
+  await shot("card-free");
+  check("the celebration banner shows when the next visit is free", (await run(`document.querySelectorAll('[data-celebration]').length`)) === 1 && /Your next eyebrow design is FREE/.test(await run("document.body.innerText")));
+  check("the Free circle gets a ring", (await run(`document.querySelectorAll('[data-highlight="5"]').length`)) === 1);
+
   // 4. Sign out, then sign in with a wrong password (neutral message) and the right one.
   await run(`document.getElementById("sign-out").click()`);
   await until(`!document.getElementById("sign-in").hidden`, "sign-in form");

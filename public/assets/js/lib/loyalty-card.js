@@ -20,6 +20,8 @@ export const CARD_KINDS = {
   waxing: { title: "Waxing card", image: "assets/img/loyalty/waxing-card.svg", freeCircles: [10] },
 };
 
+export const SHADOW_IMAGE = "assets/img/loyalty/card-shadow.png";
+
 export const STAMP_IMAGES = {
   regular: "assets/img/loyalty/stamp-regular.svg",
   free: "assets/img/loyalty/stamp-free.svg",
