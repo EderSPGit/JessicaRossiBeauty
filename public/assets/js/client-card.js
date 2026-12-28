@@ -4,6 +4,7 @@ import { app } from "./firebase-config.js";
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/12.14.0/firebase-auth.js";
 import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/12.14.0/firebase-functions.js";
 import { h } from "./utils.js";
+import "./site-lang.js"; // English / Portuguese (BR), see site-lang.js
 import { useEmulatorsIfAsked } from "./lib/dev-emulators.js";
 import { whatsappLink, WHATSAPP_MESSAGES } from "./site-config.js";
 import { createLoyaltyCard } from "./components/loyalty-card.js";

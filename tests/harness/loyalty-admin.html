@@ -470,7 +470,8 @@ setTimeout(async () => {
       const langButton = h("button", { type: "button", "data-lang-switch": "", "data-lang": "en" }, h("span", {}, "EN"), h("span", {}, "PT"));
       document.body.append(langButton);
       try { localStorage.removeItem("jrbAdminLang"); } catch {}
-      const language = setupLanguageSwitch();
+      const { translate: translateAdmin } = await import("./assets/js/lib/admin-translate.js");
+      const language = setupLanguageSwitch({ translate: translateAdmin });
       loyalty.ctx.go("clients"); await wait(100);
       await check("the language starts in English and nothing changes", () => (language.lang === "en" && /Close to a free visit/.test(text()) && langButton.getAttribute("aria-pressed") === "false"));
       langButton.click(); await wait(80);

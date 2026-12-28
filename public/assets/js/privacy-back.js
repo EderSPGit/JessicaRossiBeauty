@@ -1,5 +1,7 @@
 // The "back" button of the privacy notice goes back to where the visitor came from: My card or the password page when the link
 // said so (?from=card / ?from=activate), the home page otherwise.
+import "./site-lang.js"; // English / Portuguese (BR), see site-lang.js
+
 const WHERE = {
   card: { text: "Back to My card", href: "card.html" },
   activate: { text: "Back to choose your password", href: "activate.html", history: true },

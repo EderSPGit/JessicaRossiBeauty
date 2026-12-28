@@ -110,9 +110,10 @@
       </div>
     </div>
 
-    <!-- Theme switch: hangs just under the bar, on the right (see .theme-switch in src/input.css and components/theme-switch.js). -->
+    <!-- Language switch (English / Portuguese BR, see site-lang.js) and theme switch: they hang just under the bar, on the right (see .lang-switch and .theme-switch in src/input.css, components/theme-switch.js). -->
     <div class="theme-switch-wrap container-x pointer-events-none absolute inset-x-0 top-full">
-      <div class="flex justify-end pt-2">
+      <div class="flex items-start justify-end gap-2 pt-2">
+        <button type="button" data-lang-switch data-lang="en" class="lang-switch pointer-events-auto" aria-pressed="false" aria-label="English is on. Switch to Portuguese (BR)." title="English is on. Switch to Portuguese (BR)."><span>EN</span><span>PT</span></button>
         <button type="button" id="theme-switch" class="theme-switch pointer-events-auto" aria-pressed="false" aria-label="Light theme is on. Switch to the dark theme." title="Light theme is on. Switch to the dark theme.">
           <span class="theme-switch__thumb">
             <!-- One icon per theme (data-icon = the theme name); the script shows the current one. -->
@@ -568,11 +569,11 @@
     </div>
     <div class="px-5 pb-6 pt-4 sm:px-7">
       <div role="tablist" aria-label="Language" class="inline-flex rounded-full border border-plum-300 bg-blush-50 p-1 text-sm font-medium">
-        <button type="button" role="tab" id="policy-tab-en" aria-controls="policy-panel-en" aria-selected="true" class="rounded-full px-4 py-2 transition aria-selected:bg-plum-700 aria-selected:text-blush-50">English</button>
-        <button type="button" role="tab" id="policy-tab-pt" aria-controls="policy-panel-pt" aria-selected="false" tabindex="-1" class="rounded-full px-4 py-2 transition aria-selected:bg-plum-700 aria-selected:text-blush-50">Português (BR)</button>
+        <button type="button" role="tab" data-no-translate id="policy-tab-en" aria-controls="policy-panel-en" aria-selected="true" class="rounded-full px-4 py-2 transition aria-selected:bg-plum-700 aria-selected:text-blush-50">English</button>
+        <button type="button" role="tab" data-no-translate id="policy-tab-pt" aria-controls="policy-panel-pt" aria-selected="false" tabindex="-1" class="rounded-full px-4 py-2 transition aria-selected:bg-plum-700 aria-selected:text-blush-50">Português (BR)</button>
       </div>
 
-      <div role="tabpanel" id="policy-panel-en" aria-labelledby="policy-tab-en" tabindex="0" class="mt-5">
+      <div role="tabpanel" id="policy-panel-en" aria-labelledby="policy-tab-en" tabindex="0" class="mt-5" data-no-translate>
         <h3 class="border-l-4 border-plum-500 pl-3 text-fluid-h3 text-plum-700">Reservation</h3>
         <p class="mt-2">To hold your appointment time, we ask for a <strong>25% deposit</strong> when you book. This keeps your time free, so nobody else can book it.</p>
         <p class="mt-2">The 25% is part of the treatment price, not an extra charge. You can also choose to pay the full price when you book.</p>
@@ -584,7 +585,7 @@
         <p class="mt-6 rounded-2xl border border-plum-300 bg-blush-50 p-4 text-sm text-plum-700">Walk-ins are possible but rare, as we may already have someone booked in. We strongly advise booking ahead so you do not lose your travel time.</p>
       </div>
 
-      <div role="tabpanel" id="policy-panel-pt" aria-labelledby="policy-tab-pt" tabindex="0" lang="pt-BR" class="mt-5" hidden>
+      <div role="tabpanel" id="policy-panel-pt" aria-labelledby="policy-tab-pt" tabindex="0" lang="pt-BR" class="mt-5" hidden data-no-translate>
         <h3 class="border-l-4 border-plum-500 pl-3 text-fluid-h3 text-plum-700">Reserva</h3>
         <p class="mt-2">Para garantir o seu horário, cobramos um <strong>sinal de 25%</strong> no momento do agendamento. Assim o seu horário fica reservado e ninguém mais pode marcá-lo.</p>
         <p class="mt-2">Os 25% fazem parte do preço do tratamento, não são uma cobrança extra. Você também pode optar por pagar o valor total ao agendar.</p>

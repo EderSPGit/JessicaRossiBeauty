@@ -25,6 +25,13 @@
     </div>
   </header>
 
+  <!-- Language switch (English / Portuguese BR, see site-lang.js): floats under the header, on the right. -->
+  <div class="pointer-events-none sticky top-0 z-20 h-0">
+    <div class="container-x flex justify-end pt-2">
+      <button type="button" data-lang-switch data-lang="en" class="lang-switch pointer-events-auto" aria-pressed="false" aria-label="English is on. Switch to Portuguese (BR)." title="English is on. Switch to Portuguese (BR)."><span>EN</span><span>PT</span></button>
+    </div>
+  </div>
+
   <main class="container-x py-8 sm:py-12">
     <p id="loading" class="text-center text-plum-700" role="status">One moment…</p>
 

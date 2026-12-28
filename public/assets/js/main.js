@@ -31,6 +31,8 @@ import { renderGoogleStats } from "./sections/google-stats.js";
 import { initLoyalty } from "./sections/loyalty.js";
 import { holdHashTarget } from "./components/hash-anchor.js";
 import { setupThemeSwitch } from "./components/theme-switch.js";
+import { language } from "./site-lang.js"; // English / Portuguese (BR) for the whole page, see site-lang.js
+import { translate } from "./lib/site-translate.js";
 import { setupHeaderAutohide } from "./components/header-autohide.js";
 import { setupBackToTop } from "./components/back-to-top.js";
 
@@ -154,7 +156,8 @@ const treatmentsFor = (categoryId) =>
 /** The services matching the search box, from every category: categories in menu order, then each category's own order. */
 function searchResults(words) {
   return state.categories.flatMap((category) =>
-    treatmentsFor(category.id).filter((t) => matchesWords(words, [t.title, t.description, category.name])));
+    // The Portuguese wording is searched too, so "sobrancelha" finds the eyebrow services (see lib/site-translate.js).
+    treatmentsFor(category.id).filter((t) => matchesWords(words, [t.title, t.description, category.name, translate(t.title), translate(t.description), translate(category.name)])));
 }
 
 /* ------------------------------------------------------------------ */
@@ -429,7 +432,7 @@ function setupPolicyDialog() {
   });
   document.addEventListener("click", (event) => {
     if (!event.target.closest("[data-policy-open]")) return;
-    select(tabs[0]); // always starts in English
+    select(tabs[language.lang === "pt" ? 1 : 0]); // opens in the language the visitor chose for the site
     dialog.showModal();
   });
   dialog.querySelector("[data-policy-close]").addEventListener("click", () => dialog.close());

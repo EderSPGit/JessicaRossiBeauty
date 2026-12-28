@@ -25,6 +25,13 @@
     </div>
   </header>
 
+  <!-- Language switch (English / Portuguese BR, see site-lang.js): floats under the header, on the right. -->
+  <div class="pointer-events-none sticky top-0 z-20 h-0">
+    <div class="container-x flex justify-end pt-2">
+      <button type="button" data-lang-switch data-lang="en" class="lang-switch pointer-events-auto" aria-pressed="false" aria-label="English is on. Switch to Portuguese (BR)." title="English is on. Switch to Portuguese (BR)."><span>EN</span><span>PT</span></button>
+    </div>
+  </div>
+
   <main class="container-x py-8 sm:py-12">
     <form id="activate-form" class="mx-auto w-full max-w-md rounded-3xl border border-blush-300 bg-white p-6 shadow-soft sm:p-8" novalidate>
       <a href="index.html" class="inline-flex items-center gap-2 rounded-full border border-plum-300 px-4 py-2 text-sm font-medium text-plum-800 transition hover:bg-plum-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-plum-600"><span aria-hidden="true">‹</span> Back to home page</a>

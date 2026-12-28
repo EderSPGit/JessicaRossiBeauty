@@ -4,6 +4,7 @@
 import { app } from "./firebase-config.js";
 import { getAuth, signInWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/12.14.0/firebase-auth.js";
 import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/12.14.0/firebase-functions.js";
+import "./site-lang.js"; // English / Portuguese (BR), see site-lang.js
 import { useEmulatorsIfAsked } from "./lib/dev-emulators.js";
 import { whatsappLink } from "./site-config.js";
 import { createPasswordField } from "./components/password-field.js";

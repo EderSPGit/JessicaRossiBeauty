@@ -21,6 +21,7 @@ import { initHoursSettings } from "./admin/hours-settings.js";
 import { initVacationSettings } from "./admin/vacation-settings.js";
 import { initLoyaltyAdmin } from "./admin/loyalty.js";
 import { setupLanguageSwitch } from "./components/language-switch.js";
+import { translate as translateAdmin } from "./lib/admin-translate.js";
 import { createFirestoreStore } from "./admin/loyalty-firestore.js";
 import { normalizePhone } from "./lib/loyalty-clients.js";
 import { FUNCTIONS_REGION } from "./lib/client-login.js";
@@ -1138,5 +1139,5 @@ function boot() {
   applyLayout();
 
   resetCategoryForm(); // both views start hidden; onAuthStateChanged decides which one to show
-  setupLanguageSwitch(); // English / Portuguese (BR); translates what is on the page now and everything drawn later
+  setupLanguageSwitch({ translate: translateAdmin }); // English / Portuguese (BR); translates what is on the page now and everything drawn later
 }

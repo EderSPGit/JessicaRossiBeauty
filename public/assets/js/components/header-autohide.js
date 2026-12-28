@@ -17,6 +17,7 @@ const MIN_MOVE = 6;     // px of scrolling that count as a direction (ignores ti
 export function setupHeaderAutohide({ header, fab, isLocked = () => false, onFab }) {
   let hidden = false;
   let lastY = window.scrollY;
+  let settling = false;
 
   const set = (value) => {
     if (value === hidden) return;
@@ -32,6 +33,7 @@ export function setupHeaderAutohide({ header, fab, isLocked = () => false, onFab
   };
 
   const update = () => {
+    if (settling) return;
     const y = Math.max(0, window.scrollY); // iOS rubber-banding can report negative values
     const moved = y - lastY;
     if (y < HIDE_AFTER) { set(false); lastY = y; return; }
@@ -40,6 +42,13 @@ export function setupHeaderAutohide({ header, fab, isLocked = () => false, onFab
     if (moved < 0 || isLocked() || header.querySelector(":focus-visible")) set(false);
     else set(true);
   };
+
+  // Switching language changes the length of the text, so the page gets taller or shorter and the browser moves the scroll position by
+  // itself. That movement is not the visitor scrolling: ignore it, then start measuring again from where the page settled.
+  document.addEventListener("jrb-language", () => {
+    settling = true;
+    setTimeout(() => { settling = false; lastY = Math.max(0, window.scrollY); }, 500);
+  });
 
   // Browsers fire at most one scroll event per frame, so there is nothing to throttle.
   window.addEventListener("scroll", update, { passive: true });
