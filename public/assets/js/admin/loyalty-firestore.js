@@ -5,7 +5,7 @@
 // Everything is read once into memory and kept live with onSnapshot; the screens work on those lists. The listeners only start
 // when the Loyalty tab is first opened, so the rest of the admin never pays for these reads.
 import {
-  collection, doc, setDoc, updateDoc, writeBatch, onSnapshot, serverTimestamp, Timestamp, query, orderBy, limit,
+  collection, doc, setDoc, updateDoc, deleteField, writeBatch, onSnapshot, serverTimestamp, Timestamp, query, orderBy, limit,
 } from "https://www.gstatic.com/firebasejs/12.14.0/firebase-firestore.js";
 import { httpsCallable } from "https://www.gstatic.com/firebasejs/12.14.0/firebase-functions.js";
 import { visitId, pendingId, chunkByClient } from "../lib/loyalty-store.js";
@@ -166,6 +166,11 @@ export function createFirestoreStore({ db, functions }) {
     async linkStamp(visit, refs) {
       const all = [...new Set([...(visit.refs ?? []), ...refs])].slice(0, 10);
       await updateDoc(doc(db, "visits", visit.id), { refs: all });
+    },
+
+    /** Sets the note on a stamp (only Jessica sees it); an empty note takes the note away. */
+    async setStampNote(visit, note) {
+      await updateDoc(doc(db, "visits", visit.id), { note: note ? note : deleteField() });
     },
 
     /** Moves a stamp to another day (or gives a dateless paper stamp its date): the id contains the date, so it is deleted and created again, in one step. */

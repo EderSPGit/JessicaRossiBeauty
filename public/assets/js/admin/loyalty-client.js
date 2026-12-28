@@ -3,7 +3,8 @@
 import { h } from "../utils.js";
 import { createLoyaltyCard } from "../components/loyalty-card.js";
 import { createDateField } from "../components/date-field.js";
-import { summarizeClient, previewStamp, checkStamp, numberStamps } from "../lib/loyalty-store.js";
+import { summarizeClient, summarizeKind, previewStamp, checkStamp } from "../lib/loyalty-store.js";
+import { CIRCLE_COUNT } from "../lib/loyalty-card.js";
 import { clientProblems, normalizePhone, formatPhone, whatsappChatLink } from "../lib/loyalty-clients.js";
 import { accessProblem, describeAccess, phoneChanged } from "../lib/loyalty-access.js";
 import { activationLink, accessMessage } from "../lib/client-login.js";
@@ -17,6 +18,7 @@ export function createClientView(ctx, clientId) {
   const client = () => state.clientById.get(clientId);
   const visits = () => state.byClient.get(clientId) ?? [];
   const shown = { eyebrow: null, waxing: null }; // which card of each kind is on screen (null = the latest)
+  let editingNote = null; // id of the stamp whose note is being edited
   let editingStamp = null; // id of the stamp whose date is being changed
 
   /* ---------------- parts that are rebuilt on every change ---------------- */
@@ -271,37 +273,104 @@ export function createClientView(ctx, clientId) {
     }));
   }
 
+  // The visits are grouped by card (10 stamps each), newest card first. The card in use is open, finished cards are one line
+  // you can open. A row is one tidy line; tap it to see its buttons (Change date, Add note, Remove).
+  const groupOpen = new Map(); // "eyebrow:2" -> true / false, what Jessica chose; without a choice the latest card of each kind is open
+  let expandedStamp = null; // id of the stamp whose buttons are showing
+
+  function stampRow(stamp) {
+    const editing = editingStamp === stamp.id;
+    const editingTheNote = editingNote === stamp.id;
+    const expanded = expandedStamp === stamp.id || editing || editingTheNote;
+    const picker = editing ? createDateField({ label: "New date", value: stamp.date || ctx.todayIso(), max: ctx.todayIso() }) : null;
+    const problem = errorBox();
+    problem.classList.add("!mt-2");
+    return h("li", { class: "bg-white" },
+      h("button", {
+        type: "button", "aria-expanded": String(expanded),
+        class: "flex w-full items-start justify-between gap-3 px-4 py-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-plum-600",
+        onClick: () => { expandedStamp = expandedStamp === stamp.id ? null : stamp.id; editingStamp = null; editingNote = null; update(); },
+      },
+        h("span", { class: "min-w-0" },
+          h("span", { class: "block font-medium text-plum-900" }, stamp.date ? fmtDate(stamp.date) : "Paper stamp, no date", " ", h("span", { class: "font-normal text-plum-700" }, `· circle ${stamp.circle}`)),
+          h("span", { class: "mt-1 flex flex-wrap items-center gap-1.5" }, stamp.free ? chip("FREE", "free") : null, chip(SOURCE_LABEL[stamp.source] ?? stamp.source, "muted"),
+            stamp.note ? h("span", { class: "text-sm text-plum-700", "data-no-translate": "" }, stamp.note) : null)),
+        h("span", { class: `mt-1 shrink-0 text-plum-600 transition-transform ${expanded ? "rotate-180" : ""}`, "aria-hidden": "true" }, "⌄")),
+      expanded && !editing && !editingTheNote ? h("div", { class: "flex flex-wrap gap-2 px-4 pb-3" },
+        smallButton(stamp.date ? "Change date" : "Set date", () => { editingStamp = stamp.id; editingNote = null; update(); }),
+        smallButton(stamp.note ? "Edit note" : "Add note", () => { editingNote = stamp.id; editingStamp = null; update(); }),
+        smallButton("Remove", (event) => removeStamp(stamp, event.currentTarget), { danger: true })) : null,
+      editingTheNote ? h("div", { class: "px-4 pb-3" }, noteEditor(stamp)) : null,
+      editing ? h("div", { class: "px-4 pb-3" }, picker, problem,
+        h("div", { class: "mt-3 flex gap-2" },
+          smallButton("Save date", async (event) => {
+            const button = event.currentTarget;
+            const date = picker.getValue();
+            const bad = checkStamp({ kind: stamp.kind, date, today: ctx.todayIso() });
+            if (bad) return showError(problem, bad);
+            if (date === stamp.date) { editingStamp = null; return update(); }
+            if (visits().some((other) => other.kind === stamp.kind && other.date === date)) return showError(problem, "There is already a stamp for that card on that day.");
+            const ok = await ctx.busy(button, "Saving…", () => ctx.store.moveStamp(stamp, date));
+            if (ok) { editingStamp = null; expandedStamp = null; ctx.toast("Date changed."); update(); }
+          }),
+          smallButton("Cancel", () => { editingStamp = null; update(); }))) : null);
+  }
+
   function renderHistory() {
-    const all = KINDS.flatMap((kind) => numberStamps(kind, visits().filter((visit) => visit.kind === kind)))
-      .sort((a, b) => (b.date || "").localeCompare(a.date || "") || b.id.localeCompare(a.id));
-    if (!all.length) { history.replaceChildren(h("p", { class: "mt-3 text-sm text-plum-700" }, "No visits yet.")); return; }
-    history.replaceChildren(h("ul", { class: "mt-3 divide-y divide-blush-200 overflow-hidden rounded-2xl border border-blush-300" }, all.map((stamp) => {
-      const editing = editingStamp === stamp.id;
-      const picker = editing ? createDateField({ label: "New date", value: stamp.date || ctx.todayIso(), max: ctx.todayIso() }) : null;
-      const problem = errorBox();
-      problem.classList.add("!mt-2");
-      return h("li", { class: "bg-white px-4 py-3" },
-        h("div", { class: "flex flex-wrap items-center justify-between gap-x-4 gap-y-2" },
-          h("div", { class: "min-w-0" },
-            h("p", { class: "font-medium text-plum-900" }, stamp.date ? fmtDate(stamp.date) : "Paper stamp, no date", " ", h("span", { class: "font-normal text-plum-700" }, `· ${KIND_LABEL[stamp.kind]}, circle ${stamp.circle}${stamp.cardNumber > 1 ? `, card ${stamp.cardNumber}` : ""}`)),
-            h("p", { class: "mt-1 flex flex-wrap items-center gap-1.5" }, stamp.free ? chip("FREE", "free") : null, chip(SOURCE_LABEL[stamp.source] ?? stamp.source, "muted"),
-              stamp.note ? h("span", { class: "text-sm text-plum-700" }, stamp.note) : null)),
-          editing ? null : h("div", { class: "flex gap-2" },
-            smallButton(stamp.date ? "Change date" : "Set date", () => { editingStamp = stamp.id; update(); }),
-            smallButton("Remove", (event) => removeStamp(stamp, event.currentTarget), { danger: true }))),
-        editing ? h("div", { class: "mt-3" }, picker, problem,
-          h("div", { class: "mt-3 flex gap-2" },
-            smallButton("Save date", async (event) => {
-              const date = picker.getValue();
-              const bad = checkStamp({ kind: stamp.kind, date, today: ctx.todayIso() });
-              if (bad) return showError(problem, bad);
-              if (date === stamp.date) { editingStamp = null; return update(); }
-              if (visits().some((other) => other.kind === stamp.kind && other.date === date)) return showError(problem, "There is already a stamp for that card on that day.");
-              const ok = await ctx.busy(event.currentTarget, "Saving…", () => ctx.store.moveStamp(stamp, date));
-              if (ok) { editingStamp = null; ctx.toast("Date changed."); update(); }
-            }),
-            smallButton("Cancel", () => { editingStamp = null; update(); }))) : null);
+    const groups = KINDS.flatMap((kind) => {
+      const { cards } = summarizeKind(kind, visits());
+      return cards.map((card, index) => ({ kind, card, latest: index === cards.length - 1 }));
+    }).sort((a, b) => {
+      const newest = (group) => group.card.stamps.reduce((max, stamp) => ((stamp.date || "") > max ? stamp.date : max), "");
+      return newest(b).localeCompare(newest(a)) || a.kind.localeCompare(b.kind) || b.card.number - a.card.number;
+    });
+    if (!groups.length) { history.replaceChildren(h("p", { class: "mt-3 text-sm text-plum-700" }, "No visits yet.")); return; }
+    history.replaceChildren(h("div", { class: "mt-3 space-y-3" }, groups.map(({ kind, card, latest }) => {
+      const key = `${kind}:${card.number}`;
+      const open = groupOpen.get(key) ?? latest;
+      const finished = card.stamps.length === CIRCLE_COUNT;
+      const done = [...card.stamps].reverse().find((stamp) => stamp.date)?.date;
+      const list = [...card.stamps].sort((a, b) => b.circle - a.circle);
+      return h("section", { class: "overflow-hidden rounded-2xl border border-blush-300" },
+        h("button", {
+          type: "button", "aria-expanded": String(open), "aria-controls": `cardgroup-${kind}-${card.number}`,
+          class: "flex w-full items-center justify-between gap-3 bg-blush-50 px-4 py-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-plum-600",
+          onClick: () => { groupOpen.set(key, !open); update(); },
+        },
+          h("span", { class: "min-w-0" },
+            h("span", { class: "block font-medium text-plum-900" }, `${KIND_LABEL[kind]} ${card.number}`),
+            h("span", { class: "mt-0.5 flex flex-wrap items-center gap-1.5 text-sm text-plum-700" },
+              `${card.stamps.length} of ${CIRCLE_COUNT} stamps`,
+              finished ? chip(done ? `Completed ${fmtDate(done)}` : "Completed", "muted") : chip("Current", "good"))),
+          h("span", { class: `shrink-0 text-plum-600 transition-transform ${open ? "rotate-180" : ""}`, "aria-hidden": "true" }, "⌄")),
+        open ? h("ul", { id: `cardgroup-${kind}-${card.number}`, class: "divide-y divide-blush-200 border-t border-blush-300" }, list.map(stampRow)) : null);
     })));
+  }
+
+  // The note on one stamp: add, change or delete (only Jessica sees it; it never reaches My card).
+  function noteEditor(stamp) {
+    const input = h("input", { class: "field", type: "text", maxlength: 200, autocomplete: "off", value: stamp.note ?? "", "aria-label": "Note for this stamp (only you see it)", "data-no-translate": "" });
+    const problem = errorBox();
+    problem.classList.add("!mt-2");
+    queueMicrotask(() => input.focus());
+    return h("div", { class: "mt-3" }, input, problem,
+      h("div", { class: "mt-3 flex flex-wrap gap-2" },
+        smallButton("Save note", async (event) => {
+          const button = event.currentTarget;
+          const text = input.value.trim();
+          if (!text) return showError(problem, "Write the note first, or use Delete note.");
+          if (text === (stamp.note ?? "")) { editingNote = null; return update(); }
+          const ok = await ctx.busy(button, "Saving…", () => ctx.store.setStampNote(stamp, text));
+          if (ok) { editingNote = null; ctx.toast("Note saved."); update(); }
+        }),
+        stamp.note ? smallButton("Delete note", async (event) => {
+          const button = event.currentTarget;
+          const sure = await ctx.confirmDialog({ title: "Delete this stamp's note?", message: `"${stamp.note.length > 160 ? `${stamp.note.slice(0, 160)}…` : stamp.note}" will be removed. The stamp stays.`, confirmLabel: "Delete note", danger: true });
+          if (!sure) return;
+          const ok = await ctx.busy(button, "Deleting…", () => ctx.store.setStampNote(stamp, ""));
+          if (ok) { editingNote = null; ctx.toast("Note deleted."); update(); }
+        }, { danger: true }) : null,
+        smallButton("Cancel", () => { editingNote = null; update(); })));
   }
 
   async function removeStamp(stamp, button) {

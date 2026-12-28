@@ -41,6 +41,32 @@ const freeBanner = (kind, firstName) => createCelebration({
   text: "You have earned it. Thank you for coming back to Jessica again and again. She can't wait to see you!",
 });
 
+// The cards she completed before the one in use, behind a button: she can look at the dates of an earlier card when she wants to.
+function previousCards(kind, summary) {
+  const earlier = summary.cards.slice(0, -1).reverse(); // newest first
+  if (!earlier.length) return null;
+  const open = h("div", { class: "mt-4 grid gap-8", id: `previous-${kind}`, hidden: true });
+  const button = h("button", { type: "button", class: "btn btn-ghost mt-3 w-full sm:w-auto", "aria-expanded": "false", "aria-controls": `previous-${kind}` });
+  const labels = [`See my previous card${earlier.length > 1 ? "s" : ""}`, `Hide my previous card${earlier.length > 1 ? "s" : ""}`];
+  button.textContent = labels[0];
+  button.addEventListener("click", () => {
+    const show = open.hidden;
+    if (show && !open.childElementCount) {
+      open.replaceChildren(...earlier.map((card) => {
+        const stamps = card.stamps.map((stamp) => ({ id: stamp.id, circle: stamp.circle, date: stamp.date }));
+        const done = fmt([...stamps].reverse().find((stamp) => stamp.date)?.date);
+        return h("div", {},
+          h("h3", { class: "font-display text-lg font-semibold text-plum-900" }, `Card ${card.number}`, h("span", { class: "font-sans text-sm font-normal text-plum-700" }, done ? ` · completed ${done}` : " · completed")),
+          h("div", { class: "mt-3" }, createLoyaltyCard({ kind, stamps, label: `${CARD_KINDS[kind].title} number ${card.number}, completed, with ${stamps.length} stamps`, shadow: true })));
+      }));
+    }
+    open.hidden = !show;
+    button.textContent = labels[show ? 1 : 0];
+    button.setAttribute("aria-expanded", String(show));
+  });
+  return h("div", {}, button, open);
+}
+
 function nextText(summary) {
   const stamps = `${summary.total} ${summary.total === 1 ? "stamp" : "stamps"} so far. `;
   return stamps + (summary.nextIsFree ? "" : `${summary.paidBefore} more ${summary.paidBefore === 1 ? "visit" : "visits"}, then FREE.`);
@@ -58,7 +84,8 @@ async function showCard() {
         ? h("div", { class: "mt-3" }, createLoyaltyCard({ kind, stamps: card.stamps, label: `${CARD_KINDS[kind].title} with ${card.stamps.length} stamps`, shadow: true, highlight: summary.nextIsFree && !card.full ? summary.nextCircle : null }))
         : h("p", { class: "mt-3 rounded-2xl border border-dashed border-plum-300 p-5 text-sm text-plum-700" }, "No stamps yet. Your card appears with your first stamp."),
       summary.nextIsFree ? freeBanner(kind, data.firstName) : null,
-      card && summary.cards.length > 1 ? h("p", { class: "mt-2 text-sm text-plum-700" }, `This is card ${card.number}. You have completed ${summary.cards.length - (card.full ? 0 : 1)} before it.`) : null,
+      card && summary.cards.length > 1 ? h("p", { class: "mt-2 text-sm text-plum-700" }, `This is card ${card.number}. You have completed ${summary.cards.length - 1} before it.`) : null,
+      previousCards(kind, summary),
       summary.total ? h("p", { class: "mt-2 text-sm font-medium text-plum-900" }, nextText(summary)) : null,
       card?.stamps.length ? h("p", { class: "mt-1 text-sm text-plum-700" }, `Last stamp: ${fmt([...card.stamps].reverse().find((s) => s.date)?.date) || "on a paper card"}`) : null)));
     show("card");

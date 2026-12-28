@@ -83,6 +83,11 @@ export function createMemoryStore({ clients = [], visits = [], dismissals = [], 
     },
     async removeDismissal(id) { data.dismissals = data.dismissals.filter((entry) => entry.id !== id); emit(); },
     async linkStamp(visit, refs) { const stored = data.visits.find((entry) => entry.id === visit.id); stored.refs = [...new Set([...(stored.refs ?? []), ...refs])]; emit(); },
+    async setStampNote(visit, note) {
+      const stored = data.visits.find((entry) => entry.id === visit.id);
+      if (note) stored.note = note; else delete stored.note;
+      emit();
+    },
     async moveStamp(visit, date) {
       data.visits = data.visits.filter((entry) => entry.id !== visit.id);
       data.visits.push({ ...visit, id: visit.source === "paper" ? nextId("p") : visitId(visit.clientId, visit.kind, date), date });

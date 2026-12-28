@@ -124,8 +124,9 @@ setTimeout(async () => {
     await step("client k1 edit errors", async () => { const phones = $("#lc-phones"); phones.value = "nonsense"; clickText("Save details"); });
     await step("client k1 edit twin", async () => { $("#lc-phones").value = "085 123 4567\n+353861112222"; clickText("Save details"); });
     await step("client k1 saved", async () => { $("#lc-phones").value = "085 123 4567"; clickText("Save details"); await wait(200); });
+    await step("client k1 open a stamp row", async () => { document.querySelector("section li button[aria-expanded]")?.click(); await wait(50); });
     await step("client k1 change date", async () => { clickText("Change date"); });
-    await step("client k1 remove dialog", async () => { clickText("Remove"); await wait(150); });
+    await step("client k1 remove dialog", async () => { document.querySelector("section li button[aria-expanded]")?.click(); await wait(50); document.querySelector("section li button[aria-expanded]")?.click(); await wait(50); clickText("Remove"); await wait(150); });
     await step("client k1 remove cancel", async () => { await closeDialog(); });
     await step("client k3 paper", async () => { loyalty.ctx.go("client", "k3"); await wait(); typeInto($("#lp-count"), "99"); clickText("Add paper stamps"); });
     await step("client k3 paper ok", async () => { typeInto($("#lp-count"), "1"); clickText("Add paper stamps"); await wait(200); });
@@ -225,17 +226,46 @@ setTimeout(async () => {
       await check("future date blocked", () => (/future/.test(status())), () => status());
       $("#lp-count").value = "2"; clickText("Add paper stamps"); await wait(200);
       await check("two paper stamps", () => (store.data.visits.filter((v) => v.clientId === "k1" && v.source === "paper").length === 2));
-      const row = [...document.querySelectorAll("li")].find((li) => li.textContent.includes("20 Dec 2026"));
+      // the visits are grouped by card; a row is one line and its buttons show when it is tapped
+      const tap = async (li) => { li.querySelector("button").click(); await wait(50); };
+      const stampLi = (date) => [...document.querySelectorAll("section li")].find((li) => li.querySelector("button[aria-expanded]") && li.textContent.includes(date));
+      await check("visits are grouped by card, the card in use open", () => [...document.querySelectorAll("section button[aria-controls^='cardgroup-']")].length >= 1 && /Current/.test(text()) && /of 10 stamps/.test(text()));
+      await check("a row shows no buttons until it is tapped", () => ![...stampLi("20/12/2026").querySelectorAll("button")].some((b) => b.textContent.trim() === "Change date"));
+      await tap(stampLi("20/12/2026"));
+      await check("tapping a row shows its buttons", () => [...stampLi("20/12/2026").querySelectorAll("button")].some((b) => b.textContent.trim() === "Change date"));
+      const row = stampLi("20/12/2026");
       clickText("Change date", row); await wait();
       typeInto($('input[aria-label="New date"]'), "15122026"); // digits only: the slashes are added
       await check("slashes are added while typing", () => $('input[aria-label="New date"]').value === "15/12/2026");
       clickText("Save date"); await wait(150);
       await check("date moved", () => (!store.data.visits.some((v) => v.id === "k1_eyebrow_2026-12-20") && store.data.visits.some((v) => v.id === "k1_eyebrow_2026-12-15")));
-      const row2 = [...document.querySelectorAll("li")].find((li) => li.textContent.includes("15 Dec 2026"));
-      clickText("Remove", row2); await wait(100);
+      const row2 = stampLi("15/12/2026");
+      await tap(row2);
+      clickText("Remove", stampLi("15/12/2026")); await wait(100);
       for (let i = 0; i < 10 && $("dialog"); i += 1) { clickText("Remove", $("dialog")); await wait(100); } // retried: closing a dialog needs a tick in virtual time
       await check("stamp removed after confirming", () => (!store.data.visits.some((v) => v.id === "k1_eyebrow_2026-12-15")), () => JSON.stringify(store.data.visits.filter((v) => v.clientId === "k1" && v.date.startsWith("2026-12"))) + " dialogs:" + document.querySelectorAll("dialog").length);
       await check("removal is remembered", () => (store.data.dismissals.some((d) => d.id === "k1_eyebrow_2026-12-15")));
+      try {
+      // a note on a stamp: add, change, delete (only Jessica sees it)
+      const firstRow = () => [...document.querySelectorAll("section li")].find((li) => li.querySelector("button[aria-expanded]"));
+      await tap(firstRow());
+      clickText("Add note", firstRow()); await wait();
+      typeInto($('input[aria-label="Note for this stamp (only you see it)"]'), "  first test  ");
+      clickText("Save note"); await wait(150);
+      await check("a note is added to a stamp", () => store.data.visits.filter((v) => v.note === "first test").length === 1);
+      const notedRow = () => [...document.querySelectorAll("li")].find((li) => li.textContent.includes("first test"));
+      clickText("Edit note", notedRow()); await wait();
+      typeInto($('input[aria-label="Note for this stamp (only you see it)"]'), "second test");
+      clickText("Save note"); await wait(150);
+      await check("the note is changed", () => store.data.visits.some((v) => v.note === "second test") && !store.data.visits.some((v) => v.note === "first test"));
+      clickText("Edit note", notedRow()); await wait();
+      typeInto($('input[aria-label="Note for this stamp (only you see it)"]'), "   ");
+      clickText("Save note"); await wait(100);
+      await check("an empty note is not saved (use Delete)", () => /Delete note/.test(text()) && store.data.visits.some((v) => v.note === "second test"));
+      clickText("Delete note", notedRow()); await wait(100);
+      for (let i = 0; i < 10 && $("dialog"); i += 1) { clickText("Delete note", $("dialog")); await wait(100); }
+      await check("the note is deleted and the stamp stays", () => !store.data.visits.some((v) => v.note) );
+      } catch (error) { await check("stamp notes ran without an error: " + error.message + " " + String(error.stack).split("\n").slice(0,3).join(" | "), () => false); }
       clickText("Edit details"); await wait();
       $("#lc-phones").value = "085 111 2222\nnot a number"; clickText("Save details"); await wait(100);
       await check("bad phone is explained", () => (/does not look like a phone number/.test(text())));

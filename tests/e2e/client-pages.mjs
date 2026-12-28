@@ -118,6 +118,19 @@ try {
   check("the celebration banner shows when the next visit is free", (await run(`document.querySelectorAll('[data-celebration]').length`)) === 1 && /Your next eyebrow design is FREE/.test(await run("document.body.innerText")));
   check("the Free circle gets a ring", (await run(`document.querySelectorAll('[data-highlight="5"]').length`)) === 1);
 
+  // 3c. Once a card is complete and a new one is started, the finished card stays reachable behind a button.
+  check("no 'previous card' button while there is only one card", (await run(`document.querySelectorAll('[aria-controls="previous-eyebrow"]').length`)) === 0);
+  for (const day of ["21", "22", "23", "24", "25", "26", "27"]) await db.doc(`visits/c1_eyebrow_2026-12-${day}`).set({ clientId: "c1", kind: "eyebrow", date: `2026-12-${day}`, source: "import" });
+  await go(`${base}/card`);
+  await until(`!document.getElementById("card-view").hidden && document.querySelectorAll('[data-circle]').length === 1`, "second card with one stamp");
+  check("the new card shows only its own stamp", (await run(`document.querySelectorAll('[data-circle]').length`)) === 1);
+  check("a button offers the previous card", (await run(`document.querySelector('[aria-controls="previous-eyebrow"]')?.textContent`)) === "See my previous card");
+  check("the previous card is hidden until asked", (await run(`document.getElementById("previous-eyebrow").hidden`)) === true);
+  await run(`document.querySelector('[aria-controls="previous-eyebrow"]').click()`);
+  await until(`!document.getElementById("previous-eyebrow").hidden`, "previous card open");
+  check("the previous card shows its ten stamps and when it was completed", (await run(`document.querySelectorAll('#previous-eyebrow [data-circle]').length`)) === 10 && /Card 1 · completed 26\/12\/2026/.test(await run(`document.getElementById("previous-eyebrow").innerText`)), await run(`document.getElementById("previous-eyebrow").innerText`));
+  await shot("card-previous");
+
   // 4. Sign out, then sign in with a wrong password (neutral message) and the right one.
   await run(`document.getElementById("sign-out").click()`);
   await until(`!document.getElementById("sign-in").hidden`, "sign-in form");

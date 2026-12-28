@@ -4,7 +4,7 @@ import test, { before, after, beforeEach } from "node:test";
 import fs from "node:fs";
 import assert from "node:assert/strict";
 import { initializeTestEnvironment, assertFails, assertSucceeds } from "@firebase/rules-unit-testing";
-import { doc, setDoc, getDoc, updateDoc, deleteDoc, serverTimestamp, writeBatch } from "firebase/firestore";
+import { doc, setDoc, getDoc, updateDoc, deleteDoc, deleteField, serverTimestamp, writeBatch } from "firebase/firestore";
 import { chunkByClient } from "../../public/assets/js/lib/loyalty-store.js";
 
 let env;
@@ -108,6 +108,9 @@ test("visits: after creation only the references and the note may change", async
   await assertSucceeds(setDoc(doc(db, "visits", VISIT_ID), visit()));
   await assertSucceeds(updateDoc(doc(db, "visits", VISIT_ID), { refs: ["A1"] }));
   await assertSucceeds(updateDoc(doc(db, "visits", VISIT_ID), { note: "typed from the paper card" }));
+  await assertSucceeds(updateDoc(doc(db, "visits", VISIT_ID), { note: "changed later" }));
+  await assertFails(updateDoc(doc(db, "visits", VISIT_ID), { note: "x".repeat(201) }), "a note is at most 200 characters");
+  await assertSucceeds(updateDoc(doc(db, "visits", VISIT_ID), { note: deleteField() }), "the note can be taken away");
   await assertFails(updateDoc(doc(db, "visits", VISIT_ID), { source: "import" }));
   await assertFails(updateDoc(doc(db, "visits", VISIT_ID), { clientId: "c2" }));
   await assertFails(updateDoc(doc(db, "visits", VISIT_ID), { refs: Array.from({ length: 11 }, (_, i) => `R${i}`) }), "at most 10 references");

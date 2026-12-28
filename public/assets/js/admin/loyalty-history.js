@@ -82,6 +82,11 @@ export function withHistory(store, state) {
       await log("stamp", `Stamp date changed: ${nameOf(visit.clientId)}, ${KIND_WORD(visit.kind)}, ${fmtDate(visit.date)} → ${fmtDate(date)}.`);
     },
 
+    async setStampNote(visit, note) {
+      await call("setStampNote", visit, note);
+      await log("stamp", `${note ? (visit.note ? "Stamp note changed" : "Stamp note added") : "Stamp note deleted"}: ${nameOf(visit.clientId)}, ${KIND_WORD(visit.kind)}, ${visit.date ? fmtDate(visit.date) : "no date"}.`);
+    },
+
     async skipVisit(entry) {
       await call("skipVisit", entry);
       await log("stamp", `Visit left out with "Don't stamp": ${nameOf(entry.clientId)}, ${KIND_WORD(entry.kind)}, ${fmtDate(entry.date)}.`);
