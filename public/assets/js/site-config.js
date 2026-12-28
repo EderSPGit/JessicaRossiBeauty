@@ -69,6 +69,8 @@ export const WHATSAPP_MESSAGES = {
   location: "Hi Jessica Rossi Beauty! I found you on your website and I'd like to ask about visiting you in Temple Bar.",
   giftCard: "Hi Jessica Rossi Beauty! I found you on your website and I'd like to buy a gift card.",
   loyalty: "Hi Jessica Rossi Beauty! I saw the loyalty cards on your website and I'd like to know more.",
+  // the "Message Jessica on WhatsApp" link under a client's own card (My card): someone who already has a card
+  myCard: "Hi Jessica! I'm on the My card page of your website and I have a question about my loyalty card.",
 };
 
 // Opening hours per weekday (0 = Sunday ... 6 = Saturday) as [start, end) ranges, 24h clock. An empty list means closed.

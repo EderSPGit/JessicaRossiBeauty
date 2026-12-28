@@ -21,12 +21,13 @@ const password = createPasswordField({ id: "password", label: "Password" });
 $("password-slot").append(password.el);
 $("ask-access").href = whatsappLink(ASK_ACCESS_MESSAGE);
 $("ask-reset").href = whatsappLink(ASK_RESET_MESSAGE);
-$("ask-help").href = whatsappLink(WHATSAPP_MESSAGES.loyalty);
+$("ask-help").href = whatsappLink(WHATSAPP_MESSAGES.myCard);
 
 const show = (name) => {
   $("loading").hidden = name !== "loading";
   $("sign-in").hidden = name !== "sign-in";
   $("how").hidden = name !== "sign-in";
+  $("privacy-line").hidden = name === "loading";
   $("card-view").hidden = name !== "card";
   $("sign-out").hidden = name !== "card";
 };

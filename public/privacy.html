@@ -26,7 +26,7 @@
 
   <main class="container-x py-8 sm:py-12">
     <article class="mx-auto w-full max-w-3xl rounded-3xl border border-blush-300 bg-white p-6 shadow-soft sm:p-10">
-      <a href="index.html" class="inline-flex items-center gap-2 rounded-full border border-plum-300 px-4 py-2 text-sm font-medium text-plum-800 transition hover:bg-plum-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-plum-600"><span aria-hidden="true">‹</span> Back to home page</a>
+      <a id="back" href="index.html" class="inline-flex items-center gap-2 rounded-full border border-plum-300 px-4 py-2 text-sm font-medium text-plum-800 transition hover:bg-plum-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-plum-600"><span aria-hidden="true">‹</span> <span id="back-text">Back to home page</span></a>
       <p class="eyebrow mt-6">Your details</p>
       <h1 class="mt-3 text-fluid-h2">Privacy notice</h1>
       <p class="mt-2 text-sm text-plum-700">Last updated 27/12/2026</p>
@@ -37,7 +37,7 @@
         <section aria-labelledby="who">
           <h2 id="who">Who we are</h2>
           <p>Jessica Rossi Beauty, 26 Eustace Street, Temple Bar, Dublin 2, D02 TR98. Jessica decides what is kept and why, and she is the only person who looks after it.</p>
-          <p>To ask anything about your details, message Jessica on <a class="underline decoration-blush-500 underline-offset-4" href="https://wa.me/353830110511" target="_blank" rel="noopener noreferrer">WhatsApp<span class="sr-only"> (opens in a new tab)</span></a> or call <a class="underline decoration-blush-500 underline-offset-4" href="tel:+353830110511">+353 83 011 0511</a>.</p>
+          <p>To ask anything about your details, message Jessica on <a class="underline decoration-blush-500 underline-offset-4" href="https://wa.me/353830110511" target="_blank" rel="noopener noreferrer">WhatsApp<span class="sr-only"> (opens in a new tab)</span></a> or call <a class="underline decoration-blush-500 underline-offset-4" href="tel:+353830110511">+353 83 011 0511</a>. WhatsApp is the quickest and most reliable way to reach her.</p>
         </section>
 
         <section aria-labelledby="what">
@@ -76,7 +76,8 @@
 
         <section aria-labelledby="how-long">
           <h2 id="how-long">How long we keep it</h2>
-          <p>Stamps do not expire, so we keep your card for as long as you might use it. If you ask us to delete it, we do (see below). Your password is gone as soon as your access is removed. A one-time code stops working after 7 days or as soon as you use it.</p>
+          <p>Your stamps stay on your card for as long as you keep visiting. <strong>If you do not visit for 3 years, your card and your details are deleted automatically</strong>: your stamps, your My card account and the log lines that name you. If we only have your name and number (from Fresha's client list) and you have never had a stamp, the same 3 years count from the day we added you. The log of changes Jessica makes is also cleared after 3 years.</p>
+          <p>If you ask us to delete your details sooner, we do (see below). Your password is gone as soon as your access is removed. A one-time code stops working after 7 days or as soon as you use it.</p>
         </section>
 
         <section aria-labelledby="rights">
@@ -85,10 +86,11 @@
           <ul>
             <li>show you what we keep about you;</li>
             <li>correct it (for example a new mobile number, or a wrong stamp date);</li>
-            <li><strong>delete it.</strong> Jessica deletes your client record, your stamps, your My card account and the log lines that name you. This cannot be undone. Your Fresha record is kept by Fresha and can be dealt with there;</li>
             <li>switch off your My card access without deleting your stamps;</li>
-            <li>stop us using it, or give you a copy of it.</li>
+            <li>stop us using it, or give you a copy of it;</li>
+            <li>delete it all (see the box below).</li>
           </ul>
+          <p class="!mt-5 rounded-2xl border border-plum-300 bg-blush-50 p-4 text-plum-800"><strong class="text-plum-900">Deleting your details cannot be undone.</strong> If you ask, Jessica deletes your client record, <strong>all your stamps</strong> (including any free treatment you have not used yet), your My card account and the log lines that name you. You would start again with a new card. Your Fresha record is kept by Fresha and can be dealt with there.</p>
           <p>We will answer within one month. If you are not happy with how we handled your details, you can complain to the Data Protection Commission in Ireland (<a class="underline decoration-blush-500 underline-offset-4" href="https://www.dataprotection.ie" target="_blank" rel="noopener noreferrer">dataprotection.ie<span class="sr-only"> (opens in a new tab)</span></a>). We would like the chance to put it right first.</p>
         </section>
 
@@ -108,5 +110,6 @@
       </div>
     </article>
   </main>
+  <script type="module" src="assets/js/privacy-back.js"></script>
 </body>
 </html>

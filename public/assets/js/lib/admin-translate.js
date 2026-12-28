@@ -8,10 +8,11 @@
 //   PATTERNS  [/regular expression/, "with $1 $2"]              (texts with numbers or names inside)
 //             [/regular expression/, (groups, tr) => "..."]    (when a captured part has to be translated too)
 import { EXACT_SHELL } from "./admin-pt-shell.js";
+import { EXACT_PRIVACY } from "./admin-pt-privacy.js";
 import { EXACT_LOYALTY, PATTERNS_LOYALTY } from "./admin-pt-loyalty.js";
 import { EXACT_CRUD, PATTERNS_CRUD } from "./admin-pt-crud.js";
 
-export const EXACT = { ...EXACT_SHELL, ...EXACT_CRUD, ...EXACT_LOYALTY };
+export const EXACT = { ...EXACT_PRIVACY, ...EXACT_SHELL, ...EXACT_CRUD, ...EXACT_LOYALTY };
 export const PATTERNS = [...PATTERNS_LOYALTY, ...PATTERNS_CRUD];
 
 const tidy = (text) => text.replace(/\s+/g, " ").trim();

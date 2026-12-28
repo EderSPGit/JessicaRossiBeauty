@@ -60,7 +60,6 @@
         <a href="index.html#loyalty" class="btn btn-ghost w-full">How the loyalty card works</a>
       </div>
     </section>
-    <p class="mx-auto mt-6 max-w-md text-center text-sm text-plum-700">What we keep about you and why: <a href="privacy.html" class="underline decoration-blush-500 underline-offset-4">Privacy notice</a>.</p>
 
     <!-- The card -->
     <div id="card-view" class="mx-auto w-full max-w-2xl" hidden>
@@ -70,8 +69,10 @@
       <p id="card-error" class="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-800" role="alert" hidden></p>
       <div id="cards" class="mt-6 grid gap-8"></div>
       <p class="mt-8 text-center text-sm text-plum-700">Questions about your card? <a id="ask-help" class="underline underline-offset-4" target="_blank" rel="noopener noreferrer">Message Jessica on WhatsApp<span class="sr-only"> (opens in a new tab)</span></a></p>
-      <p class="mt-2 text-center text-sm text-plum-700"><a href="privacy.html" class="underline decoration-blush-500 underline-offset-4">Privacy notice</a></p>
     </div>
+
+    <!-- At the very bottom of the page, in both views -->
+    <p id="privacy-line" class="mx-auto mt-10 max-w-md text-center text-sm text-plum-700" hidden>What we keep about you and why: <a href="privacy.html?from=card" class="underline decoration-blush-500 underline-offset-4">Privacy notice</a>.</p>
   </main>
 
   <script type="module" src="assets/js/client-card.js"></script>

@@ -15,6 +15,8 @@ import { getAuth } from "firebase-admin/auth";
 import { getFirestore, FieldValue, Timestamp } from "firebase-admin/firestore";
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { setGlobalOptions } from "firebase-functions/v2";
+import { onSchedule } from "firebase-functions/v2/scheduler";
+import { runRetention } from "./lib/retention.js";
 import {
   normalizePhone, phoneToEmail, makeCode, newSalt, hashCode, codeMatches, firstName, passwordProblem, keyOf, NEUTRAL, CODE_DAYS, MAX_TRIES,
 } from "./lib/access-core.js";
@@ -191,4 +193,12 @@ export const myCard = onCall(publicOptions, async (request) => {
   const stamps = visits.docs.map((doc) => ({ kind: doc.data().kind, date: doc.data().date || "" }))
     .sort((a, b) => a.date.localeCompare(b.date)); // paper stamps without a date come first, as on the card
   return { firstName: firstName(clientSnap.data().name), stamps };
+});
+
+/* ------------------------------------------------------------------ */
+/* Every Monday: delete clients with no visit for 3 years               */
+/* ------------------------------------------------------------------ */
+
+export const retentionCleanup = onSchedule({ schedule: "every monday 04:00", timeZone: "Europe/Dublin" }, async () => {
+  await runRetention({ db, auth });
 });
