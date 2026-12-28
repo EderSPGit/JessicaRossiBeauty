@@ -230,6 +230,11 @@ setTimeout(async () => {
       const tap = async (li) => { li.querySelector("button").click(); await wait(50); };
       const stampLi = (date) => [...document.querySelectorAll("section li")].find((li) => li.querySelector("button[aria-expanded]") && li.textContent.includes(date));
       await check("visits are grouped by card, the card in use open", () => [...document.querySelectorAll("section button[aria-controls^='cardgroup-']")].length >= 1 && /Current/.test(text()) && /of 10 stamps/.test(text()));
+      await check("the rarely used sections start folded", () => ["fold-add-a-stamp", "fold-stamps-from-a-paper-card", "fold-my-card-on-the-website"].every((id) => document.getElementById(id)?.hidden === true));
+      document.querySelector('[aria-controls="fold-my-card-on-the-website"]').click(); await wait(30);
+      await check("a folded section opens when its title is tapped", () => document.getElementById("fold-my-card-on-the-website").hidden === false && document.querySelector('[aria-controls="fold-my-card-on-the-website"]').getAttribute("aria-expanded") === "true");
+      await check("the closed My card section shows its status", () => /No access yet|Active|Code sent/.test(document.querySelector('[aria-controls="fold-my-card-on-the-website"]').textContent));
+      document.querySelector('[aria-controls="fold-my-card-on-the-website"]').click(); await wait(30);
       await check("a row shows no buttons until it is tapped", () => ![...stampLi("20/12/2026").querySelectorAll("button")].some((b) => b.textContent.trim() === "Change date"));
       await tap(stampLi("20/12/2026"));
       await check("tapping a row shows its buttons", () => [...stampLi("20/12/2026").querySelectorAll("button")].some((b) => b.textContent.trim() === "Change date"));

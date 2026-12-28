@@ -33,17 +33,19 @@ export function initLoyaltyAdmin({ root, store, todayIso, toast, busy, confirmDi
   // go(name, arg, from): `from` = "stamp" when the screen is opened from Stamp now (the client page and History then show "Back to Stamp now")
   const ctx = { state, store: withHistory(store, state), toast, busy, confirmDialog, todayIso, ownPhones, go: (name, arg, from) => { if (from) origin = from; show(name, arg); }, cameFromStamp: () => origin === "stamp" };
 
-  const nav = h("div", { class: "flex flex-wrap gap-2", role: "group", "aria-label": "Loyalty screens" });
+  // A lighter row than the big pills of the admin tabs above it: plain words with a line under the one that is open, so the two rows are not mistaken for each other.
+  const nav = h("div", { class: "no-scrollbar -mx-4 flex gap-3.5 overflow-x-auto border-b border-blush-300 px-4 sm:mx-0 sm:gap-7 sm:px-0", role: "group", "aria-label": "Loyalty screens" });
   const body = h("div", { class: "mt-6" });
   root.replaceChildren(nav, body);
 
   let decisions = 0; // how many names and treatments wait for a decision
-  const NAV = [["stamp", "Stamp now"], ["clients", "Clients"], ["pending", "To decide"], ["import", "Import from Fresha"], ["history", "History"]];
+  const NAV = [["stamp", "Stamp now"], ["clients", "Clients"], ["pending", "To decide"], ["import", "Import"], ["history", "History"]];
   function renderNav() {
     nav.replaceChildren(...NAV.map(([name, baseLabel]) => [name, name === "pending" && decisions ? `${baseLabel} (${decisions})` : baseLabel]).map(([name, label]) => h("button", {
       type: "button",
+      ...(name === "import" ? { "aria-label": "Import from Fresha" } : {}),
       "aria-pressed": String(current?.name === name || (name === "clients" && current?.name === "client")),
-      class: "grow rounded-full border px-4 py-2 text-center text-sm font-medium transition aria-pressed:border-plum-700 aria-pressed:bg-plum-700 aria-pressed:text-blush-50 border-plum-300 text-plum-800 hover:bg-plum-100",
+      class: "-mb-px shrink-0 whitespace-nowrap border-b-[3px] border-transparent px-0.5 pb-2.5 pt-2 text-sm font-medium sm:text-[0.95rem] text-plum-700 transition hover:text-plum-900 aria-pressed:border-plum-700 aria-pressed:font-semibold aria-pressed:text-plum-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-plum-600",
       onClick: () => { origin = null; show(name); },
     }, label)));
   }

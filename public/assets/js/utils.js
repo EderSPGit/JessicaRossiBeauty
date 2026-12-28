@@ -30,6 +30,7 @@ const ICON_PATHS = {
   edit: '<path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"/>',
   "chevron-left": '<path d="M15 5l-7 7 7 7"/>',
   "chevron-right": '<path d="M9 5l7 7-7 7"/>',
+  "chevron-down": '<path d="M5 9l7 7 7-7"/>',
   calendar: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/>',
   clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
   whatsapp:

@@ -1,6 +1,6 @@
 // Admin "Loyalty" > one client: details, the card(s) drawn like the paper ones, adding a stamp (with its date, for when
 // Jessica forgot and remembers days later), stamps from a paper card, and the history with "Change date" and "Remove".
-import { h } from "../utils.js";
+import { h, icon } from "../utils.js";
 import { createLoyaltyCard } from "../components/loyalty-card.js";
 import { createDateField } from "../components/date-field.js";
 import { summarizeClient, summarizeKind, previewStamp, checkStamp } from "../lib/loyalty-store.js";
@@ -146,6 +146,7 @@ export function createClientView(ctx, clientId) {
   // The code comes back from the Cloud Function once; it is kept here only while this page is open, so Jessica can send it.
   let issued = null; // { code, kind, phone, firstName, expiresAt }
   const accessBox = h("div", { class: "mt-4" });
+  let accessStatus = () => {}; // shows the access state (Active, Not set up…) on the closed "My card on the website" section
   const accessError = errorBox();
   const dayOf = (date) => fmtMoment(date).split(",")[0];
   const accessWords = (c, access) => {
@@ -206,6 +207,7 @@ export function createClientView(ctx, clientId) {
     if (!c) return;
     const access = state.accessById?.get(clientId);
     const [label, tone, text] = accessWords(c, access);
+    accessStatus(chip(label, tone));
     const problem = accessProblem(c);
     const kind = describeAccess(access, new Date()).kind;
     const active = kind === "active" || kind === "active-reset";
@@ -295,7 +297,7 @@ export function createClientView(ctx, clientId) {
           h("span", { class: "block font-medium text-plum-900" }, stamp.date ? fmtDate(stamp.date) : "Paper stamp, no date", " ", h("span", { class: "font-normal text-plum-700" }, `· circle ${stamp.circle}`)),
           h("span", { class: "mt-1 flex flex-wrap items-center gap-1.5" }, stamp.free ? chip("FREE", "free") : null, chip(SOURCE_LABEL[stamp.source] ?? stamp.source, "muted"),
             stamp.note ? h("span", { class: "text-sm text-plum-700", "data-no-translate": "" }, stamp.note) : null)),
-        h("span", { class: `mt-1 shrink-0 text-plum-600 transition-transform ${expanded ? "rotate-180" : ""}`, "aria-hidden": "true" }, "⌄")),
+        h("span", { class: `mt-1 shrink-0 text-plum-600 transition-transform duration-200 ${expanded ? "rotate-180" : ""}`, "aria-hidden": "true" }, icon("chevron-down", "h-5 w-5"))),
       expanded && !editing && !editingTheNote ? h("div", { class: "flex flex-wrap gap-2 px-4 pb-3" },
         smallButton(stamp.date ? "Change date" : "Set date", () => { editingStamp = stamp.id; editingNote = null; update(); }),
         smallButton(stamp.note ? "Edit note" : "Add note", () => { editingNote = stamp.id; editingStamp = null; update(); }),
@@ -342,7 +344,7 @@ export function createClientView(ctx, clientId) {
             h("span", { class: "mt-0.5 flex flex-wrap items-center gap-1.5 text-sm text-plum-700" },
               `${card.stamps.length} of ${CIRCLE_COUNT} stamps`,
               finished ? chip(done ? `Completed ${fmtDate(done)}` : "Completed", "muted") : chip("Current", "good"))),
-          h("span", { class: `shrink-0 text-plum-600 transition-transform ${open ? "rotate-180" : ""}`, "aria-hidden": "true" }, "⌄")),
+          h("span", { class: `shrink-0 text-plum-600 transition-transform duration-200 ${open ? "rotate-180" : ""}`, "aria-hidden": "true" }, icon("chevron-down", "h-5 w-5"))),
         open ? h("ul", { id: `cardgroup-${kind}-${card.number}`, class: "divide-y divide-blush-200 border-t border-blush-300" }, list.map(stampRow)) : null);
     })));
   }
@@ -397,15 +399,40 @@ export function createClientView(ctx, clientId) {
 
   const fromStamp = ctx.cameFromStamp?.(); // opened from Stamp now: the way back goes there, to the search as it was left
   const back = h("button", { type: "button", class: "mb-4 inline-flex items-center gap-1 text-sm font-medium text-plum-800 underline decoration-blush-500 underline-offset-4", onClick: () => ctx.go(fromStamp ? "stamp" : "clients") }, fromStamp ? "‹ Back to Stamp now" : "‹ All clients");
+  // The tools Jessica uses now and then sit in sections that fold open, so the page shows the client, her card and her visits first.
+  // The sections are built once and only hidden or shown, so what is typed in a form stays while it is closed and opened again.
+  function fold(title, hint, body) {
+    let open = false;
+    const status = h("span", { class: "mt-2 flex items-center empty:hidden" });
+    const content = h("div", { class: "mt-4", id: `fold-${title.toLowerCase().replace(/\W+/g, "-")}`, hidden: true }, body);
+    const arrow = h("span", { class: "shrink-0 text-plum-600 transition-transform duration-200", "aria-hidden": "true" }, icon("chevron-down", "h-5 w-5"));
+    const button = h("button", {
+      type: "button", "aria-expanded": "false", "aria-controls": content.id,
+      class: "flex w-full items-center justify-between gap-3 rounded-2xl text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-plum-600",
+      onClick: () => {
+        open = !open;
+        content.hidden = !open;
+        button.setAttribute("aria-expanded", String(open));
+        arrow.classList.toggle("rotate-180", open);
+      },
+    },
+      h("span", { class: "min-w-0" }, h("span", { class: "block text-fluid-h3 font-display font-semibold text-plum-900" }, title), h("span", { class: "mt-0.5 block text-sm text-plum-700" }, hint), status),
+      arrow);
+    return { el: h("div", { class: "mt-4" }, panel(button, content)), setStatus: (node) => status.replaceChildren(...(node ? [node] : [])) };
+  }
+  const accessFold = fold("My card on the website", "Lets her see her own card online.",
+    h("div", {}, note("Lets her see her own card with her mobile number and a password she chooses. You never see the password. You send her a link and a 6-digit code on WhatsApp, and she does the rest."), accessBox));
+  accessStatus = accessFold.setStatus;
+  const addFold = fold("Add a stamp", "For a visit that was forgotten.",
+    h("div", {}, note("For a visit the QR code or Fresha upload did not stamp, or one Jessica forgot. Choose the day it really was: it can be earlier than today."), addForm));
+  const paperFold = fold("Stamps from a paper card", "For stamps she already has on paper.",
+    h("div", {}, note("Enter the stamps a client already has on a paper card. They count, but have no date."), paperForm));
+
   const el = h("div", {},
     back,
     panel(header, cards),
-    h("div", { class: "mt-6" }, panel(heading("My card on the website"),
-      note("Lets her see her own card with her mobile number and a password she chooses. You never see the password. You send her a link and a 6-digit code on WhatsApp, and she does the rest."), accessBox)),
-    h("div", { class: "mt-6 grid gap-6 lg:grid-cols-2" },
-      panel(heading("Add a stamp"), note("For a visit the QR code or Fresha upload did not stamp, or one Jessica forgot. Choose the day it really was: it can be earlier than today."), addForm),
-      panel(heading("Stamps from a paper card"), note("Enter the stamps a client already has on a paper card. They count, but have no date."), paperForm)),
-    h("div", { class: "mt-6" }, panel(heading("Visits"), history)),
+    h("div", { class: "mt-4" }, panel(heading("Visits"), history)),
+    addFold.el, paperFold.el, accessFold.el,
     h("div", { class: "mt-6 flex flex-wrap items-center justify-between gap-3" },
       h("button", { type: "button", class: "btn btn-ghost", onClick: () => ctx.go("history", client()?.name ?? "") }, "History of this client"),
       deleteButton));
