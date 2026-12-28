@@ -224,7 +224,7 @@ export function createClientView(ctx, clientId) {
   }
 
   /* ---------------- delete ---------------- */
-  const deleteButton = h("button", { type: "button", class: "btn border border-red-300 text-red-800 hover:bg-red-50", onClick: async () => {
+  const deleteButton = h("button", { type: "button", class: "btn border border-red-300 px-2 text-[0.8rem] leading-tight tracking-normal text-red-800 hover:bg-red-50 sm:px-6 sm:text-sm sm:tracking-wide", onClick: async () => {
     const c = client();
     const count = visits().length;
     const sure = await ctx.confirmDialog({ title: `Delete ${c.name}?`, message: `This deletes the client and ${count} ${count === 1 ? "stamp" : "stamps"} for good. Use it for a request to be forgotten. To hide a record, set its status to Ignored instead.`, confirmLabel: "Delete", danger: true });
@@ -433,8 +433,8 @@ export function createClientView(ctx, clientId) {
     panel(header, cards),
     h("div", { class: "mt-4" }, panel(heading("Visits"), history)),
     addFold.el, paperFold.el, accessFold.el,
-    h("div", { class: "mt-6 flex flex-wrap items-center justify-between gap-3" },
-      h("button", { type: "button", class: "btn btn-ghost", onClick: () => ctx.go("history", client()?.name ?? "") }, "History of this client"),
+    h("div", { class: "mt-6 grid grid-cols-2 gap-3 sm:flex sm:flex-wrap sm:items-center sm:justify-between" },
+      h("button", { type: "button", class: "btn btn-ghost px-2 text-[0.8rem] leading-tight tracking-normal sm:px-6 sm:text-sm sm:tracking-wide", onClick: () => ctx.go("history", client()?.name ?? "") }, "History of this client"),
       deleteButton));
   return { el, update };
 }

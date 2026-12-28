@@ -55,10 +55,10 @@ export function createStampView(ctx, memory = { query: "" }) {
     search.focus();
   }
 
-  function stampButton(client, label, kinds, { free = false } = {}) {
+  function stampButton(client, label, kinds, { free = false, both = false, stacked = false } = {}) {
     const button = h("button", {
       type: "button",
-      class: `min-h-[2.75rem] rounded-full px-5 py-2 text-sm font-medium transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-plum-600 ${free ? "bg-emerald-700 text-white hover:bg-emerald-800" : "bg-plum-700 text-blush-50 hover:bg-plum-800"}`,
+      class: `min-h-[2.75rem] w-full rounded-xl px-3 py-2 text-sm font-medium transition ${both ? "col-start-2 row-span-2 row-start-1 h-full" : stacked ? "col-start-1" : ""} focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-plum-600 ${free ? "bg-emerald-700 text-white hover:bg-emerald-800" : "bg-plum-700 text-blush-50 hover:bg-plum-800"}`,
     }, label);
     button.addEventListener("click", () => stamp(client, kinds, button));
     return button;
@@ -74,17 +74,18 @@ export function createStampView(ctx, memory = { query: "" }) {
     const buttons = KINDS.map((kind) => {
       const preview = previews[kind];
       if (preview.duplicate) return chip(`${KIND_SHORT[kind]}: stamped today`, "good");
-      return stampButton(client, `${KIND_SHORT[kind]} · ${preview.free ? "FREE visit" : `circle ${preview.circle}`}`, [kind], { free: preview.free });
+      return stampButton(client, `${KIND_SHORT[kind]} · ${preview.free ? "FREE visit" : `circle ${preview.circle}`}`, [kind], { free: preview.free, stacked: open.length === 2 });
     });
-    if (open.length === 2) buttons.push(stampButton(client, "Both", KINDS));
+    // Both cards open: Eyebrow and Waxing are stacked on the left, "Both" is one tall button on the right (2 parts : 1 part).
+    // Otherwise (one of them is already stamped today) there is no "Both" and the rest takes the whole width.
+    if (open.length === 2) buttons.push(stampButton(client, "Both", KINDS, { both: true }));
     return h("div", { class: "rounded-2xl border border-blush-300 bg-white p-4" },
-      h("div", { class: "flex flex-wrap items-start justify-between gap-x-4 gap-y-1" },
-        h("div", { class: "min-w-0" },
-          h("p", { class: "truncate text-lg font-medium text-plum-900" }, client.name),
-          h("p", { class: "text-sm text-plum-700" }, phone ? formatPhone(phone) : "No phone number", client.status === "contact" ? " · contact: becomes a client with the first stamp" : "")),
-        h("div", { class: "flex flex-wrap items-center gap-1.5" }, Object.values(summary).filter((s) => s.total > 0).map((s) => chip(progressText(s))),
-          smallButton("Open card", () => ctx.go("client", client.id, "stamp")))),
-      h("div", { class: "mt-3 flex flex-wrap items-center gap-2" }, buttons));
+      h("div", { class: "min-w-0" },
+        h("p", { class: "truncate text-lg font-medium text-plum-900" }, client.name),
+        h("p", { class: "text-sm text-plum-700" }, phone ? formatPhone(phone) : "No phone number", client.status === "contact" ? " · contact: becomes a client with the first stamp" : "")),
+      h("div", { class: "mt-2 flex flex-wrap items-center gap-1.5" }, Object.values(summary).filter((s) => s.total > 0).map((s) => chip(progressText(s))),
+        smallButton("Open card", () => ctx.go("client", client.id, "stamp"))),
+      h("div", { class: `mt-3 grid gap-2 ${open.length === 2 ? "grid-cols-[2fr_1fr]" : ""}` }, buttons));
   }
 
   function candidates() {
