@@ -3,10 +3,12 @@
 import { connectAuthEmulator } from "https://www.gstatic.com/firebasejs/12.14.0/firebase-auth.js";
 import { connectFunctionsEmulator } from "https://www.gstatic.com/firebasejs/12.14.0/firebase-functions.js";
 
+export function emulatorsAsked() {
+  try { return ["localhost", "127.0.0.1"].includes(location.hostname) && localStorage.getItem("jrbEmulators") === "1"; } catch { return false; /* storage blocked */ }
+}
+
 export function useEmulatorsIfAsked(auth, functions) {
-  let asked = false;
-  try { asked = ["localhost", "127.0.0.1"].includes(location.hostname) && localStorage.getItem("jrbEmulators") === "1"; } catch { /* storage blocked */ }
-  if (!asked) return;
+  if (!emulatorsAsked()) return;
   connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true });
   connectFunctionsEmulator(functions, "127.0.0.1", 5001);
 }

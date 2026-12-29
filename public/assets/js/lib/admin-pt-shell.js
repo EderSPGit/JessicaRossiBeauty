@@ -13,6 +13,7 @@ export const EXACT_SHELL = {
   "Hide password": "Ocultar senha",
   "Sign in": "Entrar",
   "I forgot my password": "Esqueci minha senha",
+  "Back to home page": "Voltar à página inicial",
   "Welcome back, Jessica!": "Bem-vinda de volta, Jessica!",
   "View site": "Ver o site",
   "Sign out": "Sair",

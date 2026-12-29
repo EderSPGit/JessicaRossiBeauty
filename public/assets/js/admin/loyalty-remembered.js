@@ -30,7 +30,7 @@ export function createRememberedPanel(ctx) {
   }
 
   return {
-    el: panel(heading("Remembered choices"), h("p", { class: "mt-1 text-sm text-plum-700" }, "What you chose with Remember. Forgetting a choice only makes the next upload ask again."), list),
+    el: panel(heading("Remembered choices", null, "What you chose with Remember. Forgetting a choice only makes the next upload ask again."), list),
     update,
   };
 }

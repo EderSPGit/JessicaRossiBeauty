@@ -16,6 +16,7 @@ import { getFirestore, FieldValue, Timestamp } from "firebase-admin/firestore";
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { setGlobalOptions } from "firebase-functions/v2";
 import { onSchedule } from "firebase-functions/v2/scheduler";
+import { onDocumentWritten, onDocumentDeleted } from "firebase-functions/v2/firestore";
 import { runRetention } from "./lib/retention.js";
 import {
   normalizePhone, phoneToEmail, makeCode, newSalt, hashCode, codeMatches, firstName, passwordProblem, keyOf, NEUTRAL, CODE_DAYS, MAX_TRIES,
@@ -193,6 +194,25 @@ export const myCard = onCall(publicOptions, async (request) => {
   const stamps = visits.docs.map((doc) => ({ kind: doc.data().kind, date: doc.data().date || "" }))
     .sort((a, b) => a.date.localeCompare(b.date)); // paper stamps without a date come first, as on the card
   return { firstName: firstName(clientSnap.data().name), stamps };
+});
+
+/* ------------------------------------------------------------------ */
+/* Live card: tell an open "My card" page that its stamps changed       */
+/* ------------------------------------------------------------------ */
+// cardPulse/{clientId} = { at }: only a timestamp, no stamps, names or dates. The signed-in client may listen to her own document
+// (firestore.rules), and when it changes her page asks `myCard` again. That is how a stamp Jessica adds shows up on the phone at
+// once. The stamps themselves still only travel through `myCard`.
+
+export const stampChanged = onDocumentWritten("visits/{visitId}", async (event) => {
+  const ids = new Set([event.data?.before?.data()?.clientId, event.data?.after?.data()?.clientId].filter((id) => typeof id === "string" && id && !id.includes("/")));
+  for (const clientId of ids) {
+    if (!(await db.doc(`clients/${clientId}`).get()).exists) continue; // the client is being deleted: leave nothing behind
+    await db.doc(`cardPulse/${clientId}`).set({ at: FieldValue.serverTimestamp() });
+  }
+});
+
+export const clientRemoved = onDocumentDeleted("clients/{clientId}", async (event) => {
+  await db.doc(`cardPulse/${event.params.clientId}`).delete();
 });
 
 /* ------------------------------------------------------------------ */

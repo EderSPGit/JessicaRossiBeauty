@@ -172,6 +172,21 @@ test("activity: Jessica's own notes can be edited and deleted; the other lines c
   await assertSucceeds(deleteDoc(doc(db, "activity", "n1")));
 });
 
+test("cardPulse: a client reads only her own timestamp, nobody writes it from the browser", async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), "cardPulse", "c1"), { at: new Date() });
+  });
+  const ana = () => env.authenticatedContext("ana-uid", { clientId: "c1" }).firestore();
+  const bia = () => env.authenticatedContext("bia-uid", { clientId: "c2" }).firestore();
+  await assertSucceeds(getDoc(doc(ana(), "cardPulse", "c1")));
+  await assertFails(getDoc(doc(bia(), "cardPulse", "c1")), "another client cannot listen to hers");
+  await assertFails(getDoc(doc(stranger(), "cardPulse", "c1")), "someone signed in without a clientId cannot");
+  await assertFails(getDoc(doc(anon(), "cardPulse", "c1")));
+  await assertFails(setDoc(doc(ana(), "cardPulse", "c1"), { at: new Date() }), "the client cannot write it");
+  await assertFails(setDoc(doc(admin(), "cardPulse", "c1"), { at: new Date() }), "not even the admin: only the functions write it");
+  await assertFails(deleteDoc(doc(ana(), "cardPulse", "c1")));
+});
+
 test("access: the admin can read who has access, nobody can write it; the codes and limits are closed to everyone", async () => {
   await env.withSecurityRulesDisabled(async (ctx) => {
     const db = ctx.firestore();

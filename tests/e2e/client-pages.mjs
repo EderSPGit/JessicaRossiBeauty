@@ -112,6 +112,10 @@ try {
   check("no celebration while the free visit is still 2 away", (await run(`document.querySelectorAll('[data-celebration]').length`)) === 0);
   await db.doc("visits/c1_eyebrow_2026-12-10").set({ clientId: "c1", kind: "eyebrow", date: "2026-12-10", source: "import" });
   await db.doc("visits/c1_eyebrow_2026-12-20").set({ clientId: "c1", kind: "eyebrow", date: "2026-12-20", source: "import" });
+  // A stamp added while her page is already open appears by itself (the trigger touches cardPulse, the page asks again): no reload.
+  await until(`document.querySelectorAll('[data-circle]').length === 4`, "the open page picks the new stamps up without a reload", 30000);
+  check("a new stamp appears on the open page by itself", true);
+  check("the page says a new stamp was added", /A new stamp was just added!/.test(await run("document.body.innerText")));
   await go(`${base}/card`);
   await until(`!document.getElementById("card-view").hidden && document.querySelectorAll('[data-circle]').length === 4`, "card with four stamps");
   await shot("card-free");

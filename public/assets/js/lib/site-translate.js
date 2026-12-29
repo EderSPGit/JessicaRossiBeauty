@@ -29,6 +29,6 @@ function whatsappLink(url) {
 export function translate(text, lang = "pt") {
   if (lang !== "pt" || typeof text !== "string") return text;
   if (text.startsWith("https://wa.me/")) return whatsappLink(text);
-  if (/^(https?:|mailto:|tel:|#|\/|\.|[\w-]+\.html)/i.test(text)) return text; // a link or address, never wording
+  if (/^(https?:|mailto:|tel:|#|\/|\.{1,2}\/|[\w-]+\.html)/i.test(text)) return text; // a link or address, never wording ("./page", "../page"); wording such as ". Bookings are made on Fresha" starts with a full stop too
   return engine.translate(text, lang);
 }

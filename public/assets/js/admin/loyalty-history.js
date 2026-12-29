@@ -227,8 +227,7 @@ export function createHistoryView(ctx, presetQuery = "") {
     : null;
   return {
     el: h("div", {}, back, panel(
-      heading("History"),
-      note("Every decision made in this tab, newest first: a name remembered, records merged, a stamp added, left out or removed, an upload saved, or a note you add yourself. Search a client's name to see what was decided about them, then fix it on their page."),
+      heading("History", null, "Every decision made in this tab, newest first: a name remembered, records merged, a stamp added, left out or removed, an upload saved, or a note you add yourself. Search a client's name to see what was decided about them, then fix it on their page."),
       h("div", { class: "mt-4" }, search),
       h("div", { class: "mt-3 flex flex-wrap items-center gap-2" }, h("div", { class: "min-w-[14rem] flex-1" }, noteInput), noteButton),
       empty, list, more)),

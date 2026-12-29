@@ -1,5 +1,6 @@
 // Small shared pieces of the admin "Loyalty" tab: wording, date and number formatting, chips.
 import { h } from "../utils.js";
+import { createInfoTip } from "../components/info-tip.js";
 import { PROBLEM_TEXT } from "../lib/loyalty-clients.js";
 import { isoToDmy, formatMoment } from "../lib/date-format.js";
 
@@ -46,7 +47,10 @@ export function nextFreeText(summary) {
 /** A labelled box used for every block of the tab. */
 export const panel = (...children) => h("section", { class: "rounded-3xl border border-blush-300 bg-white p-5 shadow-soft sm:p-6" }, ...children);
 
-export const heading = (text, extra) => h("div", { class: "flex flex-wrap items-center justify-between gap-3" }, h("h2", { class: "text-fluid-h3" }, text), extra);
+/** A box title. `help` (optional) is the explanation of the box: it sits behind a small "i" so the page stays calm; tap it to read. */
+export const heading = (text, extra, help) => h("div", { class: "flex flex-wrap items-center justify-between gap-3" },
+  help ? h("div", { class: "flex items-center gap-1" }, h("h2", { class: "text-fluid-h3" }, text), createInfoTip({ label: "What is this?", text: help })) : h("h2", { class: "text-fluid-h3" }, text),
+  extra);
 
 export const note = (text) => h("p", { class: "mt-1 text-sm text-plum-700" }, text);
 

@@ -478,3 +478,13 @@ Every public page (home, My card, choose-password, privacy notice) has a floatin
 - The header that hides while scrolling ignores the scroll movement caused by a language change (the page height changes with the text); without this the navbar vanished after tapping EN | PT.
 - Not translated: Services, captions or holiday notes Jessica types in the admin stay English until a dictionary line is added (a later improvement: optional Portuguese fields in the admin).
 - The Portuguese is written to help clients understand. Jessica should read it, especially the privacy notice.
+
+## 21. My card updates by itself (29 Dec)
+
+A stamp Jessica adds appears on an open My card page at once, with no refresh, like a change in the admin appears on the public page.
+
+- The page cannot read stamps from the database (only the `myCard` function can). So when any `visits` document changes, the function `stampChanged` touches `cardPulse/{clientId}` (just a timestamp, nothing else). The signed-in client may read **her own** `cardPulse` document (the rule compares the `clientId` in her sign-in token with the document id), and the page listens to it. When it changes, the page asks `myCard` again, without the loading screen, keeping any "previous cards" she had open, and says "A new stamp was just added!" for a few seconds. The celebration for a free visit appears the same way.
+- Coming back to the page after the phone slept also refreshes it (at most every 5 seconds). A failed refresh changes nothing on screen; only "access switched off" signs her out.
+- `clientRemoved` deletes her `cardPulse` document when a client is deleted. Tests: rules (`cardPulse`) and the browser test, which adds stamps while the page is open and checks they show with no reload.
+
+Gift cards: see [gift-cards.md](gift-cards.md).

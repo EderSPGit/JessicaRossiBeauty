@@ -18,8 +18,7 @@ export function createPendingView(ctx) {
   const remembered = createRememberedPanel(ctx);
   const el = h("div", { class: "space-y-6" },
     panel(
-      heading("To decide"),
-      note("Appointments from a Fresha upload that could not be stamped on their own: a name that is not in the client list, a name that fits two clients, or a treatment no card knows. Decide each once, and it is remembered for the next uploads."),
+      heading("To decide", null, "Appointments from a Fresha upload that could not be stamped on their own: a name that is not in the client list, a name that fits two clients, or a treatment no card knows. Decide each once, and it is remembered for the next uploads."),
       empty, preview.el),
     remembered.el);
 

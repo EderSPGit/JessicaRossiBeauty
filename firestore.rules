@@ -336,6 +336,13 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // cardPulse/{clientId}: just a timestamp the functions write whenever one of her stamps changes. The signed-in client may read
+    // her own (the token carries her clientId), so an open My card page can refresh by itself. Nothing else is in it.
+    match /cardPulse/{clientId} {
+      allow read: if request.auth != null && request.auth.token.clientId == clientId;
+      allow write: if false;
+    }
+
     match /settings/loyalty {
       allow read: if isAdmin();   // not public, unlike the other settings documents
       allow create, update: if isAdmin() && validLoyaltySettings(request.resource.data);

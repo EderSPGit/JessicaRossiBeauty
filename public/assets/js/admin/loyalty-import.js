@@ -116,18 +116,15 @@ export function createImportView(ctx) {
   const el = h("div", { class: "grid gap-6 lg:grid-cols-12" },
     h("div", { class: "space-y-6 lg:col-span-7" },
       panel(
-        heading("1. Appointments"),
-        note("In Fresha: Sales › Appointments, choose the dates, then export to CSV. Pick the file here. About once a week is enough, and uploading dates that overlap is safe."),
+        heading("1. Appointments", null, "In Fresha: Sales › Appointments, choose the dates, then export to CSV. Pick the file here. About once a week is enough, and uploading dates that overlap is safe."),
         lastLine,
         h("div", { class: "mt-4" }, apptInput.closest("label") ?? apptInput), apptError, apptOut),
       panel(
-        heading("2. Client list"),
-        note("Only needed the first time, and now and then to pick up new clients. In Fresha: Clients › Export. Existing clients are never changed or removed: the file only adds names and numbers."),
+        heading("2. Client list", null, "Only needed the first time, and now and then to pick up new clients. In Fresha: Clients › Export. Existing clients are never changed or removed: the file only adds names and numbers."),
         h("div", { class: "mt-4" }, clientsInput.closest("label") ?? clientsInput), clientsError, clientsOut)),
     h("div", { class: "space-y-6 lg:col-span-5" },
       panel(
-        heading("Counting starts on"),
-        h("p", { class: "mt-1 text-sm text-plum-700" }, "Visits before this day are ignored by the upload. Stamps from the paper cards are added by hand on the client's page."),
+        heading("Counting starts on", null, "Visits before this day are ignored by the upload. Stamps from the paper cards are added by hand on the client's page."),
         h("div", { class: "mt-4 flex flex-wrap items-center gap-3" }, sinceField, sinceButton), sinceError),
       backup.el,
       remembered.el,

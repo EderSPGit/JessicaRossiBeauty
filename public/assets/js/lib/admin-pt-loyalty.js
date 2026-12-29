@@ -110,7 +110,8 @@ export const EXACT_LOYALTY = {
   "Could not load the loyalty data. Please try again.": "Não foi possível carregar os dados da fidelidade. Tente de novo.",
 
   // Stamp now
-  "For a client who is here now: find them, then tap Eyebrow, Waxing or Both.": "Para a cliente que está aqui agora: encontre-a e toque em Sobrancelha, Depilação ou As duas.",
+  "For a client who is here now: find them, then tap Eyebrow, Waxing or Both. For another day, open the client's card and use \"Add a stamp\".": "Para a cliente que está aqui agora: encontre-a e toque em Sobrancelha, Depilação ou As duas. Para outro dia, abra o cartão da cliente e use \"Adicionar um carimbo\".",
+  "What is this?": "O que é isto?",
   "How does this work?": "Como isto funciona?",
   "Nothing has to be uploaded for this screen. It searches your client list, so it works for anyone in Clients: booked ahead, booked online, or a walk-in.": "Esta tela não precisa de nenhum envio de arquivo. Ela busca na sua lista de clientes, então funciona para qualquer pessoa em Clientes: agendada antes, agendada online ou sem hora marcada.",
   "Someone new who is not found? Add them on the Clients screen first (or upload Fresha's client list again in Import from Fresha).": "Alguém novo que não aparece? Adicione na tela Clientes primeiro (ou envie de novo a lista de clientes do Fresha em Importar do Fresha).",
@@ -369,7 +370,7 @@ export const PATTERNS_LOYALTY = [
   [/^Stamps are up to date with Fresha until (.+) \((.+)\)\.(.*)$/, ([date, ago, rest]) => `Os carimbos estão em dia com o Fresha até ${date} (${ago === "today" ? "hoje" : ago.replace(/^(\d+) days? ago$/, (_, d) => `há ${d} ${one(d, "dia", "dias")}`)}).${rest.replace("Time for the weekly upload: Import from Fresha.", "Hora do envio semanal: Importar do Fresha.").replace(/The last backup is (\d+) days old: download a new one in Import from Fresha\./, "A última cópia de segurança tem $1 dias: baixe uma nova em Importar do Fresha.").replace("No backup has been downloaded yet: do it in Import from Fresha, under Backup.", "Nenhuma cópia de segurança foi baixada ainda: faça isso em Importar do Fresha, em Cópia de segurança.")}`],
 
   // stamp now
-  [/^Stamps are dated today, (.+)\. For another day, open the client's card and use "Add a stamp"\.$/, "Os carimbos levam a data de hoje, $1. Para outro dia, abra o cartão da cliente e use \"Adicionar um carimbo\"."],
+  [/^Stamps are dated today, (.+)\.$/, "Os carimbos levam a data de hoje, $1."],
   [/^(\d+) clients? found$/, ([n]) => `${n} ${one(n, "cliente encontrada", "clientes encontradas")}`],
   [/^Stamped today \((\d+) clients?\)$/, ([n]) => `Carimbadas hoje (${n} ${one(n, "cliente", "clientes")})`],
   [/^Stamped (.+): (.+)\.$/, ([name, said]) => `Carimbado: ${name}: ${said.replace(/eyebrow FREE visit/, "sobrancelha, visita GRÁTIS").replace(/waxing FREE visit/, "depilação, visita GRÁTIS").replace(/eyebrow circle (\d+) of 10/g, "sobrancelha, círculo $1 de 10").replace(/waxing circle (\d+) of 10/g, "depilação, círculo $1 de 10")}.`],

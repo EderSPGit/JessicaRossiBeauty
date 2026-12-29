@@ -118,7 +118,7 @@ export function createStampView(ctx, memory = { query: "" }) {
   }
 
   function update() {
-    dateLine.textContent = `Stamps are dated today, ${fmtDate(ctx.todayIso())}. For another day, open the client's card and use "Add a stamp".`;
+    dateLine.textContent = `Stamps are dated today, ${fmtDate(ctx.todayIso())}.`;
     const typing = searchWords(query).length > 0 || query.replace(/\D/g, "").length >= 4;
     const found = state.ready ? candidates() : [];
     listTitle.textContent = typing ? `${plural(found.length, "client")} found` : "Recently stamped";
@@ -131,8 +131,7 @@ export function createStampView(ctx, memory = { query: "" }) {
   }
 
   const el = h("div", {}, panel(
-    heading("Stamp now"),
-    note("For a client who is here now: find them, then tap Eyebrow, Waxing or Both."),
+    heading("Stamp now", null, "For a client who is here now: find them, then tap Eyebrow, Waxing or Both. For another day, open the client's card and use \"Add a stamp\"."),
     dateLine, help,
     h("div", { class: "mt-4" }, search),
     listTitle, list, empty, todayBox));

@@ -252,8 +252,7 @@ function createClientsView(ctx) {
 
   const el = h("div", {},
     panel(
-      heading("Clients", addToggle),
-      h("p", { class: "mt-1 text-sm text-plum-700" }, "A client has a loyalty card. Fresha's contacts stay in \"Contacts\" until they get a first stamp. A search looks at everybody."),
+      heading("Clients", addToggle, "A client has a loyalty card. Fresha's contacts stay in \"Contacts\" until they get a first stamp. A search looks at everybody."),
       freshness, addForm,
       h("div", { class: "mt-4" }, h("label", { class: "sr-only", for: "ly-search" }, "Search"), search),
       filters, sortRow, empty, list, more));

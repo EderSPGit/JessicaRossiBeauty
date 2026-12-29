@@ -101,8 +101,8 @@ export const EXACT_PAGES = {
   "About us": "Sobre nós",
   "Over 11 years of": "Mais de 11 anos de",
   "expert beauty care": "cuidado estético especializado",
-  "Welcome to Jessica Rossi Beauty! For over 11 years, Jessica, a Brazilian beauty therapist (esteticista), has offered a premium alternative to traditional salons in Dublin city centre. Conveniently located in the lively Temple Bar area, the studio is focused on expert brow design, high-end facial treatments, and precision waxing and threading.": "Bem-vinda ao Jessica Rossi Beauty! Há mais de 11 anos, a Jessica, esteticista brasileira, oferece uma alternativa premium aos salões tradicionais no centro de Dublin. Bem localizado na animada região de Temple Bar, o estúdio é dedicado ao design de sobrancelhas especializado, a tratamentos faciais de alto padrão e à depilação de precisão, com cera e com linha.",
-  "Whether you are seeking flawless eyebrow shaping, captivating lash lifts, or an indulgent facial, we welcome you into a quiet, tranquil oasis designed for pure relaxation: a luxury beauty experience away from the noise of a standard hair salon or nail salon.": "Seja para um design de sobrancelhas impecável, um lash lifting encantador ou uma limpeza de pele cheia de mimos, recebemos você em um oásis calmo e tranquilo, pensado para o relaxamento total: uma experiência de beleza de luxo, longe do barulho de um salão de cabelo ou de unhas comum.",
+  "Welcome to Jessica Rossi Beauty! For over 11 years we have been looking after clients in Dublin city centre, with something different from a traditional salon: a calm, premium studio in the lively Temple Bar area, focused on expert brow design, high-end facial treatments, and precision waxing and threading.": "Boas-vindas à Jessica Rossi Beauty! Há mais de 11 anos cuidamos de clientes no centro de Dublin, com algo diferente de um salão tradicional: um estúdio calmo e sofisticado, na animada região de Temple Bar, dedicado ao design de sobrancelhas, a tratamentos faciais de alto padrão e à depilação de precisão, com cera e com linha.",
+  "Whether you are seeking flawless eyebrow shaping, captivating lash lifts, or an indulgent facial, we welcome you into a quiet, tranquil oasis designed for pure relaxation: a luxury beauty experience away from the noise of a standard hair salon or nail salon.": "Seja para um design de sobrancelhas impecável, um lash lifting encantador ou uma limpeza de pele cheia de mimos, recebemos você em um espaço calmo e tranquilo, pensado para o relaxamento total: uma experiência de beleza de luxo, longe do barulho de um salão de cabelo ou de unhas comum.",
   "Eyebrow design, tinting and lash lifts": "Design de sobrancelhas, tintura e lash lifting",
   "HydraFacial and Bio Clean System facials": "Limpeza de pele HydraFacial e Bio Clean System",
   "Radiofrequency and lymphatic drainage": "Radiofrequência e drenagem linfática",
@@ -363,6 +363,8 @@ export const EXACT_PAGES = {
   "Changes": "Alterações",
   "If this changes, the date at the top changes too.": "Se isto mudar, a data no topo muda também.",
   "dataprotection.ie": "dataprotection.ie",
+
+  "A new stamp was just added!": "Acabou de entrar um carimbo novo!",
 
   // Google reviews (site-config.js REVIEWS). Each new review needs its line here, or it stays English in Portuguese mode.
   "All my appointments with Jéssica have been very pleasant. She is very professional, never had a problem making an appointment. She does a very good job shaping my eyebrows. 10/10. Definitely recommend!": "Todos os meus atendimentos com a Jéssica foram muito agradáveis. Ela é muito profissional e nunca tive problema para marcar horário. Ela faz um ótimo trabalho no design das minhas sobrancelhas. 10/10. Recomendo demais!",

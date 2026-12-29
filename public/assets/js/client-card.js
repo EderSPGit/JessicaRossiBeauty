@@ -1,11 +1,14 @@
 // "My card" (card.html): a client signs in with her mobile number and password and sees her two loyalty cards.
-// She only ever gets her own stamps (the dates), from the Cloud Function `myCard`; the browser reads nothing from the database.
+// She only ever gets her own stamps (the dates), from the Cloud Function `myCard`. The one thing the browser listens to is
+// cardPulse/{her id}, a bare timestamp the functions touch whenever one of her stamps changes: then the page asks `myCard` again,
+// so a new stamp appears by itself, as a change in the admin appears on the public page.
 import { app } from "./firebase-config.js";
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/12.14.0/firebase-auth.js";
 import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/12.14.0/firebase-functions.js";
+import { getFirestore, connectFirestoreEmulator, doc, onSnapshot } from "https://www.gstatic.com/firebasejs/12.14.0/firebase-firestore.js";
 import { h } from "./utils.js";
 import "./site-lang.js"; // English / Portuguese (BR), see site-lang.js
-import { useEmulatorsIfAsked } from "./lib/dev-emulators.js";
+import { useEmulatorsIfAsked, emulatorsAsked } from "./lib/dev-emulators.js";
 import { whatsappLink, WHATSAPP_MESSAGES } from "./site-config.js";
 import { createLoyaltyCard } from "./components/loyalty-card.js";
 import { createCelebration } from "./components/celebration.js";
@@ -17,6 +20,8 @@ const $ = (id) => document.getElementById(id);
 const auth = getAuth(app);
 const functions = getFunctions(app, FUNCTIONS_REGION);
 useEmulatorsIfAsked(auth, functions);
+const firestore = getFirestore(app);
+if (emulatorsAsked()) connectFirestoreEmulator(firestore, "127.0.0.1", 8080);
 const myCard = httpsCallable(functions, "myCard");
 
 const password = createPasswordField({ id: "password", label: "Password" });
@@ -43,16 +48,18 @@ const freeBanner = (kind, firstName) => createCelebration({
 });
 
 // The cards she completed before the one in use, behind a button: she can look at the dates of an earlier card when she wants to.
+const previousOpen = new Set(); // which 'previous cards' the client has open: a refresh keeps them open
 function previousCards(kind, summary) {
   const earlier = summary.cards.slice(0, -1).reverse(); // newest first
   if (!earlier.length) return null;
   const open = h("div", { class: "mt-4 grid gap-8", id: `previous-${kind}`, hidden: true });
+  let drawn = false;
   const button = h("button", { type: "button", class: "btn btn-ghost mt-3 w-full sm:w-auto", "aria-expanded": "false", "aria-controls": `previous-${kind}` });
   const labels = [`See my previous card${earlier.length > 1 ? "s" : ""}`, `Hide my previous card${earlier.length > 1 ? "s" : ""}`];
   button.textContent = labels[0];
-  button.addEventListener("click", () => {
-    const show = open.hidden;
-    if (show && !open.childElementCount) {
+  const toggle = (show) => {
+    if (show && !drawn) {
+      drawn = true;
       open.replaceChildren(...earlier.map((card) => {
         const stamps = card.stamps.map((stamp) => ({ id: stamp.id, circle: stamp.circle, date: stamp.date }));
         const done = fmt([...stamps].reverse().find((stamp) => stamp.date)?.date);
@@ -64,7 +71,10 @@ function previousCards(kind, summary) {
     open.hidden = !show;
     button.textContent = labels[show ? 1 : 0];
     button.setAttribute("aria-expanded", String(show));
-  });
+    if (show) previousOpen.add(kind); else previousOpen.delete(kind);
+  };
+  button.addEventListener("click", () => toggle(open.hidden));
+  if (previousOpen.has(kind)) toggle(true);
   return h("div", {}, button, open);
 }
 
@@ -73,8 +83,14 @@ function nextText(summary) {
   return stamps + (summary.nextIsFree ? "" : `${summary.paidBefore} more ${summary.paidBefore === 1 ? "visit" : "visits"}, then FREE.`);
 }
 
-async function showCard() {
-  show("loading");
+let shownTotal = null; // stamps on the page, to tell when a new one arrives
+let loading = false;
+
+// `silent` = a refresh while she is looking at her card: no loading screen, and a hiccup in the connection changes nothing.
+async function showCard({ silent = false } = {}) {
+  if (loading) return;
+  loading = true;
+  if (!silent) show("loading");
   try {
     const { data } = await myCard({});
     $("hello").textContent = data.firstName ? `Hi ${data.firstName}!` : "Hi!";
@@ -89,15 +105,48 @@ async function showCard() {
       previousCards(kind, summary),
       summary.total ? h("p", { class: "mt-2 text-sm font-medium text-plum-900" }, nextText(summary)) : null,
       card?.stamps.length ? h("p", { class: "mt-1 text-sm text-plum-700" }, `Last stamp: ${fmt([...card.stamps].reverse().find((s) => s.date)?.date) || "on a paper card"}`) : null)));
+    const total = cardsFromResult(data).reduce((sum, { summary }) => sum + summary.total, 0);
+    if (silent && shownTotal !== null && total > shownTotal) {
+      const note = h("p", { role: "status", class: "mb-4 rounded-2xl border border-plum-200 bg-plum-50 px-4 py-3 text-sm font-medium text-plum-900" }, "A new stamp was just added!");
+      $("cards").prepend(note);
+      setTimeout(() => note.remove(), 8000);
+    }
+    shownTotal = total;
     show("card");
   } catch (error) {
+    if (silent && error?.code !== "functions/permission-denied" && error?.code !== "functions/unauthenticated") return; // keep what she sees
     // The access was switched off, or something is wrong with the connection: sign out and say so plainly.
     await signOut(auth).catch(() => {});
     show("sign-in");
     fail($("sign-in-error"), error?.code === "functions/permission-denied" || error?.code === "functions/unauthenticated"
       ? "Your access to My card is switched off. Ask Jessica on WhatsApp." : "We couldn't open your card. Please try again in a moment.");
+  } finally {
+    loading = false;
   }
 }
+
+/* Live: Jessica adds a stamp, the functions touch cardPulse/{id}, and this page refreshes by itself. */
+let stopListening = () => {};
+let refreshTimer = 0;
+let lastRefresh = 0;
+const refresh = () => { clearTimeout(refreshTimer); refreshTimer = setTimeout(() => { lastRefresh = Date.now(); showCard({ silent: true }); }, 300); };
+
+async function listen(user) {
+  stopListening();
+  const { claims } = await user.getIdTokenResult();
+  if (typeof claims.clientId !== "string") return;
+  let primed = false; // the first answer is the state we already know about
+  const off = onSnapshot(doc(firestore, "cardPulse", claims.clientId), () => { if (primed) refresh(); primed = true; }, () => { /* no permission or offline: the page still refreshes when she comes back to it */ });
+  stopListening = () => { off(); clearTimeout(refreshTimer); stopListening = () => {}; };
+}
+
+// A safety net: if the live connection ever drops without a word, the page still catches up within half a minute while it is on screen.
+setInterval(() => { if (!document.hidden && !$("card-view").hidden && Date.now() - lastRefresh > 25000) refresh(); }, 30000);
+
+// Phones put pages to sleep and drop their connections: coming back to the page always asks once more.
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && !$("card-view").hidden && Date.now() - lastRefresh > 5000) refresh();
+});
 
 $("sign-in").addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -125,6 +174,6 @@ $("sign-out").addEventListener("click", async () => {
 
 // Someone else may be signed in on this browser (Jessica's admin session): that is not a client, so show the sign-in form and leave it alone.
 onAuthStateChanged(auth, (user) => {
-  if (user?.email?.endsWith(`@${HIDDEN_DOMAIN}`)) showCard();
-  else show("sign-in");
+  if (user?.email?.endsWith(`@${HIDDEN_DOMAIN}`)) { shownTotal = null; listen(user).catch(() => {}); showCard(); }
+  else { stopListening(); show("sign-in"); }
 });

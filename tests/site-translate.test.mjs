@@ -91,3 +91,19 @@ test("every sentence in the dictionary is well formed", () => {
   assert.ok(PATTERNS.length > 20);
   for (const text of ["Book now", "Sign out", "Privacy notice"]) assert.ok(hasTranslation(text), text);
 });
+
+test("every dictionary entry really translates when the page asks (a text starting with a full stop is wording, not a path)", () => {
+  const same = new Set(Object.entries(EXACT).filter(([en, pt]) => en === pt).map(([en]) => en));
+  const stuck = Object.keys(EXACT).filter((en) => !same.has(en) && translate(en, "pt") === en);
+  assert.deepEqual(stuck, []);
+  assert.match(translate(". Bookings and payments are made on Fresha, which has its own privacy notice.", "pt"), /^\. Os agendamentos/);
+  assert.equal(translate("./card.html", "pt"), "./card.html", "a relative address is still left alone");
+});
+
+test("the About text no longer names the owner's nationality and is not mistaken for several salons", () => {
+  const key = Object.keys(EXACT).find((en) => en.startsWith("Welcome to Jessica Rossi Beauty!"));
+  assert.ok(key && !/Brazilian|esteticista/i.test(key));
+  const pt = translate(key, "pt");
+  assert.ok(pt.startsWith("Boas-vindas à Jessica Rossi Beauty!") && !/brasileira|aos salões|oásis/i.test(pt));
+  assert.ok(!/oásis/i.test(translate(Object.keys(EXACT).find((en) => en.startsWith("Whether you are seeking")), "pt")));
+});
