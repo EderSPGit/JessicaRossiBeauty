@@ -110,7 +110,7 @@ export const EXACT_LOYALTY = {
   "Could not load the loyalty data. Please try again.": "Não foi possível carregar os dados da fidelidade. Tente de novo.",
 
   // Stamp now
-  "For a client who is here now: find them, then tap Eyebrow, Waxing or Both. For another day, open the client's card and use \"Add a stamp\".": "Para a cliente que está aqui agora: encontre-a e toque em Sobrancelha, Depilação ou As duas. Para outro dia, abra o cartão da cliente e use \"Adicionar um carimbo\".",
+  "For a client who is here now: find them, then tap Eyebrow, Waxing or Both. For another day, open the client's card and tap the next empty circle.": "Para a cliente que está aqui agora: encontre-a e toque em Sobrancelha, Depilação ou As duas. Para outro dia, abra o cartão da cliente e toque no próximo círculo vazio.",
   "What is this?": "O que é isto?",
   "How does this work?": "Como isto funciona?",
   "Tap the next empty circle to add a stamp. Tap a stamp to change it.": "Toque no próximo círculo vazio para adicionar um carimbo. Toque num carimbo para alterá-lo.",

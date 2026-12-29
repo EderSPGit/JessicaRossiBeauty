@@ -131,7 +131,7 @@ export function createStampView(ctx, memory = { query: "" }) {
   }
 
   const el = h("div", {}, panel(
-    heading("Stamp now", null, "For a client who is here now: find them, then tap Eyebrow, Waxing or Both. For another day, open the client's card and use \"Add a stamp\"."),
+    heading("Stamp now", null, "For a client who is here now: find them, then tap Eyebrow, Waxing or Both. For another day, open the client's card and tap the next empty circle."),
     dateLine, help,
     h("div", { class: "mt-4" }, search),
     listTitle, list, empty, todayBox));

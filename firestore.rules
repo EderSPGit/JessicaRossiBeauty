@@ -231,8 +231,42 @@ service cloud.firestore {
     // lines (a request to be forgotten removes the lines that name the person).
     function validActivity(data) {
       return data.keys().hasOnly(["type", "text", "createdAt", "editedAt"])
-        && data.type in ["client", "stamp", "choice", "upload", "merge", "settings", "note"]
+        && data.type in ["client", "stamp", "choice", "upload", "merge", "settings", "note", "gift"]
         && isText(data.text, 1, 600);
+    }
+
+    // giftCards/{id} (admin tab "Gift cards", docs/gift-cards.md): one gift card. Admin only, also for reading (it holds a name).
+    // The card is worth the whole euros paid (50 to 2000), is valid for AT LEAST 5 years from the purchase day (the law: the rules
+    // refuse a shorter one), and its balance (in cents) can only go down. `uses` is a short list of what was used or paid back.
+    function validIsoDay(value) {
+      return value is string && value.matches("^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$");
+    }
+    function fiveYearsAfter(purchaseDate, expiresAt) {
+      return int(expiresAt[0:4]) > int(purchaseDate[0:4]) + 5
+        || (int(expiresAt[0:4]) == int(purchaseDate[0:4]) + 5 && expiresAt[4:10] >= purchaseDate[4:10]);
+    }
+    function validGiftCardCommon(data) {
+      return data.status in ["active", "used", "void"]
+        && data.balanceCents is int && data.balanceCents >= 0 && data.balanceCents <= data.amount * 100
+        && data.uses is list && data.uses.size() <= 60
+        && (!("note" in data) || isText(data.note, 0, 300));
+    }
+    function validGiftCardNew(cardId, data) {
+      return data.keys().hasOnly(["code", "amount", "purchaseDate", "expiresAt", "status", "balanceCents", "uses", "buyerClientId", "buyerName", "paidWith", "note", "createdAt", "updatedAt"])
+        && data.code is string && data.code.matches("^[A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}$")
+        && data.amount is int && data.amount >= 50 && data.amount <= 2000
+        && validIsoDay(data.purchaseDate) && validIsoDay(data.expiresAt) && fiveYearsAfter(data.purchaseDate, data.expiresAt)
+        && data.status == "active" && data.balanceCents == data.amount * 100 && data.uses.size() == 0
+        && isText(data.buyerClientId, 1, 128) && isText(data.buyerName, 1, 120)
+        && data.paidWith in ["studio", "revolut", "other"]
+        && validGiftCardCommon(data)
+        && getAfter(/databases/$(database)/documents/giftCodes/$(data.code)).data.cardId == cardId; // the code was reserved for this card
+    }
+    function validGiftCardChange(old, data) {
+      return data.diff(old).affectedKeys().hasOnly(["status", "balanceCents", "uses", "expiresAt", "note", "updatedAt"])
+        && validGiftCardCommon(data)
+        && data.balanceCents <= old.balanceCents // the balance only goes down
+        && validIsoDay(data.expiresAt) && data.expiresAt >= old.expiresAt; // the end day only moves later
     }
 
     // settings/loyalty: when counting starts, which Fresha service counts for which card, names Jessica has matched by hand.
@@ -316,6 +350,22 @@ service cloud.firestore {
       allow read: if isAdmin();
       allow create, update: if isAdmin() && validPendingLine(request.resource.data);
       allow delete: if isAdmin();
+    }
+
+    match /giftCards/{cardId} {
+      allow read: if isAdmin();
+      allow create: if isAdmin() && validGiftCardNew(cardId, request.resource.data)
+        && exists(/databases/$(database)/documents/clients/$(request.resource.data.buyerClientId));
+      allow update: if isAdmin() && validGiftCardChange(resource.data, request.resource.data);
+      allow delete: if isAdmin() && resource.data.status == "void"; // a card is kept for its 5 years; only a cancelled one can go
+    }
+
+    // giftCodes/{code}: reserves a code so no two cards share one (created in the same step as the card; never changed).
+    match /giftCodes/{code} {
+      allow read: if isAdmin();
+      allow create: if isAdmin() && code.matches("^[A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}$")
+        && request.resource.data.keys().hasOnly(["cardId", "createdAt"]) && isText(request.resource.data.cardId, 1, 128);
+      allow update, delete: if false;
     }
 
     match /activity/{activityId} {

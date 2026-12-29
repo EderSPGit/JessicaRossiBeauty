@@ -30,11 +30,25 @@ export function lastActivityIso(client, visits = []) {
   return days.filter(Boolean).sort().at(-1) ?? "";
 }
 
+/**
+ * The ids of clients who still have a gift card that can be used (not cancelled, money left, not past its end day). A gift card is
+ * kept for its 5 years (the law), so the clean-up never deletes the client who bought it, or the one who was given it.
+ */
+export function clientsWithValidGiftCards(cards, now = new Date()) {
+  const today = now.toISOString().slice(0, 10);
+  const keep = new Set();
+  for (const card of cards) {
+    if (card.status === "void" || !(card.balanceCents > 0) || !(card.expiresAt >= today)) continue;
+    for (const id of [card.buyerClientId, card.receiverClientId]) if (id) keep.add(id);
+  }
+  return keep;
+}
+
 /** [{ id, name, last }] of the clients to delete: clients and contacts (not ignored) whose last activity is before the cut-off. */
-export function expiredClients({ clients, visitsByClient, now = new Date(), years = RETENTION_YEARS }) {
+export function expiredClients({ clients, visitsByClient, now = new Date(), years = RETENTION_YEARS, keepIds = new Set() }) {
   const cutoff = cutoffIso(now, years);
   return clients
-    .filter((client) => client.status !== "ignored")
+    .filter((client) => client.status !== "ignored" && !keepIds.has(client.id))
     .map((client) => ({ id: client.id, name: client.name ?? "", last: lastActivityIso(client, visitsByClient.get(client.id) ?? []) }))
     .filter((entry) => entry.last && entry.last < cutoff);
 }
@@ -56,14 +70,15 @@ export function activityToDelete({ activity, deletedNames, now = new Date(), yea
  * Returns { clients: number deleted, activity: number deleted }. Writes ONE History line afterwards that never names anyone.
  */
 export async function runRetention({ db, auth, now = new Date(), log = console }) {
-  const [clientSnap, visitSnap] = await Promise.all([db.collection("clients").get(), db.collection("visits").get()]);
+  const [clientSnap, visitSnap, giftSnap] = await Promise.all([db.collection("clients").get(), db.collection("visits").get(), db.collection("giftCards").get()]);
+  const keepIds = clientsWithValidGiftCards(giftSnap.docs.map((doc) => doc.data()), now);
   const visitsByClient = new Map();
   for (const doc of visitSnap.docs) {
     const visit = doc.data();
     visitsByClient.set(visit.clientId, [...(visitsByClient.get(visit.clientId) ?? []), visit]);
   }
   const clients = clientSnap.docs.map((doc) => ({ ...doc.data(), id: doc.id }));
-  const expired = expiredClients({ clients, visitsByClient, now }).slice(0, MAX_CLIENTS_PER_RUN);
+  const expired = expiredClients({ clients, visitsByClient, now, keepIds }).slice(0, MAX_CLIENTS_PER_RUN);
 
   const writer = db.bulkWriter();
   for (const { id } of expired) {

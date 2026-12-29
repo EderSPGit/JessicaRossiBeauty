@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cutoffIso, lastActivityIso, expiredClients, activityToDelete, RETENTION_YEARS, MAX_CLIENTS_PER_RUN } from "../functions/lib/retention.js";
+import { cutoffIso, lastActivityIso, expiredClients, clientsWithValidGiftCards, activityToDelete, RETENTION_YEARS, MAX_CLIENTS_PER_RUN } from "../functions/lib/retention.js";
 
 const NOW = new Date("2026-12-28T10:00:00Z");
 const ts = (iso) => ({ toDate: () => new Date(`${iso}T12:00:00Z`) });
@@ -42,4 +42,20 @@ test("History lines: those older than 3 years and those that name a deleted clie
     { id: "a4", text: "Added Al as client", createdAt: ts("2026-12-03") },
   ];
   assert.deepEqual(activityToDelete({ activity, deletedNames: ["Old Client", "Al"], now: NOW }).sort(), ["a1", "a2"], "a name shorter than 3 letters is never matched");
+});
+
+test("a client who still has a usable gift card is kept, whatever her stamps say (the card is kept for its 5 years)", () => {
+  const cards = [
+    { buyerClientId: "buyer", status: "active", balanceCents: 6000, expiresAt: "2030-01-01" },
+    { buyerClientId: "spent", status: "used", balanceCents: 0, expiresAt: "2030-01-01" },
+    { buyerClientId: "void", status: "void", balanceCents: 6000, expiresAt: "2030-01-01" },
+    { buyerClientId: "ended", status: "active", balanceCents: 6000, expiresAt: "2026-12-27" },
+    { buyerClientId: "lastday", status: "active", balanceCents: 5000, expiresAt: "2026-12-28" },
+    { buyerClientId: "gone", receiverClientId: "receiver", status: "active", balanceCents: 5000, expiresAt: "2029-05-05" },
+  ];
+  const keep = clientsWithValidGiftCards(cards, NOW);
+  assert.deepEqual([...keep].sort(), ["buyer", "gone", "lastday", "receiver"]);
+  const clients = ["buyer", "spent", "void", "ended", "lastday", "receiver"].map((id) => ({ id, name: id, status: "client", createdAt: ts("2020-01-01") }));
+  const ids = expiredClients({ clients, visitsByClient: new Map(), now: NOW, keepIds: keep }).map((entry) => entry.id).sort();
+  assert.deepEqual(ids, ["ended", "spent", "void"]);
 });

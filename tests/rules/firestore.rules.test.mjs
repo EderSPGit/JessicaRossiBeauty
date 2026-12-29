@@ -214,3 +214,102 @@ test("settings/loyalty: only valid settings, only for admins", async () => {
   await assertFails(setDoc(doc(admin(), "settings", "loyalty"), { ...ok, secret: 1 }));
   await assertFails(setDoc(doc(stranger(), "settings", "loyalty"), ok));
 });
+
+/* ---------------- Gift cards (docs/gift-cards.md) ---------------- */
+const giftCard = (extra = {}) => ({ code: "7KQM-X9D4", amount: 60, purchaseDate: "2026-12-29", expiresAt: "2031-12-29", status: "active", balanceCents: 6000, uses: [], buyerClientId: "c1", buyerName: "Ana Alpha", paidWith: "studio", createdAt: serverTimestamp(), updatedAt: serverTimestamp(), ...extra });
+const makeGift = (db, card = giftCard(), id = "g1") => {
+  const batch = writeBatch(db);
+  batch.set(doc(db, "giftCodes", card.code), { cardId: id, createdAt: serverTimestamp() });
+  batch.set(doc(db, "giftCards", id), card);
+  return batch.commit();
+};
+const withGift = async (extra = {}) => env.withSecurityRulesDisabled(async (ctx) => {
+  const db = ctx.firestore();
+  await setDoc(doc(db, "giftCodes", "7KQM-X9D4"), { cardId: "g1", createdAt: new Date() });
+  await setDoc(doc(db, "giftCards", "g1"), { ...giftCard({ createdAt: new Date(), updatedAt: new Date() }), ...extra });
+});
+
+test("gift cards: only the admin reads them; a stranger and a visitor cannot", async () => {
+  await withGift();
+  await assertSucceeds(getDoc(doc(admin(), "giftCards", "g1")));
+  await assertFails(getDoc(doc(stranger(), "giftCards", "g1")));
+  await assertFails(getDoc(doc(anon(), "giftCards", "g1")));
+  await assertFails(getDoc(doc(stranger(), "giftCodes", "7KQM-X9D4")));
+});
+
+test("gift cards: a card is made together with its reserved code", async () => {
+  await assertSucceeds(makeGift(admin()));
+  await assertFails(makeGift(stranger(), giftCard({ code: "AAAA-BBBB" }), "g2"));
+  await assertFails(setDoc(doc(admin(), "giftCards", "g3"), giftCard({ code: "CCCC-DDDD" }))); // no reservation
+  await assertFails(makeGift(admin(), giftCard({ code: "7KQM-X9D4" }), "g4")); // the code is taken by g1
+});
+
+test("gift cards: the amount is whole euros from 50 to 2000", async () => {
+  await assertFails(makeGift(admin(), giftCard({ amount: 49, balanceCents: 4900, code: "AAAA-2222" }), "a1"));
+  await assertFails(makeGift(admin(), giftCard({ amount: 2001, balanceCents: 200100, code: "AAAA-3333" }), "a2"));
+  await assertFails(makeGift(admin(), giftCard({ amount: 60.5, balanceCents: 6050, code: "AAAA-4444" }), "a3"));
+  await assertFails(makeGift(admin(), giftCard({ balanceCents: 5000, code: "AAAA-5555" }), "a4")); // the balance starts as the whole amount
+  await assertSucceeds(makeGift(admin(), giftCard({ amount: 50, balanceCents: 5000, code: "AAAA-6666" }), "a5"));
+});
+
+test("gift cards: the law is in the rules: valid for at least 5 years from the purchase day", async () => {
+  await assertFails(makeGift(admin(), giftCard({ expiresAt: "2031-12-28", code: "BBBB-2222" }), "b1")); // one day short
+  await assertFails(makeGift(admin(), giftCard({ expiresAt: "2030-12-29", code: "BBBB-3333" }), "b2"));
+  await assertSucceeds(makeGift(admin(), giftCard({ expiresAt: "2031-12-29", code: "BBBB-4444" }), "b3"));
+  await assertSucceeds(makeGift(admin(), giftCard({ expiresAt: "2040-01-01", code: "BBBB-5555" }), "b4")); // longer is fine
+  await assertFails(makeGift(admin(), giftCard({ expiresAt: "2031-13-01", code: "BBBB-6666" }), "b5"));
+});
+
+test("gift cards: the buyer must be a client, the code made of the allowed characters, no extra fields", async () => {
+  await assertFails(makeGift(admin(), giftCard({ buyerClientId: "nobody", code: "CCCC-2222" }), "c1x"));
+  await assertFails(makeGift(admin(), giftCard({ code: "OOOO-1111" }), "c2x")); // O, 0, 1 are not used
+  await assertFails(makeGift(admin(), giftCard({ code: "CCCC-3333", secretMessage: "hi" }), "c3x"));
+  await assertFails(makeGift(admin(), giftCard({ code: "CCCC-4444", paidWith: "cheque" }), "c4x"));
+  await assertFails(makeGift(admin(), giftCard({ code: "CCCC-5555", uses: [{ kind: "use", cents: 100, date: "2026-12-30" }], balanceCents: 5900 }), "c5x")); // born used
+});
+
+test("gift cards: using money lowers the balance; the balance never goes up; the amount and code never change", async () => {
+  await withGift();
+  const ref = doc(admin(), "giftCards", "g1");
+  await assertSucceeds(updateDoc(ref, { balanceCents: 2500, uses: [{ kind: "use", cents: 3500, date: "2027-02-01" }], updatedAt: serverTimestamp() }));
+  await assertFails(updateDoc(ref, { balanceCents: 6000 })); // back up
+  await assertFails(updateDoc(ref, { balanceCents: -1 }));
+  await assertFails(updateDoc(ref, { amount: 500 }));
+  await assertFails(updateDoc(ref, { code: "ZZZZ-9999" }));
+  await assertFails(updateDoc(ref, { purchaseDate: "2020-01-01" }));
+  await assertFails(updateDoc(ref, { buyerClientId: "c2" }));
+  await assertSucceeds(updateDoc(ref, { balanceCents: 0, status: "used", uses: [{ kind: "use", cents: 3500, date: "2027-02-01" }, { kind: "use", cents: 2500, date: "2027-03-01" }] }));
+  await assertFails(updateDoc(doc(stranger(), "giftCards", "g1"), { note: "x" }));
+});
+
+test("gift cards: the end day can only move later; void and note work; strange values are refused", async () => {
+  await withGift();
+  const ref = doc(admin(), "giftCards", "g1");
+  await assertFails(updateDoc(ref, { expiresAt: "2031-12-28" }));
+  await assertSucceeds(updateDoc(ref, { expiresAt: "2033-01-01" }));
+  await assertSucceeds(updateDoc(ref, { note: "paid by Revolut, 29/12" }));
+  await assertFails(updateDoc(ref, { note: "x".repeat(301) }));
+  await assertFails(updateDoc(ref, { status: "expired" }));
+  await assertSucceeds(updateDoc(ref, { status: "void" }));
+  await assertSucceeds(updateDoc(ref, { status: "active" }));
+});
+
+test("gift cards: other fields that a later version adds survive the admin's updates (the rules only look at what changes)", async () => {
+  await withGift({ toName: "Maria", openedAt: new Date() });
+  await assertSucceeds(updateDoc(doc(admin(), "giftCards", "g1"), { balanceCents: 5000, uses: [{ kind: "use", cents: 1000, date: "2027-01-02" }] }));
+  await assertFails(updateDoc(doc(admin(), "giftCards", "g1"), { toName: "Someone else" })); // the admin cannot edit the giver's fields
+});
+
+test("gift cards: only a cancelled card can be deleted; a reserved code is never freed or changed", async () => {
+  await withGift();
+  await assertFails(deleteDoc(doc(admin(), "giftCards", "g1")));
+  await assertSucceeds(updateDoc(doc(admin(), "giftCards", "g1"), { status: "void" }));
+  await assertSucceeds(deleteDoc(doc(admin(), "giftCards", "g1")));
+  await assertFails(deleteDoc(doc(admin(), "giftCodes", "7KQM-X9D4")));
+  await assertFails(updateDoc(doc(admin(), "giftCodes", "7KQM-X9D4"), { cardId: "other" }));
+  await assertFails(setDoc(doc(admin(), "giftCodes", "not a code"), { cardId: "x", createdAt: serverTimestamp() }));
+});
+
+test("gift cards: the History accepts lines of type gift", async () => {
+  await assertSucceeds(setDoc(doc(admin(), "activity", "a1"), { type: "gift", text: "Gift card 7KQM-X9D4 made for Ana Alpha: €60.", createdAt: serverTimestamp() }));
+});

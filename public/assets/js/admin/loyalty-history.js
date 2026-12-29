@@ -9,7 +9,7 @@ import { searchWords, matchesWords } from "../lib/search.js";
 import { KIND_LABEL, SOURCE_LABEL, STATUS_LABEL, fmtDate, fmtMoment, chip, panel, heading, note } from "./loyalty-ui.js";
 import { toDate } from "./loyalty-firestore.js";
 
-const TYPE_LABEL = { client: "Client", stamp: "Stamp", choice: "Choice", upload: "Upload", merge: "Merge", settings: "Setting", note: "Note" };
+const TYPE_LABEL = { client: "Client", stamp: "Stamp", choice: "Choice", upload: "Upload", merge: "Merge", settings: "Setting", note: "Note", gift: "Gift card" };
 const KIND_WORD = (kind) => KIND_LABEL[kind]?.toLowerCase() ?? kind;
 const numbers = (phones) => (phones?.length ? phones.map(formatPhone).join(", ") : "no number");
 

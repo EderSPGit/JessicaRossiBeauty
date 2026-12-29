@@ -1,4 +1,4 @@
-# Digital gift cards: how they will work (design, agreed 29 Dec 2026, not built yet)
+# Digital gift cards: how they will work (design agreed 29 Dec 2026; step 1, the admin tab, built 29 Dec)
 
 Mobile first (phone), working the same on desktop. English and Portuguese (BR) like the rest of the site.
 
@@ -97,3 +97,15 @@ Made from the five SVG files (cover, inside, "A Special Gift for you!", the mess
 3. Receiver: public link page with the walk-through, "About Jessica", treatment wish, first-open date.
 4. Receiver account from the link (needs App Check and the unverified-account rules above).
 Each part gets tests (rules, functions, a phone-size browser run) like the loyalty work.
+
+## 12. Step 1 as built (admin tab "Gift cards", 29 Dec 2026)
+
+- **Where:** a new tab "Gift cards" in the admin (after Loyalty). Code: `admin/gifts.js` (screens), `admin/gifts-firestore.js` (the only file that talks to the database), `lib/gift-cards.js` (all the rules as plain functions: code, 5 years, balance, what each action does), `lib/admin-pt-gifts.js` (Portuguese). Tests: `tests/gift-cards.test.mjs`, the `Gift cards` tests in `tests/rules/`, the phone-size browser page `tests/harness/gifts-admin.html` (`npm run test:ui` runs it), the clean-up test in `tests/functions/retention.test.mjs`.
+- **List:** search by part of the code, the buyer's name or the note; filters Active / Used up / Ended or cancelled / All, each with a count; "N active, €X still to be used". A whole code typed or pasted is found whatever the filter.
+- **New gift card:** pick the buyer (any client or contact, not an ignored record; found by name or phone, `085…` works), the amount in whole euros (50 to 2000, with quick buttons), how it was paid (studio / bank transfer / other), the purchase date (today or earlier; the end day is always 5 years after it, 29 Feb becomes 28 Feb), an optional note. The system makes the code (8 characters, no I L O 0 1, like `7KQM-X9D4`) and reserves it in `giftCodes/{code}` in the same step, so two cards can never share a code. If the buyer has no My card account yet, the screen says she needs one.
+- **One card:** the code (copy button), what is left (big) with a bar, who/when/how paid, the end day, the note, the list of uses. **Use the gift card** (an amount like `35` or `37,50`, a date, a note; "Use all of it"); **Pay back the rest** (only for a partly used card; says that by law more than €1 left must be paid back if asked; closes the card); **Change the end day** (later only); **Cancel this gift card** (asks first; can be made active again).
+- **Safe by design:** every change reads the card again inside a Firestore transaction and applies the same rules (`planRedeem`, `planRefund`, ...), so two taps or two devices cannot spend the same euros twice. The database rules also refuse a smaller amount, a shorter life (less than 5 years from the purchase day), a balance that goes up, a changed code or amount, or an end day moved earlier; a card can only be deleted when cancelled. Fields that later steps add (the giver's names, message, link) are not touched by the admin's rules.
+- **History:** every change writes a line (type "Gift card") in the Loyalty > History tab.
+- **Clean-up:** the weekly 3-year clean-up skips a client who still has a usable gift card (not cancelled, money left, not past its end day), as the design requires.
+- **Public site:** the Gift cards section now says "Gift cards start at €50", the 5 years and the balance-back wording (section 7); the privacy notice has a gift card paragraph in "What we keep" and "How long we keep it". Both in English and Portuguese. Wording to be confirmed with the adviser.
+- **Deploying this step needs:** the Firestore rules (new `giftCards`, `giftCodes`, activity type `gift`), the functions (the clean-up change) and hosting.

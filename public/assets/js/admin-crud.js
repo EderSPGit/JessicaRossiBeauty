@@ -20,6 +20,8 @@ import { initGoogleSettings } from "./admin/google-settings.js";
 import { initHoursSettings } from "./admin/hours-settings.js";
 import { initVacationSettings } from "./admin/vacation-settings.js";
 import { initLoyaltyAdmin } from "./admin/loyalty.js";
+import { initGiftsAdmin } from "./admin/gifts.js";
+import { createGiftStore } from "./admin/gifts-firestore.js";
 import { setupLanguageSwitch } from "./components/language-switch.js";
 import { translate as translateAdmin } from "./lib/admin-translate.js";
 import { createFirestoreStore } from "./admin/loyalty-firestore.js";
@@ -186,6 +188,7 @@ function boot() {
     state.unsubscribers.splice(0).forEach((unsubscribe) => unsubscribe());
     state.categories = []; state.treatments = []; state.results = [];
     loyalty?.stop();
+    gifts?.stop();
   }
 
   onAuthStateChanged(auth, async (user) => {
@@ -288,6 +291,14 @@ function boot() {
     ownPhones: [normalizePhone(SITE.whatsappNumber)?.e164].filter(Boolean),
   });
 
+  // Gift cards tab: like Loyalty, loaded when the tab is first opened and dropped on sign-out.
+  const gifts = initGiftsAdmin({
+    root: $("#gc-root"),
+    store: createGiftStore({ db }),
+    todayIso: () => { const t = clinicToday(CLINIC.timeZone); return `${t.y}-${pad2(t.m)}-${pad2(t.d)}`; },
+    toast, busy, confirmDialog,
+  });
+
   function listen() {
     const fail = (error) => { console.error(error); toast(friendlyError(error), "error"); };
     const read = (snap) => snap.docs.map((d) => ({ ...d.data(), id: d.id }));
@@ -332,6 +343,7 @@ function boot() {
       $(`#${t.getAttribute("aria-controls")}`).hidden = !on;
     }
     if (tab.id === "atab-loyalty") loyalty.start();
+    if (tab.id === "atab-gifts") gifts.start();
   }
   tabs.forEach((tab) => tab.addEventListener("click", () => selectTab(tab)));
   $("#admin-tabs").addEventListener("keydown", (event) => {

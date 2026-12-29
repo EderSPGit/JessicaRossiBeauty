@@ -9,8 +9,9 @@ import { EXACT_SHELL } from "./admin-pt-shell.js";
 import { EXACT_PRIVACY } from "./admin-pt-privacy.js";
 import { EXACT_LOYALTY, PATTERNS_LOYALTY } from "./admin-pt-loyalty.js";
 import { EXACT_CRUD, PATTERNS_CRUD } from "./admin-pt-crud.js";
+import { EXACT_GIFTS, PATTERNS_GIFTS } from "./admin-pt-gifts.js";
 
-export const EXACT = { ...EXACT_PRIVACY, ...EXACT_SHELL, ...EXACT_CRUD, ...EXACT_LOYALTY };
-export const PATTERNS = [...PATTERNS_LOYALTY, ...PATTERNS_CRUD];
+export const EXACT = { ...EXACT_PRIVACY, ...EXACT_SHELL, ...EXACT_CRUD, ...EXACT_LOYALTY, ...EXACT_GIFTS };
+export const PATTERNS = [...PATTERNS_LOYALTY, ...PATTERNS_CRUD, ...PATTERNS_GIFTS];
 
 export const { translate, hasTranslation } = createTranslator({ exact: EXACT, patterns: PATTERNS });

@@ -1,0 +1,231 @@
+<!doctype html>
+<!--
+  A page to try the admin "Gift cards" tab without Firebase: the screens run on an in-memory store with invented data.
+  Serve the repository root and open  /tests/harness/gifts-admin.html  (the list),  #new  (a new card),  #card  (one card),
+  #selftest (clicks through the main flows and prints PASS/FAIL),  #i18n (lists the texts that have no Portuguese yet).
+-->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><base href="/public/">
+<link rel="stylesheet" href="assets/css/output.css">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700&family=Jost:wght@400;500;600&display=swap" rel="stylesheet">
+</head><body class="min-h-screen"><div class="container-x py-8"><div id="gc-root"></div></div>
+<div id="toast" class="pointer-events-none fixed inset-x-0 bottom-4 z-50 flex justify-center px-4"></div>
+<script type="module">
+import { createMemoryGiftStore } from "/tests/helpers/memory-gift-store.mjs";
+import { initGiftsAdmin } from "./assets/js/admin/gifts.js";
+import { confirmDialog } from "./assets/js/components/confirm-dialog.js";
+import { h } from "./assets/js/utils.js";
+const wait = (ms = 60) => new Promise((r) => setTimeout(r, ms));
+const TODAY = "2026-12-29";
+const clients = [
+  { id: "k1", name: "Ana Alpha", phones: ["+353851234567"], status: "client", freshaNames: ["Ana Alpha"] },
+  { id: "k2", name: "Bia Beta Cliente", phones: ["+5511912345678"], status: "client", freshaNames: ["Bia Beta Cliente"] },
+  { id: "k3", name: "Carol Gamma", phones: ["+353861112222"], status: "contact", freshaNames: ["Carol Gamma"] },
+  { id: "k8", name: "Jane Doe", phones: [], status: "ignored", freshaNames: ["Jane Doe"] },
+];
+const access = [{ id: "k1", state: "active" }];
+const card = (id, code, extra = {}) => ({ id, code, amount: 60, purchaseDate: "2026-11-10", expiresAt: "2031-11-10", status: "active", balanceCents: 6000, uses: [], buyerClientId: "k1", buyerName: "Ana Alpha", paidWith: "studio", createdAt: new Date(2026, 10, 10), ...extra });
+const cards = [
+  card("g1", "7KQM-X9D4", { balanceCents: 2500, uses: [{ kind: "use", cents: 3500, date: "2026-12-01", note: "Eyebrow design" }], note: "for her sister" }),
+  card("g2", "AAAA-2222", { amount: 100, balanceCents: 0, status: "used", buyerClientId: "k2", buyerName: "Bia Beta Cliente", purchaseDate: "2026-09-01", expiresAt: "2031-09-01", uses: [{ kind: "use", cents: 10000, date: "2026-10-01" }], createdAt: new Date(2026, 8, 1) }),
+  card("g3", "BBBB-3333", { purchaseDate: "2020-01-15", expiresAt: "2025-01-15", buyerClientId: "k2", buyerName: "Bia Beta Cliente", createdAt: new Date(2020, 0, 15) }),
+  card("g4", "CCCC-4444", { status: "void", buyerClientId: "k3", buyerName: "Carol Gamma", createdAt: new Date(2026, 10, 20) }),
+];
+const store = createMemoryGiftStore({ cards, clients, access, today: TODAY });
+const toast = (m) => { document.querySelector("#toast").replaceChildren(h("p", { class: "pointer-events-auto max-w-md rounded-2xl bg-plum-800 px-5 py-3 text-sm text-blush-50" }, m)); };
+const busy = async (button, label, task) => { const original = button.textContent; button.disabled = true; button.textContent = label; try { await task(); return true; } catch (error) { toast(error?.userFacing ? error.message : "Could not complete the action. Please try again."); return false; } finally { button.disabled = false; button.textContent = original; } };
+const gifts = initGiftsAdmin({ root: document.querySelector("#gc-root"), store, todayIso: () => TODAY, toast, busy, confirmDialog });
+gifts.start();
+await wait(100);
+const hash = location.hash.slice(1);
+if (hash === "new") gifts.ctx.go("new");
+if (hash === "card") gifts.ctx.go("card", "g1");
+
+const $ = (sel, root = document) => root.querySelector(sel);
+const typeInto = (el, value) => { el.value = value; el.dispatchEvent(new Event("input", { bubbles: true })); };
+const clickText = (label, root = document) => { const b = [...root.querySelectorAll("button")].find((x) => x.textContent.trim() === label || x.textContent.trim().startsWith(label)); if (!b) throw new Error("no button " + label); b.click(); };
+const dateText = (y, m, d) => `${String(d).padStart(2, "0")}/${String(m).padStart(2, "0")}/${y}`;
+const text = () => document.querySelector("#gc-root").textContent + document.querySelectorAll("dialog[open]").length;
+const rowsText = () => [...document.querySelectorAll("#gc-root button[data-card]")].map((b) => b.textContent);
+const confirmDialogYes = async (label) => { for (let i = 0; i < 10 && !$("dialog[open]"); i += 1) await wait(50); const b = [...$("dialog[open]").querySelectorAll("button")].find((x) => x.textContent.trim() === label); b.click(); await wait(150); };
+const closeDialog = async () => { for (let i = 0; i < 5 && $("dialog[open]"); i += 1) { [...$("dialog[open]").querySelectorAll("button")].find((x) => x.textContent.trim() === "Cancel")?.click(); await wait(80); } };
+
+if (hash === "i18n") {
+  const { hasTranslation } = await import("./assets/js/lib/admin-translate.js");
+  const missing = new Map();
+  const collect = (label) => {
+    for (const root of [document.querySelector("#gc-root"), document.querySelector("#toast"), ...document.querySelectorAll("dialog")]) {
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) { const t = n.data.replace(/\s+/g, " ").trim(); if (/[A-Za-z]{3}/.test(t) && !hasTranslation(t) && !n.parentElement.closest("[data-no-translate]")) missing.set(t, label); }
+      for (const el of [root, ...root.querySelectorAll("*")]) for (const a of ["placeholder", "aria-label", "title", "alt"]) { const t = (el.getAttribute?.(a) ?? "").replace(/\s+/g, " ").trim(); if (/[A-Za-z]{3}/.test(t) && !hasTranslation(t)) missing.set(t, label + " [" + a + "]"); }
+    }
+  };
+  const step = async (label, fn) => { try { await fn(); await wait(150); collect(label); } catch (e) { missing.set("(test error in " + label + ": " + e.message + ")", label); } };
+  await step("list", async () => { gifts.ctx.go("list"); });
+  for (const f of ["Used up", "Ended or cancelled", "All", "Active"]) await step("list: " + f, async () => clickText(f));
+  await step("list: nothing found", async () => typeInto($('input[aria-label="Search gift cards"]'), "zzzz"));
+  await step("list: search", async () => typeInto($('input[aria-label="Search gift cards"]'), "ana"));
+  await step("list: clear", async () => typeInto($('input[aria-label="Search gift cards"]'), ""));
+  await step("new", async () => { gifts.ctx.go("new"); });
+  await step("new: no buyer", async () => typeInto($('input[aria-label="Who bought it"]'), "zzzz"));
+  await step("new: buyer search", async () => typeInto($('input[aria-label="Who bought it"]'), "bia"));
+  await step("new: buyer chosen (no account)", async () => { $("button[data-buyer]").click(); });
+  await step("new: too little", async () => { $('button[data-preset="50"]').click(); typeInto($("#gc-amount"), "40"); });
+  await step("new: good", async () => { $('button[data-preset="80"]').click(); });
+  await step("new: change buyer", async () => { clickText("Change"); typeInto($('input[aria-label="Who bought it"]'), "ana"); $("button[data-buyer]").click(); });
+  await step("new: create", async () => { $("[data-create-card]").click(); await wait(250); });
+  await step("card: partly used", async () => { gifts.ctx.go("card", "g1"); });
+  await step("card: use too much", async () => { typeInto($("#gc-use"), "99"); $("[data-use]").click(); await wait(150); });
+  await step("card: use", async () => { typeInto($("#gc-use"), "10"); typeInto($("#gc-use-note"), "x"); $("[data-use]").click(); await wait(150); });
+  await step("card: change end day", async () => { clickText("Change"); });
+  await step("card: end day earlier", async () => { clickText("Save the new end day"); await wait(150); });
+  await step("card: close end day", async () => { clickText("Cancel", $("#gc-root")); });
+  await step("card: edit note", async () => { clickText("Edit"); });
+  await step("card: pay back dialog", async () => { clickText("Cancel", $("#gc-root")); clickText("Pay back the balance"); await wait(150); });
+  await step("card: dialog cancel", async () => { await closeDialog(); });
+  await step("card: cancel dialog", async () => { clickText("Cancel this gift card"); await wait(150); });
+  await step("card: dialog cancel 2", async () => { await closeDialog(); });
+  await step("card: used up", async () => { gifts.ctx.go("card", "g2"); });
+  await step("card: ended", async () => { gifts.ctx.go("card", "g3"); });
+  await step("card: cancelled", async () => { gifts.ctx.go("card", "g4"); });
+  await step("card: fresh", async () => { gifts.ctx.go("card", "g1", { fresh: true }); });
+  document.body.append(Object.assign(document.createElement("pre"), { id: "out", textContent: [...missing].map(([t, w]) => `${w} | ${t}`).join("\n") || "(nothing missing)" }));
+}
+
+if (hash === "selftest") {
+  const out = [];
+  window.addEventListener("error", (e) => out.push("PAGE ERROR " + e.message));
+  window.addEventListener("unhandledrejection", (e) => out.push("PAGE REJECTION " + (e.reason?.stack || e.reason)));
+  const check = async (name, cond, extra = () => "") => {
+    let ok = false;
+    for (let i = 0; i < 60 && !ok; i += 1) { try { ok = Boolean(cond()); } catch { ok = false; } if (!ok) await wait(50); }
+    out.push(`${ok ? "PASS" : "FAIL"} ${name} ${ok ? "" : (() => { try { return extra(); } catch (e) { return e.message; } })()}`);
+  };
+  try {
+    // --- the list
+    await check("the list shows the active cards first, with what is left", () => rowsText().length === 1 && /7KQM-X9D4/.test(rowsText()[0]) && /€25 of €60 left/.test(rowsText()[0]) && /Active/.test(rowsText()[0]), () => rowsText().join("|"));
+    await check("it says how many are active and how much is still to be used", () => /1 active, €25 still to be used/.test(text()));
+    await check("the filters count the cards", () => /Active \(1\)/.test(text()) && /Used up \(1\)/.test(text()) && /Ended or cancelled \(2\)/.test(text()) && /All \(4\)/.test(text()));
+    clickText("Ended or cancelled"); await wait(60);
+    await check("ended and cancelled cards are listed under their own filter", () => rowsText().length === 2 && rowsText().some((t) => /Ended/.test(t)) && rowsText().some((t) => /Cancelled/.test(t)), () => rowsText().join("|"));
+    clickText("All"); await wait(60);
+    typeInto($('input[aria-label="Search gift cards"]'), "bia"); await wait(60);
+    await check("search finds cards by the buyer's name", () => rowsText().length === 2 && rowsText().every((t) => /Bia Beta/.test(t)));
+    typeInto($('input[aria-label="Search gift cards"]'), "aaaa 22"); await wait(60);
+    await check("search finds a card by part of its code", () => rowsText().length === 1 && /AAAA-2222/.test(rowsText()[0]));
+    clickText("Active"); await wait(60);
+    typeInto($('input[aria-label="Search gift cards"]'), "aaaa-2222"); await wait(60);
+    await check("a whole code is found whatever the filter", () => rowsText().length === 1 && /Used up/.test(rowsText()[0]), () => rowsText().join("|"));
+    typeInto($('input[aria-label="Search gift cards"]'), "zzzz"); await wait(60);
+    await check("nothing found says so", () => /No gift card found/.test(text()));
+    typeInto($('input[aria-label="Search gift cards"]'), ""); await wait(60);
+
+    // --- a new card
+    $("[data-new-card]").click(); await wait(100);
+    await check("the new card screen starts with nothing chosen and cannot be created", () => $("[data-create-card]").disabled && /Choose who bought/.test(text()));
+    typeInto($('input[aria-label="Who bought it"]'), "zzzz"); await wait(60);
+    await check("a buyer who is not found is explained", () => /Nobody found/.test(text()));
+    typeInto($('input[aria-label="Who bought it"]'), "jane"); await wait(60);
+    await check("an ignored record cannot be a buyer", () => !$("button[data-buyer]"));
+    typeInto($('input[aria-label="Who bought it"]'), "carol"); await wait(60);
+    await check("a contact can be a buyer", () => !!$("button[data-buyer]"));
+    typeInto($('input[aria-label="Who bought it"]'), "0851234"); await wait(60);
+    await check("a buyer is found by phone number", () => $("button[data-buyer]")?.textContent.includes("Ana Alpha"));
+    $("button[data-buyer]").click(); await wait(60);
+    await check("the chosen buyer is shown; with a My card account there is no warning", () => /Ana Alpha/.test(text()) && !/does not have My card/.test(text()));
+    await check("the minimum is explained while no amount is chosen", () => $("[data-create-card]").disabled && /Write the amount paid/.test(text()), () => text());
+    typeInto($("#gc-amount"), "49"); await wait(40);
+    await check("€49 is refused: a gift card starts at €50", () => $("[data-create-card]").disabled && /starts at €50/.test(text()));
+    typeInto($("#gc-amount"), "6x0"); await wait(40);
+    await check("only digits are kept in the amount", () => $("#gc-amount").value === "60");
+    await check("a good amount shows the end day, five years on", () => !$("[data-create-card]").disabled && /€60 for Ana Alpha, valid until 29\/12\/2031/.test(text()), () => text());
+    $('button[data-preset="100"]').click(); await wait(40);
+    await check("a preset sets the amount", () => $("#gc-amount").value === "100" && $('button[data-preset="100"]').getAttribute("aria-pressed") === "true");
+    typeInto($('input[aria-label="Purchase date"]'), dateText(2027, 1, 5)); await wait(40);
+    await check("a purchase date in the future is refused", () => $("[data-create-card]").disabled && /future/.test(text()));
+    typeInto($('input[aria-label="Purchase date"]'), dateText(2024, 2, 29)); await wait(40);
+    await check("a date on 29 February ends on 28 February five years later", () => /valid until 28\/02\/2029/.test(text()), () => text());
+    typeInto($('input[aria-label="Purchase date"]'), dateText(2026, 12, 28)); await wait(40);
+    $("#gc-paid").value = "revolut"; $("#gc-paid").dispatchEvent(new Event("change"));
+    typeInto($("#gc-note"), "  birthday  ");
+    $("[data-create-card]").click(); await wait(250);
+    const made = store.data.cards.find((c) => c.buyerName === "Ana Alpha" && c.amount === 100);
+    await check("the card is stored with the amount, the balance, the 5-year end day and how it was paid", () => made && made.balanceCents === 10000 && made.expiresAt === "2031-12-28" && made.purchaseDate === "2026-12-28" && made.paidWith === "revolut" && made.note === "birthday" && made.status === "active" && made.uses.length === 0, () => JSON.stringify(made));
+    await check("the code is made and has the right shape", () => /^[A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}$/.test(made.code), () => made?.code);
+    await check("the card opens, with its code and a note to tell the buyer", () => $("[data-code]")?.textContent === made.code && /Gift card made/.test(text()), () => text().slice(0, 300));
+    await check("the History has a line for it", () => store.data.activity.some((a) => a.type === "gift" && a.text.includes(made.code) && /€100/.test(a.text) && /28\/02\/2031|28\/12\/2031/.test(a.text) && /bank transfer/i.test(a.text)), () => JSON.stringify(store.data.activity));
+    await check("the card shows €100 left of €100", () => /€100leftof€100/.test($("[data-balance]").textContent.replace(/\s+/g, "")), () => $("[data-balance]").textContent);
+
+    // --- using it
+    clickText("‹ All gift cards"); await wait(80);
+    document.querySelector('button[data-card="g1"]').click(); await wait(100);
+    await check("the card of 7KQM-X9D4 shows €25 left, one use and its note", () => /€25leftof€60/.test($("[data-balance]").textContent.replace(/\s+/g, "")) && /01\/12\/2026/.test(text()) && /€35 used/.test(text()) && /for her sister/.test(text()), () => text().slice(0, 600));
+    typeInto($("#gc-use"), "abc"); $("[data-use]").click(); await wait(80);
+    await check("a wrong amount is explained", () => /Write how much was used/.test(text()));
+    typeInto($("#gc-use"), "25,01"); $("[data-use]").click(); await wait(120);
+    await check("more than is left is refused and nothing changes", () => /Only €25 is left/.test($("#toast").textContent) && store.data.cards.find((c) => c.id === "g1").balanceCents === 2500, () => $("#toast").textContent);
+    typeInto($("#gc-use"), "10,50"); typeInto($("#gc-use-note"), "Brow tint");
+    $("[data-use]").click(); await wait(150);
+    await check("using €10.50 leaves €14.50", () => store.data.cards.find((c) => c.id === "g1").balanceCents === 1450 && /€14.50leftof€60/.test($("[data-balance]").textContent.replace(/\s+/g, "")), () => $("[data-balance]").textContent);
+    await check("the use is listed with its note, newest first", () => { const items = [...document.querySelectorAll("#gc-root ul li")]; return items.length === 2 && /€10.50 used/.test(items[0].textContent) && /Brow tint/.test(items[0].textContent); });
+    await check("the History says how much is left", () => store.data.activity.some((a) => /7KQM-X9D4 \(Ana Alpha\): €10.50 used on 29\/12\/2026, €14.50 left/.test(a.text)), () => JSON.stringify(store.data.activity.slice(0, 2)));
+    await check("a partly used card with more than €1 left offers to pay the balance back and says the law", () => /By law, if the holder asks/.test(text()) && !!$("[data-refund]"));
+    // pay back
+    $("[data-refund]").click(); await wait(100);
+    await confirmDialogYes("Cancel"); await wait(60);
+    await check("cancelling the question pays back nothing", () => store.data.cards.find((c) => c.id === "g1").balanceCents === 1450);
+    $("[data-refund]").click(); await wait(100);
+    await confirmDialogYes("I paid it back");
+    await check("paying back closes the card with nothing left and records the payback", () => { const c = store.data.cards.find((x) => x.id === "g1"); return c.balanceCents === 0 && c.status === "used" && c.uses.at(-1).kind === "refund" && c.uses.at(-1).cents === 1450; });
+    await check("it now says used up, and the use form and the payback are gone", () => /Used up/.test(text()) && !$("[data-use]") && !$("[data-refund]") && /€14.50 paid back/.test(text()), () => text().slice(0, 500));
+
+    // --- a card with nothing used cannot be paid back; use everything
+    clickText("‹ All gift cards"); await wait(80);
+    clickText("Active"); await wait(60);
+    await check("the new card (made above) is in the list", () => rowsText().some((t) => t.includes(made.code)));
+    document.querySelector(`button[data-card="${made.id}"]`).click(); await wait(100);
+    await check("an unused card has no payback", () => !$("[data-refund]") && !!$("[data-use]"));
+    clickText("Use all of it"); await wait(40);
+    await check("'Use all of it' fills in the whole balance", () => $("#gc-use").value === "100");
+    $("[data-use]").click(); await wait(150);
+    await check("using it all makes it used up", () => { const c = store.data.cards.find((x) => x.id === made.id); return c.balanceCents === 0 && c.status === "used"; });
+
+    // --- end day: later only
+    clickText("‹ All gift cards"); await wait(80);
+    clickText("All"); await wait(60);
+    document.querySelector('button[data-card="g3"]').click(); await wait(100);
+    await check("an ended card says so, and cannot be used", () => /ended on 15\/01\/2025/.test(text()) && !$("[data-use]"), () => text().slice(0, 400));
+    clickText("Change"); await wait(60);
+    typeInto($('input[aria-label="New end day"]'), dateText(2024, 1, 1)); clickText("Save the new end day"); await wait(150);
+    await check("an earlier end day is refused", () => /only be made later/.test($("#toast").textContent) && store.data.cards.find((c) => c.id === "g3").expiresAt === "2025-01-15", () => $("#toast").textContent);
+    typeInto($('input[aria-label="New end day"]'), dateText(2027, 6, 30)); clickText("Save the new end day"); await wait(150);
+    await check("a later end day is saved, and the card can be used again", () => store.data.cards.find((c) => c.id === "g3").expiresAt === "2027-06-30" && /30\/06\/2027/.test(text()) && !!$("[data-use]"), () => text().slice(0, 400));
+    await check("the History has the new end day", () => store.data.activity.some((a) => /BBBB-3333/.test(a.text) && /30\/06\/2027 \(was 15\/01\/2025\)/.test(a.text)));
+
+    // --- cancel and make active again
+    clickText("Cancel this gift card"); await wait(100);
+    await confirmDialogYes("Cancel the gift card");
+    await check("a cancelled card cannot be used, and says Cancelled", () => store.data.cards.find((c) => c.id === "g3").status === "void" && /Cancelled/.test(text()) && !$("[data-use]"));
+    clickText("Make it active again"); await wait(150);
+    await check("it can be made active again", () => store.data.cards.find((c) => c.id === "g3").status === "active" && !!$("[data-use]"));
+
+    // --- the note
+    clickText("Add a note"); await wait(60);
+    typeInto($('input[aria-label="Note (only you see it)"]'), "  paid cash  "); clickText("Save note"); await wait(150);
+    await check("a note is saved trimmed", () => store.data.cards.find((c) => c.id === "g3").note === "paid cash" && /paid cash/.test(text()));
+    clickText("Edit"); await wait(60);
+    typeInto($('input[aria-label="Note (only you see it)"]'), ""); clickText("Save note"); await wait(150);
+    await check("emptying the note takes it away", () => store.data.cards.find((c) => c.id === "g3").note === "" && /No note/.test(text()));
+
+    // --- a buyer without My card
+    clickText("‹ All gift cards"); await wait(80);
+    $("[data-new-card]").click(); await wait(80);
+    typeInto($('input[aria-label="Who bought it"]'), "bia"); await wait(60); $("button[data-buyer]").click(); await wait(60);
+    await check("a buyer without My card is told she needs it", () => /does not have My card on the website yet/.test(text()));
+    clickText("Change"); await wait(60);
+    await check("Change lets her pick someone else", () => !!$('input[aria-label="Who bought it"]') && !$('input[aria-label="Who bought it"]').hidden);
+  } catch (error) {
+    out.push("FAIL the run stopped with an error: " + error.message + " " + String(error.stack).split("\n").slice(0, 3).join(" | "));
+  }
+  document.body.append(Object.assign(document.createElement("pre"), { id: "out", textContent: out.join("\n") }));
+}
+</script></body></html>

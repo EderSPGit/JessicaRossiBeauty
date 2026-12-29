@@ -1,0 +1,40 @@
+// An in-memory copy of public/assets/js/admin/gifts-firestore.js with the same methods, for tests/harness/gifts-admin.html.
+// It applies the same plans (lib/gift-cards.js) as the real one. Data passed to it is invented.
+import { makeCode, expiryFor, planRedeem, planRefund, planExtend, planVoid, planReactivate, planNote } from "../../public/assets/js/lib/gift-cards.js";
+
+const userError = (message) => Object.assign(new Error(message), { userFacing: true });
+
+export function createMemoryGiftStore({ cards = [], clients = [], access = [], today = "2026-12-29" } = {}) {
+  const data = { cards: structuredClone(cards), clients: structuredClone(clients), access: structuredClone(access), activity: [], codes: new Set(cards.map((card) => card.code)) };
+  const listeners = new Set();
+  let counter = 0;
+  const emit = () => listeners.forEach((fn) => fn({ cards: [...data.cards], clients: [...data.clients], access: [...data.access], ready: { cards: true, clients: true, access: true } }));
+  const apply = (card, plan) => {
+    const fresh = data.cards.find((entry) => entry.id === card.id);
+    if (!fresh) throw userError("This gift card no longer exists.");
+    const result = plan(structuredClone(fresh));
+    if (result.problem) throw userError(result.problem);
+    Object.assign(fresh, result.changes, { updatedAt: new Date() });
+    emit();
+  };
+  return {
+    data,
+    listen(onChange) { listeners.add(onChange); queueMicrotask(emit); return () => listeners.delete(onChange); },
+    async logActivity(type, text) { data.activity.unshift({ type, text, createdAt: new Date() }); },
+    async createCard({ buyer, amount, purchaseDate, paidWith, note }) {
+      let code = makeCode();
+      while (data.codes.has(code)) code = makeCode();
+      data.codes.add(code);
+      const id = `g${String(++counter).padStart(3, "0")}`;
+      data.cards.unshift({ id, code, amount, purchaseDate, expiresAt: expiryFor(purchaseDate), status: "active", balanceCents: amount * 100, uses: [], buyerClientId: buyer.id, buyerName: buyer.name, paidWith, ...(note ? { note } : {}), createdAt: new Date(), updatedAt: new Date() });
+      emit();
+      return { id, code };
+    },
+    async redeem(card, args, day = today) { apply(card, (fresh) => planRedeem(fresh, args, day)); },
+    async refund(card, args, day = today) { apply(card, (fresh) => planRefund(fresh, args, day)); },
+    async extend(card, expiresAt) { apply(card, (fresh) => planExtend(fresh, expiresAt)); },
+    async cancel(card) { apply(card, (fresh) => planVoid(fresh)); },
+    async reactivate(card) { apply(card, (fresh) => planReactivate(fresh)); },
+    async saveNote(card, text) { apply(card, (fresh) => planNote(fresh, text)); },
+  };
+}

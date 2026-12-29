@@ -14,7 +14,7 @@ const at = (iso) => Timestamp.fromDate(new Date(`${iso}T12:00:00Z`));
 const silent = { info() {} };
 
 const wipe = async () => {
-  for (const name of ["clients", "visits", "dismissals", "access", "accessCodes", "activity"]) {
+  for (const name of ["clients", "visits", "dismissals", "access", "accessCodes", "activity", "giftCards"]) {
     const snap = await db.collection(name).get();
     await Promise.all(snap.docs.map((doc) => doc.ref.delete()));
   }
@@ -69,4 +69,16 @@ test("when nobody is due, nothing is deleted and nothing is logged", async () =>
   const again = await runRetention({ db, auth, now: NOW, log: silent });
   assert.deepEqual(again, { clients: 0, activity: 0 });
   assert.equal((await db.collection("activity").get()).size, before);
+});
+
+test("a client with a usable gift card is not deleted, even with no visit for 3 years; one whose card is spent is", async () => {
+  await db.doc("giftCards/g1").set({ code: "7KQM-X9D4", amount: 60, status: "active", balanceCents: 6000, expiresAt: "2030-01-01", buyerClientId: "old", buyerName: "Olga Oldman" });
+  const result = await runRetention({ db, auth, now: NOW, log: silent });
+  assert.equal(result.clients, 0);
+  assert.equal((await db.doc("clients/old").get()).exists, true);
+  await db.doc("giftCards/g1").update({ balanceCents: 0, status: "used" });
+  const later = await runRetention({ db, auth, now: NOW, log: silent });
+  assert.equal(later.clients, 1);
+  assert.equal((await db.doc("clients/old").get()).exists, false);
+  assert.equal((await db.doc("giftCards/g1").get()).exists, true, "the card record itself stays");
 });

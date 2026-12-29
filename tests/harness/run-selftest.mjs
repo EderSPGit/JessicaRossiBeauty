@@ -18,7 +18,7 @@ const server = http.createServer((req, res) => {
   res.writeHead(200, { "content-type": TYPES[path.extname(file)] ?? "application/octet-stream" }).end(fs.readFileSync(file));
 });
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-const url = `http://127.0.0.1:${server.address().port}/tests/harness/loyalty-admin.html#${process.env.HASH || "selftest"}`;
+const url = `http://127.0.0.1:${server.address().port}/tests/harness/${process.argv[2] || "loyalty-admin"}.html#${process.env.HASH || "selftest"}`;
 
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), "jrb-chrome-"));
 const chrome = spawn(chromePath, ["--headless=new", "--disable-gpu", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
