@@ -5,7 +5,7 @@
 import { app } from "./firebase-config.js";
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/12.14.0/firebase-auth.js";
 import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/12.14.0/firebase-functions.js";
-import { getFirestore, connectFirestoreEmulator, doc, onSnapshot } from "https://www.gstatic.com/firebasejs/12.14.0/firebase-firestore.js";
+import { initializeFirestore, connectFirestoreEmulator, doc, onSnapshot } from "https://www.gstatic.com/firebasejs/12.14.0/firebase-firestore.js";
 import { h } from "./utils.js";
 import "./site-lang.js"; // English / Portuguese (BR), see site-lang.js
 import { useEmulatorsIfAsked, emulatorsAsked } from "./lib/dev-emulators.js";
@@ -20,7 +20,9 @@ const $ = (id) => document.getElementById(id);
 const auth = getAuth(app);
 const functions = getFunctions(app, FUNCTIONS_REGION);
 useEmulatorsIfAsked(auth, functions);
-const firestore = getFirestore(app);
+// Some phone networks, VPNs, data savers and browsers hold back the live (streaming) connection. The SDK notices when streaming does not
+// work and switches itself to long polling; where streaming works nothing changes.
+const firestore = initializeFirestore(app, { experimentalAutoDetectLongPolling: true });
 if (emulatorsAsked()) connectFirestoreEmulator(firestore, "127.0.0.1", 8080);
 const myCard = httpsCallable(functions, "myCard");
 
@@ -129,6 +131,7 @@ async function showCard({ silent = false } = {}) {
 let stopListening = () => {};
 let refreshTimer = 0;
 let lastRefresh = 0;
+let liveWorks = false; // true once the live connection has answered; false again if it fails
 const refresh = () => { clearTimeout(refreshTimer); refreshTimer = setTimeout(() => { lastRefresh = Date.now(); showCard({ silent: true }); }, 300); };
 
 async function listen(user) {
@@ -136,12 +139,16 @@ async function listen(user) {
   const { claims } = await user.getIdTokenResult();
   if (typeof claims.clientId !== "string") return;
   let primed = false; // the first answer is the state we already know about
-  const off = onSnapshot(doc(firestore, "cardPulse", claims.clientId), () => { if (primed) refresh(); primed = true; }, () => { /* no permission or offline: the page still refreshes when she comes back to it */ });
+  const off = onSnapshot(doc(firestore, "cardPulse", claims.clientId), () => { liveWorks = true; if (primed) refresh(); primed = true; }, () => { liveWorks = false; /* no permission, blocked or offline: the safety net below asks every few seconds instead */ });
   stopListening = () => { off(); clearTimeout(refreshTimer); stopListening = () => {}; };
 }
 
-// A safety net: if the live connection ever drops without a word, the page still catches up within half a minute while it is on screen.
-setInterval(() => { if (!document.hidden && !$("card-view").hidden && Date.now() - lastRefresh > 25000) refresh(); }, 30000);
+// A safety net while the page is on screen: if the live connection is not working (blocked, or dropped without a word) the page asks
+// every 10 seconds; when it is working, only once in a while in case it dropped silently.
+setInterval(() => {
+  if (document.hidden || $("card-view").hidden) return;
+  if (Date.now() - lastRefresh > (liveWorks ? 30000 : 8000)) refresh();
+}, 10000);
 
 // Phones put pages to sleep and drop their connections: coming back to the page always asks once more.
 document.addEventListener("visibilitychange", () => {

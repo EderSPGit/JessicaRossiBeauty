@@ -104,7 +104,7 @@ export const EXACT_PAGES = {
   "Welcome to Jessica Rossi Beauty! For over 11 years we have been looking after clients in Dublin city centre, with something different from a traditional salon: a calm, premium studio in the lively Temple Bar area, focused on expert brow design, high-end facial treatments, and precision waxing and threading.": "Boas-vindas à Jessica Rossi Beauty! Há mais de 11 anos cuidamos de clientes no centro de Dublin, com algo diferente de um salão tradicional: um estúdio calmo e sofisticado, na animada região de Temple Bar, dedicado ao design de sobrancelhas, a tratamentos faciais de alto padrão e à depilação de precisão, com cera e com linha.",
   "Whether you are seeking flawless eyebrow shaping, captivating lash lifts, or an indulgent facial, we welcome you into a quiet, tranquil oasis designed for pure relaxation: a luxury beauty experience away from the noise of a standard hair salon or nail salon.": "Seja para um design de sobrancelhas impecável, um lash lifting encantador ou uma limpeza de pele cheia de mimos, recebemos você em um espaço calmo e tranquilo, pensado para o relaxamento total: uma experiência de beleza de luxo, longe do barulho de um salão de cabelo ou de unhas comum.",
   "Eyebrow design, tinting and lash lifts": "Design de sobrancelhas, tintura e lash lifting",
-  "HydraFacial and Bio Clean System facials": "Limpeza de pele HydraFacial e Bio Clean System",
+  "HydraFace and Glowing Skin facials": "Limpeza de pele HydraFace e Glowing Skin",
   "Radiofrequency and lymphatic drainage": "Radiofrequência e drenagem linfática",
   "Waxing and threading": "Depilação com cera e com linha",
   "Explore our services": "Conheça os nossos serviços",

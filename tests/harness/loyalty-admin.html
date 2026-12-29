@@ -116,17 +116,17 @@ setTimeout(async () => {
     await step("clients: add twin", async () => { const [n, p] = [...document.querySelectorAll("#ly-root form input")]; n.value = "Zoe"; p.value = "085 123 4567"; clickText("Add client"); });
 
     await step("client k1", async () => { loyalty.ctx.go("client", "k1"); await wait(); });
-    await step("client k1 stamp preview", async () => { const d = $('input[aria-label="Date of the visit"]'); typeInto(d, dateText(2026, 3, 10)); });
+    await step("client k1 stamp dialog", async () => { document.querySelector('[data-add-stamp="eyebrow"]').click(); await wait(60); typeInto($('input[aria-label="Date of the visit"]'), dateText(2026, 3, 10)); });
     await step("client k1 duplicate", async () => { typeInto($('input[aria-label="Date of the visit"]'), dateText(2026, 4, 6)); });
-    await step("client k1 future", async () => { typeInto($('input[aria-label="Date of the visit"]'), dateText(2027, 1, 6)); clickText("Add stamp"); });
-    await step("client k1 add", async () => { typeInto($('input[aria-label="Date of the visit"]'), dateText(2026, 12, 20)); clickText("Add stamp"); await wait(200); });
+    await step("client k1 future", async () => { typeInto($('input[aria-label="Date of the visit"]'), dateText(2027, 1, 6)); });
+    await step("client k1 add", async () => { typeInto($('input[aria-label="Date of the visit"]'), dateText(2026, 12, 20)); document.querySelector("dialog[open] [data-confirm-stamp]").click(); await wait(200); });
     await step("client k1 edit", async () => { clickText("Edit details"); });
     await step("client k1 edit errors", async () => { const phones = $("#lc-phones"); phones.value = "nonsense"; clickText("Save details"); });
     await step("client k1 edit twin", async () => { $("#lc-phones").value = "085 123 4567\n+353861112222"; clickText("Save details"); });
     await step("client k1 saved", async () => { $("#lc-phones").value = "085 123 4567"; clickText("Save details"); await wait(200); });
-    await step("client k1 open a stamp row", async () => { document.querySelector("section li button[aria-expanded]")?.click(); await wait(50); });
-    await step("client k1 change date", async () => { clickText("Change date"); });
-    await step("client k1 remove dialog", async () => { document.querySelector("section li button[aria-expanded]")?.click(); await wait(50); document.querySelector("section li button[aria-expanded]")?.click(); await wait(50); clickText("Remove"); await wait(150); });
+    await step("client k1 stamp editor", async () => { document.querySelector("button[data-stamp-id]").click(); await wait(60); });
+    await step("client k1 stamp editor changed", async () => { typeInto($('dialog[open] input[aria-label="Date of the visit"]'), dateText(2026, 1, 20)); typeInto(document.querySelector("dialog[open] input[maxlength='200']"), "x"); });
+    await step("client k1 remove dialog", async () => { document.querySelector("dialog[open] [data-remove-stamp]").click(); await wait(150); });
     await step("client k1 remove cancel", async () => { await closeDialog(); });
     await step("client k3 paper", async () => { loyalty.ctx.go("client", "k3"); await wait(); typeInto($("#lp-count"), "99"); clickText("Add paper stamps"); });
     await step("client k3 paper ok", async () => { typeInto($("#lp-count"), "1"); clickText("Add paper stamps"); await wait(200); });
@@ -168,6 +168,8 @@ setTimeout(async () => {
     await step("access: ignored client", async () => { loyalty.ctx.go("client", "k8"); await wait(); });
     await step("pending", async () => { loyalty.ctx.go("pending"); await wait(); });
     await step("history", async () => { loyalty.ctx.go("history"); await wait(); });
+    await step("history: groups", async () => { store.data.activity.push({ id: "old1", type: "note", text: "Older note", createdAt: new Date(2025, 5, 3) }); await store.logActivity("note", "Redraw"); await wait(100); document.querySelector('button[data-group="2025"]').click(); await wait(60); document.querySelector('button[data-group="2025-06"]').click(); await wait(60); });
+    await step("history: groups cleanup", async () => { store.data.activity = store.data.activity.filter((e) => e.id !== "old1"); await store.logActivity("note", "Redraw"); await wait(100); });
     await step("history: note", async () => { typeInto($('input[aria-label="A note for the history"]'), "My note"); clickText("Add note"); await wait(150); });
     await step("history: note empty", async () => { clickText("Add note"); });
     await step("history: edit", async () => { const li = [...document.querySelectorAll("#ly-root li")].find((x) => x.textContent.includes("My note")); clickText("Edit", li); });
@@ -194,7 +196,11 @@ setTimeout(async () => {
     // dates are typed as dd/mm/yyyy, like Jessica does
     const setDate = (y, m, d) => typeInto($('input[aria-label="Date of the visit"]'), `${String(d).padStart(2, "0")}/${String(m).padStart(2, "0")}/${y}`);
     const clickText = (label, root = document) => { const b = [...root.querySelectorAll("button")].find((x) => x.textContent.trim() === label); if (!b) throw new Error("no button " + label); b.click(); };
-    const status = () => $("[role=status]").textContent;
+    const status = () => ($("dialog[open] [role=status]") ?? $("[role=status]")).textContent;
+    // the box that opens on the next empty circle of a client's card
+    const openAdd = async (kind = "eyebrow") => { const b = document.querySelector(`[data-add-stamp="${kind}"]`); if (!b) throw new Error("no add button for " + kind); b.click(); await wait(60); };
+    const confirmAdd = async () => { document.querySelector("dialog[open] [data-confirm-stamp]").click(); await wait(200); };
+    const closeAdd = () => document.querySelector("dialog[open]")?.close();
     // pick a file, then wait (up to ~5 s) until a fresh preview appears: the old one is cleared first so it cannot be mistaken
     const upload = async (csv) => {
       document.querySelector("#li-appts-file").closest("section").querySelectorAll("div")[0];
@@ -206,15 +212,25 @@ setTimeout(async () => {
     };
     try {
       loyalty.ctx.go("client", "k1"); await wait();
+      await check("the old 'Add a stamp' section is gone", () => !document.getElementById("fold-add-a-stamp") && !document.getElementById("la-kind"));
+      await check("the next empty circle of each card is a button", () => document.querySelectorAll("button[data-add-stamp][data-circle]").length >= 1 && /Tap the next empty circle/.test(document.querySelector("#ly-root").textContent));
+      await openAdd();
+      await check("the box names the client's card and starts on today", () => /Add a stamp/.test(document.querySelector("dialog[open]").textContent) && /Eyebrow card/.test(document.querySelector("dialog[open]").textContent) && $('input[aria-label="Date of the visit"]').value === document.querySelector("dialog[open]").querySelector("input").value);
       setDate(2026, 12, 20); await wait();
       await check("preview of a new stamp", () => (/circle 8 of 10/.test(status())), () => status());
-      clickText("Add stamp"); await wait(150);
+      await check("the stamp button says which circle it will stamp", () => /^Eyebrow · circle 8$/.test(document.querySelector("dialog[open] [data-confirm-stamp]").textContent.trim()), () => document.querySelector("dialog[open] [data-confirm-stamp]").textContent);
+      document.querySelector("dialog[open] input[maxlength='200']").value = "came with a friend";
+      await confirmAdd();
       await check("stamp stored with the visit id", () => (store.data.visits.some((v) => v.id === "k1_eyebrow_2026-12-20" && v.source === "manual")));
-      await check("duplicate is blocked", () => (/already has a stamp/.test(status()) && [...document.querySelectorAll("button")].find((b) => b.textContent === "Add stamp").disabled), () => status());
+      await check("the note typed in the box is saved with the stamp", () => store.data.visits.find((v) => v.id === "k1_eyebrow_2026-12-20")?.note === "came with a friend");
+      await check("the box closes after adding", () => !document.querySelector("dialog[open]"));
+      await openAdd(); setDate(2026, 12, 20); await wait();
+      await check("duplicate is blocked", () => (/already has a stamp/.test(status()) && document.querySelector("dialog[open] [data-confirm-stamp]").disabled), () => status());
       setDate(2026, 1, 2); await wait();
       await check("backdated preview mentions the shift", () => (/move one circle along/.test(status())), () => status());
-      clickText("Add stamp"); await wait(150);
+      await confirmAdd();
       await check("backdated stamp is the first", () => (store.data.visits.filter((v) => v.clientId === "k1" && v.kind === "eyebrow").map((v) => v.date).sort()[0] === "2026-01-02"));
+      await openAdd();
       setDate(2026, 12, 31); await wait();
       setDate(2026, 2, 31); await wait();
       await check("31/02 is not accepted", () => /not valid/.test(status()), () => status());
@@ -223,54 +239,68 @@ setTimeout(async () => {
         return /[0-9]{2}[/][0-9]{2}[/][0-9]{4}/.test(page) && !/[0-9] (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]* [0-9]{4}/.test(page);
       });
       setDate(2026, 12, 31); await wait();
-      await check("future date blocked", () => (/future/.test(status())), () => status());
+      await check("future date blocked", () => (/future/.test(status()) && document.querySelector("dialog[open] [data-confirm-stamp]").disabled), () => status());
+      closeAdd(); await wait(30);
+      await check("closing the box adds nothing", () => !document.querySelector("dialog[open]") && !store.data.visits.some((v) => v.clientId === "k1" && v.date === "2026-12-31"));
       $("#lp-count").value = "2"; clickText("Add paper stamps"); await wait(200);
       await check("two paper stamps", () => (store.data.visits.filter((v) => v.clientId === "k1" && v.source === "paper").length === 2));
-      // the visits are grouped by card; a row is one line and its buttons show when it is tapped
-      const tap = async (li) => { li.querySelector("button").click(); await wait(50); };
-      const stampLi = (date) => [...document.querySelectorAll("section li")].find((li) => li.querySelector("button[aria-expanded]") && li.textContent.includes(date));
-      await check("visits are grouped by card, the card in use open", () => [...document.querySelectorAll("section button[aria-controls^='cardgroup-']")].length >= 1 && /Current/.test(text()) && /of 10 stamps/.test(text()));
-      await check("the rarely used sections start folded", () => ["fold-add-a-stamp", "fold-stamps-from-a-paper-card", "fold-my-card-on-the-website"].every((id) => document.getElementById(id)?.hidden === true));
+      // a stamp already on the card is a button: tapping it opens a box with the date, the note and Remove
+      const stampBtn = (id) => document.querySelector(`button[data-stamp-id="${id}"]`);
+      const openEdit = async (id) => { const b = stampBtn(id); if (!b) throw new Error("no stamp button " + id); b.click(); await wait(60); };
+      const dlg = () => document.querySelector("dialog[open]");
+      const saveEdit = async () => { dlg().querySelector("[data-confirm-stamp]").click(); await wait(200); };
+      await check("the old Visits section is gone", () => !/Visits\b/.test(document.querySelector("#ly-root").textContent.replace(/Last visit|First visit/g, "")) && !document.querySelector("button[aria-controls^='cardgroup-']"));
+      await check("every stamp on the card is a button", () => [...document.querySelectorAll("button[data-stamp-id]")].length >= 3 && [...document.querySelectorAll("button[data-stamp-id]")].every((b) => store.data.visits.some((v) => v.id === b.dataset.stampId)));
+      await check("the rarely used sections start folded", () => ["fold-stamps-from-a-paper-card", "fold-my-card-on-the-website"].every((id) => document.getElementById(id)?.hidden === true));
       document.querySelector('[aria-controls="fold-my-card-on-the-website"]').click(); await wait(30);
       await check("a folded section opens when its title is tapped", () => document.getElementById("fold-my-card-on-the-website").hidden === false && document.querySelector('[aria-controls="fold-my-card-on-the-website"]').getAttribute("aria-expanded") === "true");
       await check("the closed My card section shows its status", () => /No access yet|Active|Code sent/.test(document.querySelector('[aria-controls="fold-my-card-on-the-website"]').textContent));
       document.querySelector('[aria-controls="fold-my-card-on-the-website"]').click(); await wait(30);
-      await check("a row shows no buttons until it is tapped", () => ![...stampLi("20/12/2026").querySelectorAll("button")].some((b) => b.textContent.trim() === "Change date"));
-      await tap(stampLi("20/12/2026"));
-      await check("tapping a row shows its buttons", () => [...stampLi("20/12/2026").querySelectorAll("button")].some((b) => b.textContent.trim() === "Change date"));
-      const row = stampLi("20/12/2026");
-      clickText("Change date", row); await wait();
-      typeInto($('input[aria-label="New date"]'), "15122026"); // digits only: the slashes are added
-      await check("slashes are added while typing", () => $('input[aria-label="New date"]').value === "15/12/2026");
-      clickText("Save date"); await wait(150);
-      await check("date moved", () => (!store.data.visits.some((v) => v.id === "k1_eyebrow_2026-12-20") && store.data.visits.some((v) => v.id === "k1_eyebrow_2026-12-15")));
-      const row2 = stampLi("15/12/2026");
-      await tap(row2);
-      clickText("Remove", stampLi("15/12/2026")); await wait(100);
-      for (let i = 0; i < 10 && $("dialog"); i += 1) { clickText("Remove", $("dialog")); await wait(100); } // retried: closing a dialog needs a tick in virtual time
-      await check("stamp removed after confirming", () => (!store.data.visits.some((v) => v.id === "k1_eyebrow_2026-12-15")), () => JSON.stringify(store.data.visits.filter((v) => v.clientId === "k1" && v.date.startsWith("2026-12"))) + " dialogs:" + document.querySelectorAll("dialog").length);
-      await check("removal is remembered", () => (store.data.dismissals.some((d) => d.id === "k1_eyebrow_2026-12-15")));
-      try {
-      // a note on a stamp: add, change, delete (only Jessica sees it)
-      const firstRow = () => [...document.querySelectorAll("section li")].find((li) => li.querySelector("button[aria-expanded]"));
-      await tap(firstRow());
-      clickText("Add note", firstRow()); await wait();
-      typeInto($('input[aria-label="Note for this stamp (only you see it)"]'), "  first test  ");
-      clickText("Save note"); await wait(150);
-      await check("a note is added to a stamp", () => store.data.visits.filter((v) => v.note === "first test").length === 1);
-      const notedRow = () => [...document.querySelectorAll("li")].find((li) => li.textContent.includes("first test"));
-      clickText("Edit note", notedRow()); await wait();
-      typeInto($('input[aria-label="Note for this stamp (only you see it)"]'), "second test");
-      clickText("Save note"); await wait(150);
-      await check("the note is changed", () => store.data.visits.some((v) => v.note === "second test") && !store.data.visits.some((v) => v.note === "first test"));
-      clickText("Edit note", notedRow()); await wait();
-      typeInto($('input[aria-label="Note for this stamp (only you see it)"]'), "   ");
-      clickText("Save note"); await wait(100);
-      await check("an empty note is not saved (use Delete)", () => /Delete note/.test(text()) && store.data.visits.some((v) => v.note === "second test"));
-      clickText("Delete note", notedRow()); await wait(100);
-      for (let i = 0; i < 10 && $("dialog"); i += 1) { clickText("Delete note", $("dialog")); await wait(100); }
-      await check("the note is deleted and the stamp stays", () => !store.data.visits.some((v) => v.note) );
-      } catch (error) { await check("stamp notes ran without an error: " + error.message + " " + String(error.stack).split("\n").slice(0,3).join(" | "), () => false); }
+      await openEdit("k1_eyebrow_2026-12-20");
+      await check("tapping a stamp opens its box: title, date, note, remove", () => /Stamp on circle/.test(dlg().textContent) && /Added by hand/.test(dlg().textContent) && !!dlg().querySelector("[data-remove-stamp]") && $('dialog[open] input[aria-label="Date of the visit"]').value === "20/12/2026" && dlg().querySelector("input[maxlength='200']").value === "came with a friend");
+      await check("nothing to save until something changes", () => dlg().querySelector("[data-confirm-stamp]").disabled);
+      typeInto($('dialog[open] input[aria-label="Date of the visit"]'), "15122026"); // digits only: the slashes are added
+      await check("slashes are added while typing", () => $('dialog[open] input[aria-label="Date of the visit"]').value === "15/12/2026");
+      await check("a changed date can be saved, and the box warns circles follow dates", () => !dlg().querySelector("[data-confirm-stamp]").disabled && /Circles follow the dates/.test(status()));
+      setDate(2026, 12, 31); await wait();
+      await check("a future date cannot be saved", () => dlg().querySelector("[data-confirm-stamp]").disabled && /future/.test(status()), () => status());
+      setDate(2026, 1, 2); await wait();
+      await check("a day that already has a stamp cannot be taken", () => dlg().querySelector("[data-confirm-stamp]").disabled && /already a stamp/.test(status()), () => status());
+      setDate(2026, 12, 15); await wait();
+      await saveEdit();
+      await check("date moved, and the note went along", () => !store.data.visits.some((v) => v.id === "k1_eyebrow_2026-12-20") && store.data.visits.find((v) => v.id === "k1_eyebrow_2026-12-15")?.note === "came with a friend");
+      await check("the box closes after saving", () => !dlg());
+      await check("a stamp with a note has a dot on the card", () => !!stampBtn("k1_eyebrow_2026-12-15")?.querySelector("[data-note-dot]"));
+      // the note: change it, then delete it by emptying it
+      await openEdit("k1_eyebrow_2026-12-15");
+      typeInto(dlg().querySelector("input[maxlength='200']"), "  second test  ");
+      await saveEdit();
+      await check("the note is changed", () => store.data.visits.find((v) => v.id === "k1_eyebrow_2026-12-15")?.note === "second test");
+      await openEdit("k1_eyebrow_2026-12-15");
+      typeInto(dlg().querySelector("input[maxlength='200']"), "   ");
+      await check("emptying the note says it will be deleted", () => /note will be deleted/.test(status()));
+      await saveEdit();
+      await check("the note is deleted and the stamp stays", () => !store.data.visits.some((v) => v.note) && store.data.visits.some((v) => v.id === "k1_eyebrow_2026-12-15"));
+      await check("the dot is gone", () => !stampBtn("k1_eyebrow_2026-12-15")?.querySelector("[data-note-dot]"));
+      // note and date changed together (moving a stamp makes a new record: the note must follow)
+      await openEdit("k1_eyebrow_2026-12-15");
+      typeInto(dlg().querySelector("input[maxlength='200']"), "both");
+      setDate(2026, 12, 14); await wait();
+      await saveEdit();
+      await check("note and date changed together", () => store.data.visits.find((v) => v.id === "k1_eyebrow_2026-12-14")?.note === "both" && !store.data.visits.some((v) => v.id === "k1_eyebrow_2026-12-15"));
+      await check("history lines for the date and the note", () => store.data.activity.some((a) => /Stamp date changed: Ana Alpha/.test(a.text)) && store.data.activity.some((a) => /Stamp note (added|changed): Ana Alpha/.test(a.text)));
+      // remove
+      await openEdit("k1_eyebrow_2026-12-14");
+      dlg().querySelector("[data-remove-stamp]").click(); await wait(100);
+      await check("removing asks first", () => document.querySelectorAll("dialog[open]").length === 2 && !!store.data.visits.find((v) => v.id === "k1_eyebrow_2026-12-14"));
+      const ask = () => [...document.querySelectorAll("dialog[open]")].at(-1);
+      clickText("Cancel", ask()); await wait(100);
+      await check("cancelling the question removes nothing", () => !!store.data.visits.find((v) => v.id === "k1_eyebrow_2026-12-14"));
+      dlg().querySelector("[data-remove-stamp]").click(); await wait(100);
+      for (let i = 0; i < 10 && document.querySelectorAll("dialog[open]").length > 0; i += 1) { const last = ask(); const b = [...last.querySelectorAll("button")].find((x) => x.textContent.trim() === "Remove"); if (b) b.click(); await wait(100); }
+      await check("stamp removed after confirming", () => !store.data.visits.some((v) => v.id === "k1_eyebrow_2026-12-14"), () => "dialogs:" + document.querySelectorAll("dialog[open]").length);
+      await check("removal is remembered", () => store.data.dismissals.some((d) => d.id === "k1_eyebrow_2026-12-14"));
+      await check("the box closed after removing", () => !dlg());
       clickText("Edit details"); await wait();
       $("#lc-phones").value = "085 111 2222\nnot a number"; clickText("Save details"); await wait(100);
       await check("bad phone is explained", () => (/does not look like a phone number/.test(text())));
@@ -298,17 +328,17 @@ setTimeout(async () => {
       await check("same file twice adds nothing", () => (/No new stamps/.test(text())));
 
       // --- a stamp Jessica removed is not brought back, and she is told
-      await upload(H + L("B1", "Ana Alpha", "Completed", "15 Dec 2026, 5:00pm", "Eyebrow design", 25));
+      await upload(H + L("B1", "Ana Alpha", "Completed", "14 Dec 2026, 5:00pm", "Eyebrow design", 25));
       await check("removed stamp is not re-added", () => (!/Add 1 stamp/.test(text()) && /removed earlier/.test(text())), () => `addStamp=${/Add 1 stamp/.test(text())} removedEarlier=${/removed earlier/.test(text())} | ` + text().slice(text().indexOf("Last upload"), text().indexOf("Last upload") + 150));
       clickText("Give stamp"); await wait(200);
-      await check("'Give stamp' brings the stamp into the preview, and saves nothing yet", () => (/Add 1 stamp/.test(text()) && /not saved yet/.test(text()) && store.data.dismissals.some((d) => d.id === "k1_eyebrow_2026-12-15") && !store.data.activity.some((a) => /Leave-out cancelled/.test(a.text))));
+      await check("'Give stamp' brings the stamp into the preview, and saves nothing yet", () => (/Add 1 stamp/.test(text()) && /not saved yet/.test(text()) && store.data.dismissals.some((d) => d.id === "k1_eyebrow_2026-12-14") && !store.data.activity.some((a) => /Leave-out cancelled/.test(a.text))));
       clickText("Add 1 stamp"); await wait(250);
-      await check("and saves it with the leave-out removed", () => (store.data.visits.some((v) => v.id === "k1_eyebrow_2026-12-15" && v.source === "import") && !store.data.dismissals.some((d) => d.id === "k1_eyebrow_2026-12-15")));
+      await check("and saves it with the leave-out removed", () => (store.data.visits.some((v) => v.id === "k1_eyebrow_2026-12-14" && v.source === "import") && !store.data.dismissals.some((d) => d.id === "k1_eyebrow_2026-12-14")));
       await check("history: the cancelled leave-out is logged when saved", () => (store.data.activity.some((a) => /Leave-out cancelled \(stamped by this upload\): Ana Alpha/.test(a.text))));
 
       // --- a stamp Jessica fixed by hand vs. Fresha's date: asked, never doubled
       loyalty.ctx.go("client", "k2"); await wait();
-      setDate(2026, 12, 10); await wait(); clickText("Add stamp"); await wait(150);
+      await openAdd(); setDate(2026, 12, 10); await wait(); await confirmAdd();
       loyalty.ctx.go("import"); await wait();
       await upload(H + L("C1", "Bia Beta Cliente", "Completed", "12 Dec 2026, 3:00pm", "Eyebrow design", 25));
       await check("look-alike is asked about", () => (/is this the stamp you added\?/.test(text()) && !/Add 1 stamp/.test(text())), () => `asked=${/is this the stamp you added\?/.test(text())} addStamp=${/Add 1 stamp/.test(text())} | ` + text().slice(text().indexOf("Last upload"), text().indexOf("Last upload") + 900));
@@ -319,7 +349,7 @@ setTimeout(async () => {
       await upload(H + L("D1", "Bia Beta Cliente", "Completed", "13 Dec 2026, 3:00pm", "Eyebrow design", 25));
       await check("another visit near an already-confirmed stamp is not a look-alike", () => (/Add 1 stamp/.test(text()) && !/is this the stamp you added/.test(text())));
       loyalty.ctx.go("client", "k3"); await wait();
-      setDate(2026, 12, 1); await wait(); $("#la-kind").value = "waxing"; $("#la-kind").dispatchEvent(new Event("change")); await wait(); clickText("Add stamp"); await wait(150);
+      await openAdd("waxing"); setDate(2026, 12, 1); await wait(); await confirmAdd();
       loyalty.ctx.go("import"); await wait();
       await upload(H + L("E1", "Carol Gamma", "Completed", "03 Dec 2026, 3:00pm", "Hollywood wax", 60));
       clickText("Different visit, add both"); await wait(150);
@@ -394,6 +424,24 @@ setTimeout(async () => {
       for (let i = 0; i < 10 && $("dialog") && store.data.activity.some((a) => a.text === "Test clicks, now explained"); i += 1) { clickText("Delete", $("dialog")); await wait(100); }
       await check("deleting a note removes it from the History", () => (!store.data.activity.some((a) => a.text === "Test clicks, now explained") && !/Test clicks, now explained/.test(text())));
       await check("History screen lists the lines, newest first", () => (/Merged 2 records of Merge Twin/.test(text()) && text().indexOf("Merged 2 records") < text().indexOf("Stamp added (added by hand)")));
+      // grouped by year, then month: the newest year and month are open, older ones closed; she can open and close each
+      store.data.activity.push({ id: "old1", type: "note", text: "Older note A", createdAt: new Date(2025, 5, 3) }, { id: "old2", type: "note", text: "Older note B", createdAt: new Date(2025, 5, 20) }, { id: "old3", type: "note", text: "Older note C", createdAt: new Date(2025, 8, 9) });
+      await store.logActivity("note", "Trigger a redraw"); await wait(100);
+      const grp = (key) => document.querySelector(`button[data-group="${key}"]`);
+      const yearKeys = () => [...document.querySelectorAll("button[data-group]")].map((b) => b.dataset.group).filter((k) => /^\d{4}$/.test(k));
+      await check("history: years are groups, newest first", () => yearKeys().length >= 2 && yearKeys()[0] > yearKeys().at(-1) && grp("2025"), () => yearKeys().join());
+      await check("history: the newest year is open, an older one is closed", () => grp(yearKeys()[0]).getAttribute("aria-expanded") === "true" && grp("2025").getAttribute("aria-expanded") === "false" && !/Older note A/.test(text()));
+      await check("history: each group says how many lines it holds", () => /1 line\b/.test(grp("2025").textContent) === false && /3 lines/.test(grp("2025").textContent), () => grp("2025").textContent);
+      grp("2025").click(); await wait(60);
+      await check("history: an opened year shows its months, closed", () => grp("2025-06")?.getAttribute("aria-expanded") === "false" && /June 2025/.test(grp("2025-06").textContent) && /2 lines/.test(grp("2025-06").textContent) && !/Older note A/.test(text()));
+      grp("2025-06").click(); await wait(60);
+      await check("history: an opened month shows its lines", () => /Older note A/.test(text()) && /Older note B/.test(text()) && !/Older note C/.test(text()));
+      grp("2025").click(); await wait(60);
+      await check("history: closing the year hides its months and lines", () => !grp("2025-06") && !/Older note A/.test(text()));
+      typeInto($('input[aria-label="Search the history"]'), "older note C"); await wait(100);
+      await check("history: a search opens the groups that match", () => /Older note C/.test(text()) && !/Older note A/.test(text()) && grp("2025")?.getAttribute("aria-expanded") === "true");
+      typeInto($('input[aria-label="Search the history"]'), ""); await wait(60);
+      store.data.activity = store.data.activity.filter((entry) => !entry.id.startsWith("old")); await store.logActivity("note", "Trigger a redraw"); await wait(100);
       typeInto($('input[aria-label="Search the history"]'), "twin"); await wait(100);
       await check("History search by name", () => (/Merge Twin/.test(text()) && !/Duda/.test(text())), () => text().slice(0, 400));
       const zed = store.data.clients.find((c) => c.name === "Zed Unknown");

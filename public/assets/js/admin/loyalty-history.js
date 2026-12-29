@@ -3,7 +3,7 @@
 //
 // withHistory() wraps the store: every change that goes through it is followed by a line in the History (collection `activity`).
 // The screens do not know about it. A line is written after the change succeeded; if writing the line fails, the change stays.
-import { h } from "../utils.js";
+import { h, icon } from "../utils.js";
 import { formatPhone } from "../lib/loyalty-clients.js";
 import { searchWords, matchesWords } from "../lib/search.js";
 import { KIND_LABEL, SOURCE_LABEL, STATUS_LABEL, fmtDate, fmtMoment, chip, panel, heading, note } from "./loyalty-ui.js";
@@ -150,11 +150,14 @@ export function withHistory(store, state) {
   };
 }
 
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
 export function createHistoryView(ctx, presetQuery = "") {
   const { state } = ctx;
   let query = typeof presetQuery === "string" ? presetQuery : "";
-  const search = h("input", { class: "field", type: "search", autocomplete: "off", placeholder: "Search by name, number or word", value: query, "aria-label": "Search the history", onInput: (event) => { query = event.target.value; update(); } });
-  const list = h("ul", { class: "mt-4 divide-y divide-blush-200 overflow-hidden rounded-2xl border border-blush-300 text-sm" });
+  const search = h("input", { class: "field", type: "search", autocomplete: "off", placeholder: "Search by name, number or word", value: query, "aria-label": "Search the history", onInput: (event) => { query = event.target.value; chosen.clear(); update(); } }); // a new search starts fresh: every group that has a match is open
+  const list = h("div", { class: "mt-4 space-y-3 text-sm" }); // years, each with its months, each with its lines
+  const chosen = new Map(); // "2026" / "2026-12" -> true / false: what she opened or closed; without a choice only the newest year and month are open
   const empty = h("p", { class: "mt-4 rounded-2xl border border-dashed border-plum-300 p-5 text-sm text-plum-700", hidden: true });
   const more = h("p", { class: "mt-3 text-sm text-plum-700", hidden: true });
   // a note is a line of its own; Jessica's notes can be edited and deleted, the lines the system wrote cannot be edited
@@ -204,16 +207,58 @@ export function createHistoryView(ctx, presetQuery = "") {
         smallButton("Delete", () => removeNote(entry))));
   }
 
+  function lineRow(entry) {
+    const at = toDate(entry.createdAt);
+    return h("li", { class: "flex flex-wrap items-start gap-x-3 gap-y-1 bg-white px-4 py-3" },
+      h("span", { class: "shrink-0 text-plum-700 sm:w-36" }, at ? fmtMoment(at) : "just now"),
+      h("span", { class: "shrink-0" }, chip(TYPE_LABEL[entry.type] ?? entry.type, "plain")),
+      textCell(entry));
+  }
+
+  // A folding group: a year (holding months) or a month (holding lines). Closing a year hides all its months.
+  function group({ key, title, count, open, level, body }) {
+    const head = level === 0 ? "bg-blush-100 px-4 py-3 font-display text-lg font-semibold" : "bg-blush-50 px-4 py-2.5 font-medium";
+    return h("section", { class: `overflow-hidden rounded-2xl border border-blush-300 ${level ? "bg-white" : ""}` },
+      h("button", {
+        type: "button", "aria-expanded": String(open), dataset: { group: key },
+        class: `flex w-full items-center justify-between gap-3 text-left text-plum-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-plum-600 ${head}`,
+        onClick: () => { chosen.set(key, !open); update(); },
+      },
+        h("span", { class: "flex min-w-0 flex-wrap items-baseline gap-x-2" }, h("span", {}, title), h("span", { class: "text-sm font-normal text-plum-700" }, `${count} ${count === 1 ? "line" : "lines"}`)),
+        h("span", { class: `shrink-0 text-plum-600 transition-transform duration-200 ${open ? "rotate-180" : ""}`, "aria-hidden": "true" }, icon("chevron-down", "h-5 w-5"))),
+      open ? h("div", { class: level === 0 ? "space-y-2 border-t border-blush-300 p-2 sm:p-3" : "border-t border-blush-300" }, body) : null);
+  }
+
   function update() {
     const words = searchWords(query);
     const digits = query.replace(/\D/g, "");
-    const rows = state.activity.filter((entry) => !words.length || matchesWords(words, [entry.text]) || (digits.length >= 4 && entry.text.replace(/\D/g, "").includes(digits)));
-    list.replaceChildren(...rows.map((entry) => {
-      const at = toDate(entry.createdAt);
-      return h("li", { class: "flex flex-wrap items-start gap-x-3 gap-y-1 bg-white px-4 py-3" },
-        h("span", { class: "shrink-0 text-plum-700 sm:w-36" }, at ? fmtMoment(at) : "just now"),
-        h("span", { class: "shrink-0" }, chip(TYPE_LABEL[entry.type] ?? entry.type, "plain")),
-        textCell(entry));
+    const searching = words.length > 0;
+    const rows = state.activity.filter((entry) => !searching || matchesWords(words, [entry.text]) || (digits.length >= 4 && entry.text.replace(/\D/g, "").includes(digits)));
+    // newest first (the list already is): year > month > lines; a line not yet stamped by the server counts as now
+    const years = new Map();
+    for (const entry of rows) {
+      const at = toDate(entry.createdAt) ?? new Date();
+      const year = String(at.getFullYear());
+      const month = at.getMonth();
+      if (!years.has(year)) years.set(year, new Map());
+      const months = years.get(year);
+      if (!months.has(month)) months.set(month, []);
+      months.get(month).push(entry);
+    }
+    const yearKeys = [...years.keys()];
+    list.replaceChildren(...yearKeys.map((year, yearIndex) => {
+      const months = years.get(year);
+      const total = [...months.values()].reduce((sum, lines) => sum + lines.length, 0);
+      const yearOpen = chosen.get(year) ?? (searching || yearIndex === 0);
+      return group({
+        key: year, title: year, count: total, open: yearOpen, level: 0,
+        body: [...months.keys()].map((month, monthIndex) => {
+          const key = `${year}-${String(month + 1).padStart(2, "0")}`;
+          const lines = months.get(month);
+          const monthOpen = chosen.get(key) ?? (searching || (yearIndex === 0 && monthIndex === 0));
+          return group({ key, title: `${MONTHS[month]} ${year}`, count: lines.length, open: monthOpen, level: 1, body: h("ul", { class: "divide-y divide-blush-200" }, lines.map(lineRow)) });
+        }),
+      });
     }));
     list.hidden = rows.length === 0;
     empty.hidden = rows.length > 0;
@@ -227,7 +272,7 @@ export function createHistoryView(ctx, presetQuery = "") {
     : null;
   return {
     el: h("div", {}, back, panel(
-      heading("History", null, "Every decision made in this tab, newest first: a name remembered, records merged, a stamp added, left out or removed, an upload saved, or a note you add yourself. Search a client's name to see what was decided about them, then fix it on their page."),
+      heading("History", null, "Every decision made in this tab, newest first and grouped by year and month (tap a year or a month to open or close it): a name remembered, records merged, a stamp added, left out or removed, an upload saved, or a note you add yourself. Search a client's name to see what was decided about them, then fix it on their page."),
       h("div", { class: "mt-4" }, search),
       h("div", { class: "mt-3 flex flex-wrap items-center gap-2" }, h("div", { class: "min-w-[14rem] flex-1" }, noteInput), noteButton),
       empty, list, more)),
