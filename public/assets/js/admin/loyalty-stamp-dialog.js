@@ -26,8 +26,8 @@ export function openStampDialog({ ctx, client, kind, visits }) {
     const shown = previewStamp(visits(), { kind, date: day });
     const ready = !problem && !shown.duplicate;
     stamp.disabled = !ready;
-    stamp.className = stamp.className.replace(/ ?(bg-emerald-700 text-white hover:bg-emerald-800|bg-plum-700 text-blush-50 hover:bg-plum-800)/g, "");
-    stamp.classList.add(...(ready && shown.free ? "bg-emerald-700 text-white hover:bg-emerald-800" : "bg-plum-700 text-blush-50 hover:bg-plum-800").split(" "));
+    stamp.className = stamp.className.replace(/ ?(bg-emerald-700 text-\[#fff\] hover:bg-emerald-800|bg-plum-700 text-blush-50 hover:bg-plum-800)/g, "");
+    stamp.classList.add(...(ready && shown.free ? "bg-emerald-700 text-[#fff] hover:bg-emerald-800" : "bg-plum-700 text-blush-50 hover:bg-plum-800").split(" "));
     if (problem) { preview.textContent = problem; stamp.textContent = KIND_LABEL[kind]; return; }
     stamp.textContent = shown.duplicate ? KIND_LABEL[kind] : shown.free ? `${KIND_SHORT[kind]} · FREE visit` : `${KIND_SHORT[kind]} · circle ${shown.circle}`;
     if (shown.duplicate) {
@@ -80,7 +80,7 @@ export function openStampEditor({ ctx, client, stamp, visits }) {
   const preview = h("p", { class: "mt-4 rounded-xl bg-blush-100 px-4 py-3 text-sm text-plum-900", role: "status", "aria-live": "polite" });
   const error = errorBox();
   const save = h("button", { type: "button", "data-confirm-stamp": "", class: "min-h-[3.25rem] w-full rounded-xl bg-plum-700 px-4 py-3 text-base font-medium text-blush-50 transition hover:bg-plum-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-plum-600 disabled:cursor-not-allowed disabled:opacity-50" }, "Save changes");
-  const remove = h("button", { type: "button", "data-remove-stamp": "", class: "btn btn-ghost w-full !border-red-300 !text-red-800 hover:!bg-red-50" }, "Remove this stamp");
+  const remove = h("button", { type: "button", "data-remove-stamp": "", class: "btn btn-ghost w-full !border-red-300 !text-red-800 hover:!bg-red-50 [[data-theme=dark]_&]:!text-red-300 [[data-theme=dark]_&]:hover:!bg-red-500/10" }, "Remove this stamp");
   const cancel = h("button", { type: "button", class: "btn btn-ghost w-full", onClick: () => dialog.close() }, "Cancel");
 
   const newDate = () => (stamp.date ? date.getValue() : dateTouched ? date.getValue() : "");

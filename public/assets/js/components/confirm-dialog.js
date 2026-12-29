@@ -16,7 +16,7 @@ export function confirmDialog({ title, message, confirmLabel = "Confirm", cancel
     const cancelButton = h("button", { type: "button", class: "btn btn-ghost", onClick: () => dialog.close("cancel") }, cancelLabel);
     const confirmButton = h("button", {
       type: "button",
-      class: `btn ${danger ? "bg-red-700 text-white hover:bg-red-800" : "btn-primary"}`,
+      class: `btn ${danger ? "bg-red-700 text-[#fff] hover:bg-red-800" : "btn-primary"}`,
       onClick: () => dialog.close("ok"),
     }, confirmLabel);
     const dialog = h("dialog", {

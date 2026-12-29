@@ -58,7 +58,7 @@ export function createStampView(ctx, memory = { query: "" }) {
   function stampButton(client, label, kinds, { free = false, both = false, stacked = false } = {}) {
     const button = h("button", {
       type: "button",
-      class: `min-h-[2.75rem] w-full rounded-xl px-3 py-2 text-sm font-medium transition ${both ? "col-start-2 row-span-2 row-start-1 h-full" : stacked ? "col-start-1" : ""} focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-plum-600 ${free ? "bg-emerald-700 text-white hover:bg-emerald-800" : "bg-plum-700 text-blush-50 hover:bg-plum-800"}`,
+      class: `min-h-[2.75rem] w-full rounded-xl px-3 py-2 text-sm font-medium transition ${both ? "col-start-2 row-span-2 row-start-1 h-full" : stacked ? "col-start-1" : ""} focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-plum-600 ${free ? "bg-emerald-700 text-[#fff] hover:bg-emerald-800" : "bg-plum-700 text-blush-50 hover:bg-plum-800"}`,
     }, label);
     button.addEventListener("click", () => stamp(client, kinds, button));
     return button;

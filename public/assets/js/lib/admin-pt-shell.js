@@ -6,6 +6,8 @@ export const EXACT_SHELL = {
   "Paste the web app credentials of your project into": "Cole as credenciais do aplicativo web do seu projeto em",
   "and reload this page.": "e recarregue esta página.",
   "Private area": "Área privada",
+  "Light theme is on. Switch to the dark theme.": "Tema claro ativado. Mudar para o tema escuro.",
+  "Dark theme is on. Switch to the light theme.": "Tema escuro ativado. Mudar para o tema claro.",
   "admin": "administração",
   "Email": "E-mail",
   "Password": "Senha",

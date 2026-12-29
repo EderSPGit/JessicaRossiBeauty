@@ -72,7 +72,7 @@ function boot() {
   function toast(message, kind = "ok") {
     const box = $("#toast");
     box.replaceChildren(h("p", {
-      class: `pointer-events-auto max-w-md rounded-2xl px-5 py-3 text-sm font-medium shadow-frame ${kind === "error" ? "bg-red-800 text-white" : "bg-plum-800 text-blush-50"}`,
+      class: `pointer-events-auto max-w-md rounded-2xl px-5 py-3 text-sm font-medium shadow-frame ${kind === "error" ? "bg-red-800 text-[#fff]" : "bg-plum-800 text-blush-50"}`,
     }, message));
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => box.replaceChildren(), 5000);

@@ -30,7 +30,6 @@ import { renderVacation } from "./sections/vacation.js";
 import { renderGoogleStats } from "./sections/google-stats.js";
 import { initLoyalty } from "./sections/loyalty.js";
 import { holdHashTarget } from "./components/hash-anchor.js";
-import { setupThemeSwitch } from "./components/theme-switch.js";
 import { language } from "./site-lang.js"; // English / Portuguese (BR) for the whole page, see site-lang.js
 import { translate } from "./lib/site-translate.js";
 import { setupHeaderAutohide } from "./components/header-autohide.js";
@@ -607,7 +606,6 @@ function init() {
   });
 
   setupNav();
-  setupThemeSwitch();
   setupBackToTop($("#back-to-top"));
   initLocation({
     site: SITE,

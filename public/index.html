@@ -110,17 +110,10 @@
       </div>
     </div>
 
-    <!-- Language switch (English / Portuguese BR, see site-lang.js) and theme switch: they hang just under the bar, on the right (see .lang-switch and .theme-switch in src/input.css, components/theme-switch.js). -->
+    <!-- Language switch (English / Portuguese BR, see site-lang.js) (the theme switch is added next to it by site-theme.js): they hang just under the bar, on the right (see .lang-switch and .theme-switch in src/input.css). -->
     <div class="theme-switch-wrap container-x pointer-events-none absolute inset-x-0 top-full">
       <div class="flex items-start justify-end gap-2 pt-2">
         <button type="button" data-lang-switch data-lang="en" class="lang-switch pointer-events-auto" aria-pressed="false" aria-label="English is on. Switch to Portuguese (BR)." title="English is on. Switch to Portuguese (BR)."><span>EN</span><span>PT</span></button>
-        <button type="button" id="theme-switch" class="theme-switch pointer-events-auto" aria-pressed="false" aria-label="Light theme is on. Switch to the dark theme." title="Light theme is on. Switch to the dark theme.">
-          <span class="theme-switch__thumb">
-            <!-- One icon per theme (data-icon = the theme name); the script shows the current one. -->
-            <svg class="theme-switch__icon" data-icon="light" data-active viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="currentColor"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg>
-            <svg class="theme-switch__icon" data-icon="dark" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.5 14.6A8.6 8.6 0 0 1 9.4 3.5a8.6 8.6 0 1 0 11.1 11.1z"/></svg>
-          </span>
-        </button>
       </div>
     </div>
 
@@ -599,6 +592,7 @@
     </div>
   </dialog>
 
+  <script type="module" src="assets/js/site-theme.js"></script>
   <script type="module" src="assets/js/main.js"></script>
 </body>
 </html>

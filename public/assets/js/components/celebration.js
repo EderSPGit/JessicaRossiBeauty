@@ -21,7 +21,7 @@ export function createCelebration({ headline, text }) {
   const root = h("div", {
     class: "relative mt-5 rounded-3xl px-5 py-7 text-center text-white shadow-soft motion-safe:animate-pop-in sm:px-8",
     style: "background:linear-gradient(135deg,#86198f 0%,#a21caf 45%,#db2777 100%)",
-    dataset: { celebration: "" },
+    dataset: { celebration: "", tone: "dark" }, // the card is always purple: data-tone="dark" keeps white text white in the dark theme too
   },
     // A soft band of light that sweeps across, clipped to the rounded banner.
     h("span", { class: "pointer-events-none absolute inset-0 overflow-hidden rounded-3xl", "aria-hidden": "true" },
