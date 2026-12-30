@@ -33,10 +33,20 @@ export function createGiftBook({ gift: first, treatments = [], today, onSave, on
   const toInput = h("input", { id: `${id}-to`, class: "gift-line", type: "text", maxlength: NAME_MAX, autocomplete: "off", value: gift.toName });
   const choice = h("select", { id: `${id}-shows`, class: "gift-line" });
   const shows = gift.display?.kind === "treatment" ? gift.display : null;
-  choice.append(h("option", { value: "amount" }, `${fmtEuro(gift.amount * 100)} (the amount)`));
+  choice.append(h("option", { value: "amount" }, `Let them choose (up to ${fmtEuro(gift.amount * 100)})`));
   if (shows && !stillOffered(shows.treatmentId)) choice.append(h("option", { value: shows.treatmentId }, shows.title));
   for (const option of options) choice.append(h("option", { value: option.id }, `${option.title} (${fmtEuro(option.priceCents)})`));
   choice.value = shows ? shows.treatmentId : "amount";
+  // One line under the choice that says what it means for the person who gets the card.
+  const choiceHelp = h("p", { class: "gift-small gift-help", "aria-live": "polite" });
+  const showHelp = () => {
+    const option = options.find((entry) => entry.id === choice.value);
+    const rest = option ? gift.amount * 100 - option.priceCents : 0;
+    choiceHelp.textContent = choice.value === "amount" ? `They choose their treatment themselves, up to ${fmtEuro(gift.amount * 100)}.`
+      : `They get ${option?.title ?? gift.display?.title}.${rest > 0 ? ` The rest of the gift card (${fmtEuro(rest)}) stays on the card for their next visit.` : ""}`;
+  };
+  choice.addEventListener("change", showHelp);
+  showHelp();
   const date = createDateField({ label: "Date on the card", value: gift.shownDate, min: addYears(iso, -1), max: addYears(iso, 1), onChange: () => markDirty(), id: `${id}-date` });
   date.classList.add("gift-date");
   const message = h("textarea", { id: `${id}-message`, class: "gift-text", rows: 7, maxlength: MESSAGE_MAX, placeholder: "Write your message here…", "aria-describedby": `${id}-private ${id}-count` });
@@ -61,7 +71,7 @@ export function createGiftBook({ gift: first, treatments = [], today, onSave, on
   const row = (label, control, forId) => h("div", { class: "gift-row" }, h("label", { for: forId }, label), control);
   const leftPage = h("section", { class: "gift-page gift-page--left", "data-paper": "", "aria-label": "Details" },
     h("img", { src: HEADING, alt: "A special gift for you!", class: "gift-heading", width: 1200, height: 470 }),
-    row("From:", fromInput, fromInput.id), row("To:", toInput, toInput.id), row("Gift:", choice, choice.id),
+    row("From:", fromInput, fromInput.id), row("To:", toInput, toInput.id), row("Gift:", choice, choice.id), choiceHelp,
     row("Date:", date, `${id}-date`),
     row("Code:", h("p", { class: "gift-code" }, formatCode(gift.code)), null));
   const rightPage = h("section", { class: "gift-page gift-page--right", "data-paper": "", "aria-label": "Message" },
@@ -69,7 +79,7 @@ export function createGiftBook({ gift: first, treatments = [], today, onSave, on
     h("div", { class: "gift-box" }, message), count, ideas,
     h("p", { id: `${id}-private`, class: "gift-private" }, h("strong", {}, "Private. "), "Only you and the person you give this to can read your message. Jessica cannot see it."));
   const openButton = h("button", { type: "button", class: "gift-cover-button", onClick: () => setView("details") },
-    h("img", { src: COVER, alt: "", class: "gift-cover-img", width: 1126, height: 1112, decoding: "async" }),
+    h("img", { src: COVER, alt: "", class: "gift-cover-img", width: 1014, height: 1109, decoding: "async" }),
     h("span", { class: "gift-cover-label" }, "Open your gift card"));
   const leaf = h("div", { class: "gift-leaf", "aria-hidden": "false" },
     h("div", { class: "gift-face" }, openButton),
@@ -167,7 +177,11 @@ export function createGiftBook({ gift: first, treatments = [], today, onSave, on
   const el = h("article", { class: "gift-item", "aria-labelledby": `${id}-title` },
     h("h3", { id: `${id}-title`, class: "font-display text-xl font-semibold text-plum-900" }, "Gift card ", h("span", { class: "tracking-wider" }, formatCode(gift.code))),
     info,
-    h("div", { class: "mt-4" }, stage),
+    // The soft shadow is the loyalty card's own picture, outside the stage (the stage clips what sticks out of it), in two halves:
+    // the left page owns the left half and the right page (and the cover, which is the right page) the right half.
+    h("div", { class: "gift-frame mt-4" }, stage,
+      // The class names are written out in full: the CSS build only keeps classes it can find as whole words in the source.
+      ...["gift-shadow gift-shadow--left", "gift-shadow gift-shadow--right"].map((cls) => h("div", { class: cls, "aria-hidden": "true" }))),
     tabs,
     h("div", { class: "text-center sm:text-left" }, closeButton),
     cancelled ? h("p", { class: "mt-4 rounded-xl bg-blush-200 px-4 py-3 text-sm text-plum-900" }, "This gift card was cancelled, so it can no longer be changed. Ask Jessica if you have a question.") : null,

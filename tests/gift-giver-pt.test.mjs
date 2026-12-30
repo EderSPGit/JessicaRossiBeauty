@@ -24,7 +24,7 @@ test("the ideas, the states, the checks and the card.html texts all have Portugu
     giftFormProblem({ toName: "", fromName: "", shownDate: "2026-12-25", message: "x".repeat(501) }, "2026-12-29", addYears),
     giftFormProblem({ toName: "", fromName: "", shownDate: "25/12", message: "" }, "2026-12-29", addYears),
     giftFormProblem({ toName: "", fromName: "", shownDate: "2030-12-25", message: "" }, "2026-12-29", addYears),
-    "Gift card ABCD-2345", "250 of 500 characters", "€100 (the amount)", "€100 · valid until 20/12/2031 · Waiting to be used",
+    "Gift card ABCD-2345", "250 of 500 characters", "Let them choose (up to €100)", "They choose their treatment themselves, up to €100.", "They get Brow lamination. The rest of the gift card (€55) stays on the card for their next visit.", "They get Brow lamination.", "€100 · valid until 20/12/2031 · Waiting to be used",
   ];
   const html = fs.readFileSync(new URL("../public/card.html", import.meta.url), "utf8");
   const section = /<section id="gifts-section"[\s\S]*?<\/section>/.exec(html)[0];

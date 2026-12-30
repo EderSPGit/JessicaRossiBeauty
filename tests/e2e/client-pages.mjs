@@ -79,7 +79,7 @@ try {
   const shot = async (name) => {
     if (!process.env.SHOT_DIR) return;
     await send("Emulation.setDeviceMetricsOverride", { width: Number(process.env.SHOT_WIDTH || 390), height: 900, deviceScaleFactor: 1.5, mobile: true }, sessionId);
-    await new Promise((r) => setTimeout(r, 1200));
+    await new Promise((r) => setTimeout(r, Number(process.env.SHOT_WAIT || 1200)));
     const { result } = await send("Page.captureScreenshot", { format: "png", captureBeyondViewport: true }, sessionId);
     fs.writeFileSync(path.join(process.env.SHOT_DIR, `${name}.png`), Buffer.from(result.data, "base64"));
   };
@@ -199,7 +199,7 @@ try {
     check("swiping left goes to the message", (await run(`document.querySelector(".gift-stage").dataset.view`)) === "message");
     await run(`document.querySelector(".gift-arrow--prev").click()`);
   }
-  check("the treatment choice offers what fits the card and nothing dearer", (await run(`[...document.querySelectorAll(".gift-item select option")].map((o) => o.textContent).join("|")`)) === "€100 (the amount)|Brow lamination (€45)");
+  check("the treatment choice offers what fits the card and nothing dearer", (await run(`[...document.querySelectorAll(".gift-item select option")].map((o) => o.textContent).join("|")`)) === "Let them choose (up to €100)|Brow lamination (€45)");
   await type("gift-gx1-from", "Ana"); await type("gift-gx1-to", "Maria");
   await run(`(() => { const s = document.querySelector(".gift-item select"); s.value = "brows"; s.dispatchEvent(new Event("change", { bubbles: true })); })()`);
   await type("gift-gx1-date", "25/12/2026");

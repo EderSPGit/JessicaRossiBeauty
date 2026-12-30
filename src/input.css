@@ -353,7 +353,7 @@
      A card with a cover that swings open on its left edge. The book is two pages wide; on a phone only one page shows and the
      whole book slides sideways (the "camera"), from 640px both pages show. The pages are paper: [data-paper] keeps them light in
      the dark theme too. The turning leaf holds only pictures; the fields are on the flat pages, so the keyboard works everywhere. */
-  .gift-stage { position: relative; overflow: hidden; width: 100%; max-width: 28rem; margin-inline: auto; padding-block: 0.25rem 0.75rem; }
+  .gift-stage { position: relative; overflow: hidden; width: 100%; max-width: 28rem; margin-inline: auto; }
   .gift-book {
     --gift-cam: -50%; position: relative; display: grid; grid-template-columns: 1fr 1fr; width: 200%; perspective: 1800px;
     transform: translateX(var(--gift-cam)); transition: transform 0.9s cubic-bezier(0.45, 0.05, 0.25, 1);
@@ -361,7 +361,7 @@
   .gift-stage[data-view="details"] .gift-book { --gift-cam: 0%; }
   .gift-page {
     position: relative; min-width: 0; padding: 1.1rem; background: #fff; color: #2b2a29;
-    border: 1px solid #d8d0d3; box-shadow: 0 18px 36px -22px rgba(75, 10, 56, 0.45);
+    border: 1px solid #d8d0d3;
   }
   /* At least square. Not aspect-ratio: on a grid item that sizes the width from the height and the page grows wider than its column. */
   .gift-page::before { content: ""; float: left; width: 0; padding-top: 100%; }
@@ -370,6 +370,29 @@
   .gift-page--left > * { opacity: 0; transition: opacity 0.25s; }
   .gift-stage:not([data-view="closed"]) .gift-page--left { visibility: visible; transition-delay: 0s; }
   .gift-stage:not([data-view="closed"]) .gift-page--left > * { opacity: 1; transition-delay: 0.85s; }
+  /* The shadow under the card: the loyalty card's picture in two halves. The left page owns the left half and the right page (and the
+     cover, which is the right page) the right half, so each side of the card has the wedge of its own side. On a phone the frame is one
+     page wide and shows the half of the page that is on screen; from 640px the frame is both pages and both halves show. The height
+     is set (not the width's ratio) so the wedge is as thick on a phone as on a desktop. */
+  .gift-frame { position: relative; isolation: isolate; container-type: inline-size; margin-bottom: 9%; max-width: 100%; }
+  .gift-shadow {
+    position: absolute; z-index: -1; pointer-events: none; opacity: 0; top: calc(100% - 3.6cqw - 5px); height: 15.2cqw;
+    background: url("../img/loyalty/card-shadow.png") no-repeat; background-size: 200% 100%;
+    transition: left 0.9s cubic-bezier(0.45, 0.05, 0.25, 1), width 0.9s cubic-bezier(0.45, 0.05, 0.25, 1), opacity 0.6s;
+  }
+  .gift-shadow--left { left: -6%; width: 106%; background-position: 0 0; }
+  .gift-shadow--right { left: 0; width: 106%; background-position: 100% 0; }
+  .gift-stage[data-view="details"] ~ .gift-shadow--left,
+  .gift-stage[data-view="message"] ~ .gift-shadow--right,
+  .gift-stage[data-view="closed"] ~ .gift-shadow--right { opacity: 1; }
+  @media (min-width: 640px) {
+    .gift-shadow--left { left: -6%; width: 56%; }
+    .gift-shadow--right { left: 50%; width: 56%; }
+    .gift-stage[data-view="details"] ~ .gift-shadow, .gift-stage[data-view="message"] ~ .gift-shadow { opacity: 1; }
+    .gift-stage[data-view="closed"] ~ .gift-shadow--right { left: 25%; width: 53%; }
+  }
+  @media (prefers-reduced-motion: reduce) { .gift-shadow { transition: none; } }
+
   .gift-stage { touch-action: pan-y; }
   .gift-arrow {
     position: absolute; top: 50%; z-index: 3; display: grid; place-items: center; width: 2rem; height: 2rem; margin-top: -1rem; padding: 0;
@@ -412,7 +435,7 @@
     transform: translateZ(1px) rotateY(0deg); transition: transform 1s cubic-bezier(0.45, 0.05, 0.25, 1), visibility 0s 0s;
   }
   .gift-stage:not([data-view="closed"]) .gift-leaf { transform: translateZ(1px) rotateY(-180deg); visibility: hidden; transition: transform 1s cubic-bezier(0.45, 0.05, 0.25, 1), visibility 0s 1s; }
-  .gift-face { position: absolute; inset: 0; overflow: hidden; border-radius: 0 6px 6px 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; box-shadow: 0 18px 36px -22px rgba(75, 10, 56, 0.55); }
+  .gift-face { position: absolute; inset: 0; overflow: hidden; border-radius: 0 6px 6px 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
   .gift-face--back { transform: rotateY(180deg); background: #fff; border: 1px solid #d8d0d3; border-radius: 6px 0 0 6px; }
   .gift-cover-button { position: relative; display: block; width: 100%; height: 100%; padding: 0; border: 0; background: #e8a9bc; cursor: pointer; }
   .gift-cover-img { display: block; width: 100%; height: 100%; object-fit: cover; }
