@@ -1,0 +1,43 @@
+// Every word of the giver's gift card page has Portuguese, and the gift dictionary does not override another one.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { hasTranslation, translate } from "../public/assets/js/lib/site-translate.js";
+import { EXACT_GIFT } from "../public/assets/js/lib/site-pt-gift-card.js";
+import { EXACT_PAGES } from "../public/assets/js/lib/site-pt-pages.js";
+import { EXACT_MENU } from "../public/assets/js/lib/site-pt-menu.js";
+import { SUGGESTIONS } from "../public/assets/js/lib/gift-giver.js";
+import { statusLine, giftFormProblem } from "../public/assets/js/lib/gift-giver.js";
+import { addYears } from "../public/assets/js/lib/gift-cards.js";
+import fs from "node:fs";
+
+test("no key of the gift dictionary is also in the pages or menu dictionaries (a later one would silently win)", () => {
+  const clash = Object.keys(EXACT_GIFT).filter((key) => key in EXACT_PAGES || key in EXACT_MENU);
+  assert.deepEqual(clash, []);
+});
+
+test("the ideas, the states, the checks and the card.html texts all have Portuguese", () => {
+  const texts = [
+    ...SUGGESTIONS.flatMap((idea) => [idea.label, idea.text]),
+    statusLine({ status: "active", amount: 100, balanceCents: 10000 }), statusLine({ status: "active", amount: 100, balanceCents: 6050 }),
+    statusLine({ status: "void" }), statusLine({ status: "used" }), statusLine({ status: "expired" }),
+    giftFormProblem({ toName: "x".repeat(41), fromName: "", shownDate: "2026-12-25", message: "" }, "2026-12-29", addYears),
+    giftFormProblem({ toName: "", fromName: "", shownDate: "2026-12-25", message: "x".repeat(501) }, "2026-12-29", addYears),
+    giftFormProblem({ toName: "", fromName: "", shownDate: "25/12", message: "" }, "2026-12-29", addYears),
+    giftFormProblem({ toName: "", fromName: "", shownDate: "2030-12-25", message: "" }, "2026-12-29", addYears),
+    "Gift card ABCD-2345", "250 of 500 characters", "€100 (the amount)", "€100 · valid until 20/12/2031 · Waiting to be used",
+  ];
+  const html = fs.readFileSync(new URL("../public/card.html", import.meta.url), "utf8");
+  const section = /<section id="gifts-section"[\s\S]*?<\/section>/.exec(html)[0];
+  for (const match of section.matchAll(/>([^<>]{3,})</g)) texts.push(match[1].replace(/\s+/g, " ").trim());
+  const missing = texts.filter((text) => text && !hasTranslation(text));
+  assert.deepEqual(missing, []);
+  assert.equal(translate("€100 · valid until 20/12/2031 · €60.50 left to use"), "€100 · válido até 20/12/2031 · €60.50 para usar");
+  assert.equal(translate("Brow lamination (€45)"), "Brow lamination (€45)".replace("Brow lamination", translate("Brow lamination")) );
+});
+
+test("every text the component draws is in the dictionary", () => {
+  const code = fs.readFileSync(new URL("../public/assets/js/components/gift-card-book.js", import.meta.url), "utf8");
+  const strings = [...code.matchAll(/(?:"|`)([A-Z‹][^"`$\n]{3,}?)(?:"|`)/g)].map((m) => m[1]).filter((text) => /\s/.test(text) && !/[{}()=<>\/]/.test(text) && !/^(Gift card|Gift)\s?$/.test(text));
+  const missing = strings.filter((text) => !hasTranslation(text));
+  assert.deepEqual(missing, []);
+});

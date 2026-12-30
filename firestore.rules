@@ -368,6 +368,12 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // giftMessages/{id}: the giver's private message on a gift card. No browser reads or writes it, not even the admin:
+    // only the Cloud Functions (which skip these rules) do, and they check that the caller is the giver.
+    match /giftMessages/{id} {
+      allow read, write: if false;
+    }
+
     match /activity/{activityId} {
       allow read: if isAdmin();
       allow create: if isAdmin() && validActivity(request.resource.data);

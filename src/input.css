@@ -49,7 +49,8 @@
   }
   /* Areas that are dark in the light theme too (hero, loyalty band, footer, holiday bar, photo overlays and banners): marked
      data-tone="dark" in the HTML, they use the light-theme colours again, so they stay dark instead of turning light. */
-  [data-theme="dark"] [data-tone="dark"] {
+  [data-theme="dark"] [data-tone="dark"],
+  [data-theme="dark"] [data-paper] {
     color-scheme: normal;
     --c-blush-50: 255 249 250; --c-blush-100: 255 240 242; --c-blush-200: 255 221 225; --c-blush-300: 251 207 212;
     --c-blush-400: 242 171 180; --c-blush-500: 214 141 151; --c-blush-600: 169 96 108;
@@ -345,6 +346,74 @@
   /* Before / After tags that sit inside the photo corners. */
   .glass-badge {
     @apply absolute top-2 rounded-full border border-blush-50/50 bg-plum-900/40 px-2 py-0.5 text-[0.55rem] font-medium uppercase tracking-[0.16em] text-blush-50 shadow-sm backdrop-blur-md;
+  }
+
+
+  /* ---- Gift card book (My card > Gift cards, components/gift-card-book.js) ------------------------------------------------
+     A card with a cover that swings open on its left edge. The book is two pages wide; on a phone only one page shows and the
+     whole book slides sideways (the "camera"), from 640px both pages show. The pages are paper: [data-paper] keeps them light in
+     the dark theme too. The turning leaf holds only pictures; the fields are on the flat pages, so the keyboard works everywhere. */
+  .gift-stage { position: relative; overflow: hidden; width: 100%; max-width: 28rem; margin-inline: auto; padding-block: 0.25rem 0.75rem; }
+  .gift-book {
+    --gift-cam: -50%; position: relative; display: grid; grid-template-columns: 1fr 1fr; width: 200%; perspective: 1800px;
+    transform: translateX(var(--gift-cam)); transition: transform 0.9s cubic-bezier(0.45, 0.05, 0.25, 1);
+  }
+  .gift-stage[data-view="details"] .gift-book { --gift-cam: 0%; }
+  .gift-page {
+    position: relative; min-width: 0; aspect-ratio: 1 / 1; align-self: stretch; padding: 1.1rem; background: #fff; color: #2b2a29;
+    border: 1px solid #d8d0d3; box-shadow: 0 18px 36px -22px rgba(75, 10, 56, 0.45);
+  }
+  .gift-page--left { border-radius: 6px 0 0 6px; border-right-color: #e6dfe2; visibility: hidden; transition: visibility 0s 0.5s; }
+  .gift-page--right { border-radius: 0 6px 6px 0; border-left-color: #e6dfe2; }
+  .gift-page--left > * { opacity: 0; transition: opacity 0.25s; }
+  .gift-stage:not([data-view="closed"]) .gift-page--left { visibility: visible; transition-delay: 0s; }
+  .gift-stage:not([data-view="closed"]) .gift-page--left > * { opacity: 1; transition-delay: 0.85s; }
+  .gift-heading { display: block; width: 78%; margin: 0 auto 0.5rem; }
+  .gift-row { display: grid; grid-template-columns: 3.5rem minmax(0, 1fr); align-items: end; gap: 0.5rem; margin-top: 0.55rem; }
+  .gift-row > label, .gift-row > p:first-child { font-size: 1rem; }
+  .gift-line {
+    display: block; width: 100%; min-width: 0; border: 0; border-bottom: 1px solid #2b2a29; border-radius: 0; background: transparent;
+    padding: 0.35rem 0.15rem; font: inherit; font-size: 1rem; color: #2b2a29; -webkit-appearance: none; appearance: none;
+  }
+  select.gift-line { text-overflow: ellipsis; padding-right: 1.25rem; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%232b2a29' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right 0.2rem center; }
+  .gift-line:focus { outline: none; border-bottom-color: #a0007f; box-shadow: 0 1px 0 #a0007f; }
+  .gift-line:disabled, .gift-text:disabled { opacity: 0.65; }
+  .gift-code { font-weight: 600; letter-spacing: 0.12em; padding: 0.35rem 0.15rem; border-bottom: 1px solid #2b2a29; }
+  .gift-date .field { width: 100%; min-width: 0; padding: 0.4rem 0.6rem; border-radius: 0.6rem; }
+  .gift-message-label { display: block; font-size: 1rem; margin-bottom: 0.4rem; }
+  .gift-box { background: #f7f7f8; border: 1px solid #999; border-radius: 14px; padding: 0.5rem 0.65rem; }
+  .gift-box:focus-within { border-color: #a0007f; box-shadow: 0 0 0 2px #e7bdd3; }
+  .gift-text { display: block; width: 100%; resize: none; border: 0; background: transparent; padding: 0; font: inherit; font-size: 1rem; line-height: 1.45; color: #2b2a29; }
+  .gift-text:focus { outline: none; }
+  .gift-small { margin-top: 0.2rem; font-size: 0.78rem; color: #6b6168; }
+  .gift-private { margin-top: 0.6rem; font-size: 0.82rem; line-height: 1.35; color: #4b0a38; }
+  .gift-ideas { margin-top: 0.4rem; font-size: 0.9rem; }
+  .gift-ideas summary { cursor: pointer; color: #660f4a; font-weight: 500; padding-block: 0.2rem; }
+  .gift-chip { border: 1px solid #d090b2; border-radius: 999px; background: #fbf1f6; padding: 0.3rem 0.75rem; font-size: 0.85rem; color: #4b0a38; min-height: 2rem; }
+  .gift-chip:active { background: #f5dfea; }
+  .gift-leaf {
+    position: absolute; top: 0; bottom: 0; left: 50%; width: 50%; z-index: 2; transform-origin: left center; transform-style: preserve-3d;
+    transform: translateZ(1px) rotateY(0deg); transition: transform 1s cubic-bezier(0.45, 0.05, 0.25, 1), visibility 0s 0s;
+  }
+  .gift-stage:not([data-view="closed"]) .gift-leaf { transform: translateZ(1px) rotateY(-180deg); visibility: hidden; transition: transform 1s cubic-bezier(0.45, 0.05, 0.25, 1), visibility 0s 1s; }
+  .gift-face { position: absolute; inset: 0; overflow: hidden; border-radius: 0 6px 6px 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; box-shadow: 0 18px 36px -22px rgba(75, 10, 56, 0.55); }
+  .gift-face--back { transform: rotateY(180deg); background: #fff; border: 1px solid #d8d0d3; border-radius: 6px 0 0 6px; }
+  .gift-cover-button { position: relative; display: block; width: 100%; height: 100%; padding: 0; border: 0; background: #e8a9bc; cursor: pointer; }
+  .gift-cover-img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .gift-cover-label {
+    position: absolute; left: 50%; bottom: 7%; transform: translateX(-50%); white-space: nowrap; border-radius: 999px; background: #fff; color: #660f4a;
+    padding: 0.65rem 1.4rem; font-weight: 600; font-size: 1rem; box-shadow: 0 6px 16px -6px rgba(75, 10, 56, 0.5);
+  }
+  .gift-cover-button:hover .gift-cover-label { background: #fbf1f6; }
+  .gift-cover-button:focus-visible { outline: 3px solid #660f4a; outline-offset: -3px; }
+  /* Wide screens: both pages at once. Closed, the cover sits in the middle; open, the book is centred. */
+  @media (min-width: 640px) {
+    .gift-stage { max-width: 48rem; }
+    .gift-book { --gift-cam: -25%; width: 100%; }
+    .gift-stage[data-view="details"] .gift-book, .gift-stage[data-view="message"] .gift-book { --gift-cam: 0%; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .gift-book, .gift-leaf, .gift-page, .gift-page--left > * { transition: none !important; }
   }
 
   /* Admin form controls */

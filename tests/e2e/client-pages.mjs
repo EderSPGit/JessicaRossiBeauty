@@ -72,10 +72,13 @@ try {
   const check = (name, ok) => { results.push(`${ok ? "PASS" : "FAIL"} ${name}`); if (!ok) process.exitCode = 1; };
 
   await run(`localStorage.setItem("jrbEmulators", "1")`);
+  // Optional, for looking at the pages: SHOT_LANG=pt, SHOT_THEME=dark
+  if (process.env.SHOT_LANG) await run(`localStorage.setItem("jrbLang", ${JSON.stringify(process.env.SHOT_LANG)})`);
+  if (process.env.SHOT_THEME) await run(`localStorage.setItem("jrbTheme", ${JSON.stringify(process.env.SHOT_THEME)})`);
   // Optional: SHOT_DIR=somewhere saves a phone-sized picture of each page, to look at.
   const shot = async (name) => {
     if (!process.env.SHOT_DIR) return;
-    await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 900, deviceScaleFactor: 1.5, mobile: true }, sessionId);
+    await send("Emulation.setDeviceMetricsOverride", { width: Number(process.env.SHOT_WIDTH || 390), height: 900, deviceScaleFactor: 1.5, mobile: true }, sessionId);
     await new Promise((r) => setTimeout(r, 1200));
     const { result } = await send("Page.captureScreenshot", { format: "png", captureBeyondViewport: true }, sessionId);
     fs.writeFileSync(path.join(process.env.SHOT_DIR, `${name}.png`), Buffer.from(result.data, "base64"));
@@ -155,6 +158,44 @@ try {
   await run(`document.getElementById("sign-in-submit").click()`);
   await until(`!document.getElementById("card-view").hidden`, "card after sign in");
   check("signing in with the right password opens the card", true);
+
+  // 4b. A gift card she bought: closed on My card, opens, she fills it in, saves, comes back and finds it; a new link replaces the old one.
+  await db.doc("treatments/brows").set({ categoryId: "c", title: "Brow lamination", description: "", price: "€45" });
+  await db.doc("treatments/facial").set({ categoryId: "c", title: "Deluxe facial", description: "", price: "€150" });
+  await db.doc("giftCards/gx1").set({ code: "ABCD-2345", buyerClientId: "c1", amount: 100, balanceCents: 10000, status: "active", purchaseDate: "2026-12-20", expiresAt: "2031-12-20", uses: [], paidWith: "studio" });
+  await go(`${base}/card`);
+  await until(`!document.getElementById("gifts-section").hidden && document.querySelectorAll(".gift-item").length === 1`, "the gift card is on My card");
+  check("her gift card is listed with its code, amount and end date", /Gift card ABCD-2345/.test(await run(`document.querySelector(".gift-item").innerText`)) && /€100 · valid until 20\/12\/2031/.test(await run(`document.querySelector(".gift-item").innerText`)));
+  check("the gift card starts closed: the pages cannot be reached", (await run(`document.querySelector(".gift-stage").dataset.view`)) === "closed" && (await run(`document.querySelector(".gift-page--left").inert && document.querySelector(".gift-page--right").inert`)) === true);
+  await shot("gift-closed");
+  await run(`document.querySelector(".gift-cover-button").click()`);
+  await until(`document.querySelector(".gift-stage").dataset.view === "details" && !document.querySelector(".gift-page--left").inert`, "the card opens");
+  await new Promise((r) => setTimeout(r, 1300));
+  await shot("gift-open");
+  check("the treatment choice offers what fits the card and nothing dearer", (await run(`[...document.querySelectorAll(".gift-item select option")].map((o) => o.textContent).join("|")`)) === "€100 (the amount)|Brow lamination (€45)");
+  await type("gift-gx1-from", "Ana"); await type("gift-gx1-to", "Maria");
+  await run(`(() => { const s = document.querySelector(".gift-item select"); s.value = "brows"; s.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+  await type("gift-gx1-date", "25/12/2026");
+  await run(`document.querySelector('[data-view="message"]').click()`);
+  await run(`document.querySelector(".gift-chip").click()`);
+  check("tapping an idea puts it in the message", /Happy birthday|Feliz aniversário/.test(await run(`document.querySelector(".gift-text").value`)));
+  await shot("gift-message");
+  await run(`document.querySelectorAll(".gift-item .btn-primary")[0].click()`);
+  await until(`/Saved\.|Salvo\./.test(document.querySelector(".gift-item [role=status]").textContent)`, "saved");
+  const saved = (await db.doc("giftCards/gx1").get()).data();
+  check("her names, date and choice are saved on the card", saved.toName === "Maria" && saved.fromName === "Ana" && saved.shownDate === "2026-12-25" && saved.display.kind === "treatment" && saved.display.priceCents === 4500 && saved.messageWritten === true);
+  check("the message is in the private place, not on the card", (await db.doc("giftMessages/gx1").get()).data().text.match(/^(Happy birthday|Feliz aniversário)/) && !JSON.stringify(saved).includes("Happy birthday"));
+  await go(`${base}/card`);
+  await until(`document.querySelectorAll(".gift-item").length === 1`, "the gift card again");
+  check("coming back, the message and names are there", /^(Happy birthday|Feliz aniversário)/.test(await run(`document.querySelector(".gift-text").value`)) && (await run(`document.getElementById("gift-gx1-to").value`)) === "Maria" && (await run(`document.querySelector(".gift-item select").value`)) === "brows" && (await run(`document.getElementById("gift-gx1-date").value`)) === "25/12/2026");
+  const oldLink = await run(`document.getElementById("gift-gx1-link").value`);
+  check("the link points at the gift page on this site", oldLink.startsWith(`${base}/gift?c=gx1.1.`));
+  await run(`document.querySelectorAll(".gift-item .rounded-2xl button")[1].click()`);
+  await until(`document.querySelector("dialog[open]")`, "the question");
+  await run(`document.querySelector("dialog[open] button.bg-red-700").click()`);
+  await until(`document.getElementById("gift-gx1-link").value.includes("gx1.2.")`, "a new link");
+  check("a new link replaces the old one", (await db.doc("giftCards/gx1").get()).data().linkVersion === 2 && (await run(`document.getElementById("gift-gx1-link").value`)) !== oldLink);
+  await shot("gift-newlink");
 
   // 5. Jessica switches the access off: My card closes at the next visit.
   await callable("switchAccessOff", { clientId: "c1" }, adminUser.idToken);

@@ -5,7 +5,7 @@
 import { app } from "./firebase-config.js";
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/12.14.0/firebase-auth.js";
 import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/12.14.0/firebase-functions.js";
-import { initializeFirestore, connectFirestoreEmulator, doc, onSnapshot } from "https://www.gstatic.com/firebasejs/12.14.0/firebase-firestore.js";
+import { initializeFirestore, connectFirestoreEmulator, doc, onSnapshot, collection, getDocs } from "https://www.gstatic.com/firebasejs/12.14.0/firebase-firestore.js";
 import { h } from "./utils.js";
 import "./site-lang.js"; // English / Portuguese (BR), see site-lang.js
 import { useEmulatorsIfAsked, emulatorsAsked } from "./lib/dev-emulators.js";
@@ -13,6 +13,9 @@ import { whatsappLink, WHATSAPP_MESSAGES } from "./site-config.js";
 import { createLoyaltyCard } from "./components/loyalty-card.js";
 import { createCelebration } from "./components/celebration.js";
 import { createPasswordField } from "./components/password-field.js";
+import { createGiftBook } from "./components/gift-card-book.js";
+import { clinicToday } from "./lib/clinic-date.js";
+import { CLINIC } from "./site-config.js";
 import { CARD_KINDS } from "./lib/loyalty-card.js";
 import { phoneToEmail, phoneProblem, cardsFromResult, SIGN_IN_FAILED, FUNCTIONS_REGION, HIDDEN_DOMAIN, ASK_ACCESS_MESSAGE, ASK_RESET_MESSAGE } from "./lib/client-login.js";
 
@@ -25,6 +28,9 @@ useEmulatorsIfAsked(auth, functions);
 const firestore = initializeFirestore(app, { experimentalAutoDetectLongPolling: true });
 if (emulatorsAsked()) connectFirestoreEmulator(firestore, "127.0.0.1", 8080);
 const myCard = httpsCallable(functions, "myCard");
+const myGifts = httpsCallable(functions, "myGifts");
+const saveGift = httpsCallable(functions, "saveGift");
+const newGiftLink = httpsCallable(functions, "newGiftLink");
 
 const password = createPasswordField({ id: "password", label: "Password" });
 $("password-slot").append(password.el);
@@ -85,6 +91,54 @@ function nextText(summary) {
   return stamps + (summary.nextIsFree ? "" : `${summary.paidBefore} more ${summary.paidBefore === 1 ? "visit" : "visits"}, then FREE.`);
 }
 
+
+/* ---- Gift cards she bought (see components/gift-card-book.js and functions/lib/gifts.js) ---- */
+// The page draws them once and leaves them alone while she is writing: a refresh only redraws when nothing is open or unsaved.
+let giftBooks = [];
+let giftsShown = "";
+let treatmentsCache = null;
+let loadingGifts = false;
+
+async function treatments() {
+  if (!treatmentsCache) {
+    try { treatmentsCache = (await getDocs(collection(firestore, "treatments"))).docs.map((snap) => ({ ...snap.data(), id: snap.id })); }
+    catch { return []; } // the choice of a treatment is left out; the amount still works. Tried again next time.
+  }
+  return treatmentsCache;
+}
+
+/** What a gift function says, in words she can read: the server's own text for a refused value, a plain one for anything else. */
+const giftError = (error) => Object.assign(new Error("gift"), {
+  userMessage: error?.code === "functions/invalid-argument" || error?.code === "functions/failed-precondition" || error?.code === "functions/resource-exhausted" ? error.message : "",
+});
+
+async function showGifts({ silent = false } = {}) {
+  if (loadingGifts) return;
+  if (silent && giftBooks.some((book) => book.isOpen() || book.isDirty())) return;
+  loadingGifts = true;
+  try {
+    const { data } = await myGifts({});
+    const signature = JSON.stringify(data.gifts);
+    if (signature === giftsShown) return;
+    giftsShown = signature;
+    $("gifts-section").hidden = !data.gifts.length;
+    const list = data.gifts.length ? await treatments() : [];
+    giftBooks = data.gifts.map((gift) => createGiftBook({
+      gift, treatments: list, today: clinicToday(CLINIC.timeZone),
+      onSave: async (form) => { try { return (await saveGift(form)).data.gift; } catch (error) { throw Object.assign(error, giftError(error)); } },
+      onNewLink: async (current) => { try { return (await newGiftLink({ giftId: current.id })).data.token; } catch (error) { throw Object.assign(error, giftError(error)); } },
+    }));
+    $("gift-list").replaceChildren(...giftBooks.map((book) => book.el));
+  } catch (error) {
+    if (!silent) $("gifts-section").hidden = true; // her loyalty card matters more: it is shown without the gift cards
+  } finally {
+    loadingGifts = false;
+  }
+}
+
+// Leaving with words that were not saved: the browser asks first.
+window.addEventListener("beforeunload", (event) => { if (giftBooks.some((book) => book.isDirty())) { event.preventDefault(); event.returnValue = ""; } });
+
 let shownTotal = null; // stamps on the page, to tell when a new one arrives
 let loading = false;
 
@@ -115,6 +169,7 @@ async function showCard({ silent = false } = {}) {
     }
     shownTotal = total;
     show("card");
+    showGifts({ silent });
   } catch (error) {
     if (silent && error?.code !== "functions/permission-denied" && error?.code !== "functions/unauthenticated") return; // keep what she sees
     // The access was switched off, or something is wrong with the connection: sign out and say so plainly.
@@ -181,6 +236,6 @@ $("sign-out").addEventListener("click", async () => {
 
 // Someone else may be signed in on this browser (Jessica's admin session): that is not a client, so show the sign-in form and leave it alone.
 onAuthStateChanged(auth, (user) => {
-  if (user?.email?.endsWith(`@${HIDDEN_DOMAIN}`)) { shownTotal = null; listen(user).catch(() => {}); showCard(); }
-  else { stopListening(); show("sign-in"); }
+  if (user?.email?.endsWith(`@${HIDDEN_DOMAIN}`)) { shownTotal = null; giftsShown = ""; giftBooks = []; listen(user).catch(() => {}); showCard(); }
+  else { stopListening(); giftsShown = ""; giftBooks = []; $("gift-list").replaceChildren(); $("gifts-section").hidden = true; show("sign-in"); }
 });

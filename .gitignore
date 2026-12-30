@@ -10,3 +10,6 @@ service-account*.json
 firebase-debug.log
 *.log
 .DS_Store
+
+# Local-only stand-in for the Secret Manager value, used by the emulators
+.secret.local

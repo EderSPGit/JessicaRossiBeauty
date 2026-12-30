@@ -14,7 +14,7 @@
     "test:rules": "firebase emulators:exec --only firestore --project demo-jrb \"node --test tests/rules/*.test.mjs\"",
     "test:ui": "node tests/harness/run-selftest.mjs && node tests/harness/run-selftest.mjs gifts-admin",
     "test:theme": "node tests/theme-switch.mjs",
-    "test:functions": "firebase emulators:exec --only functions,firestore,auth --project demo-jrb \"node --test tests/functions/*.test.mjs\"",
+    "test:functions": "firebase emulators:exec --only functions,firestore,auth --project demo-jrb \"node --test --test-concurrency=1 tests/functions/*.test.mjs\"",
     "test:e2e": "firebase emulators:exec --only functions,firestore,auth --project jessica-rossi-beauty \"node tests/e2e/client-pages.mjs\""
   },
   "devDependencies": {

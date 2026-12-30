@@ -5,12 +5,14 @@
 // The wording lives in two files so each stays readable:
 //   site-pt-pages.js   the pages themselves, buttons, messages, hours, dates, the privacy notice
 //   site-pt-menu.js    the services menu: categories, treatments and their descriptions
+//   site-pt-gift-card.js   My card > Gift cards (the giver's side)
 import { createTranslator } from "./translate-engine.js";
 import { EXACT_PAGES, PATTERNS_PAGES } from "./site-pt-pages.js";
 import { EXACT_MENU, PATTERNS_MENU } from "./site-pt-menu.js";
+import { EXACT_GIFT, PATTERNS_GIFT } from "./site-pt-gift-card.js";
 
-export const EXACT = { ...EXACT_MENU, ...EXACT_PAGES };
-export const PATTERNS = [...PATTERNS_PAGES, ...PATTERNS_MENU];
+export const EXACT = { ...EXACT_MENU, ...EXACT_GIFT, ...EXACT_PAGES };
+export const PATTERNS = [...PATTERNS_PAGES, ...PATTERNS_GIFT, ...PATTERNS_MENU];
 
 const engine = createTranslator({ exact: EXACT, patterns: PATTERNS });
 export const hasTranslation = engine.hasTranslation;

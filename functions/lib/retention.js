@@ -17,6 +17,28 @@ const isoOf = (value) => {
   return date && !Number.isNaN(date.getTime()) ? date.toISOString().slice(0, 10) : "";
 };
 
+export const MESSAGE_YEARS_AFTER_END = 1;
+
+/** The day a gift card stopped being usable: the last use when it is used up, the end day when it ran out, the day it was
+ *  cancelled when void. "" while it is still usable. */
+export function giftEndIso(card, now = new Date()) {
+  const today = now.toISOString().slice(0, 10);
+  if (card.status === "void") return isoOf(card.updatedAt) || today;
+  if (card.status === "used" || !(card.balanceCents > 0)) return (card.uses ?? []).map((use) => use.date).filter(Boolean).sort().at(-1) || isoOf(card.updatedAt) || today;
+  return card.expiresAt && card.expiresAt < today ? card.expiresAt : "";
+}
+
+/** Ids of private gift messages to delete: the card is gone, or it ended more than a year ago. */
+export function messagesToDelete({ messageIds, cardsById, now = new Date() }) {
+  const cutoff = cutoffIso(now, MESSAGE_YEARS_AFTER_END);
+  return messageIds.filter((id) => {
+    const card = cardsById.get(id);
+    if (!card) return true;
+    const end = giftEndIso(card, now);
+    return end !== "" && end < cutoff;
+  });
+}
+
 /** "2029-12-28" for today 2026-12-28 and 3 years back: the cut-off day. Anything strictly before it is too old. */
 export function cutoffIso(now = new Date(), years = RETENTION_YEARS) {
   const d = new Date(Date.UTC(now.getUTCFullYear() - years, now.getUTCMonth(), now.getUTCDate()));
@@ -93,6 +115,12 @@ export async function runRetention({ db, auth, now = new Date(), log = console }
     writer.delete(db.doc(`access/${id}`));
     writer.delete(db.doc(`clients/${id}`));
   }
+
+  const messageSnap = await db.collection("giftMessages").get();
+  const cardsById = new Map(giftSnap.docs.map((doc) => [doc.id, doc.data()]));
+  const oldMessages = messagesToDelete({ messageIds: messageSnap.docs.map((doc) => doc.id), cardsById, now });
+  for (const id of oldMessages) writer.delete(db.doc(`giftMessages/${id}`));
+  for (const id of oldMessages) { if (cardsById.has(id)) writer.update(db.doc(`giftCards/${id}`), { messageWritten: false }); }
 
   const activitySnap = await db.collection("activity").get();
   const lines = activityToDelete({ activity: activitySnap.docs.map((doc) => ({ ...doc.data(), id: doc.id })), deletedNames: expired.map((entry) => entry.name), now });

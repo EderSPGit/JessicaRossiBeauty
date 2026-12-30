@@ -14,10 +14,12 @@ import { initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore, FieldValue, Timestamp } from "firebase-admin/firestore";
 import { onCall, HttpsError } from "firebase-functions/v2/https";
+import { defineSecret } from "firebase-functions/params";
 import { setGlobalOptions } from "firebase-functions/v2";
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import { onDocumentWritten, onDocumentDeleted } from "firebase-functions/v2/firestore";
 import { runRetention } from "./lib/retention.js";
+import { createGiftHandlers } from "./lib/gifts.js";
 import {
   normalizePhone, phoneToEmail, makeCode, newSalt, hashCode, codeMatches, firstName, passwordProblem, keyOf, NEUTRAL, CODE_DAYS, MAX_TRIES,
 } from "./lib/access-core.js";
@@ -195,6 +197,41 @@ export const myCard = onCall(publicOptions, async (request) => {
     .sort((a, b) => a.date.localeCompare(b.date)); // paper stamps without a date come first, as on the card
   return { firstName: firstName(clientSnap.data().name), stamps };
 });
+
+/* ------------------------------------------------------------------ */
+/* Gift cards, the giver's side (docs/gift-cards.md, step 2)            */
+/* ------------------------------------------------------------------ */
+// myGifts / saveGift / newGiftLink: the signed-in client's own gift cards, her private message, and the link she sends. The
+// message lives in giftMessages/{id}, which no browser can read; the link is signed with GIFT_LINK_SECRET (Secret Manager).
+// In the emulator a fixed test key is used so nothing has to be set up.
+
+const GIFT_LINK_SECRET = defineSecret("GIFT_LINK_SECRET");
+const giftKey = () => (process.env.FUNCTIONS_EMULATOR ? process.env.GIFT_LINK_SECRET || "emulator-only-test-key" : GIFT_LINK_SECRET.value());
+const giftOptions = { ...publicOptions, secrets: [GIFT_LINK_SECRET] };
+const gifts = createGiftHandlers({ db, getKey: giftKey, allow, stamp: () => FieldValue.serverTimestamp() });
+
+/** The signed-in client with an active My card access, or an error. */
+async function requireClient(request) {
+  const clientId = request.auth?.token?.clientId;
+  if (!request.auth || typeof clientId !== "string") throw new HttpsError("unauthenticated", "Please sign in.");
+  const access = (await db.doc(`access/${clientId}`).get()).data();
+  if (!access || access.state !== "active" || access.uid !== request.auth.uid) throw new HttpsError("permission-denied", "This access is switched off.");
+  return clientId;
+}
+
+/** Turns what the gift handlers throw into the error the browser gets. */
+const giftCall = async (task) => {
+  try { return await task(); } catch (error) {
+    if (error instanceof HttpsError) throw error;
+    if (error?.code && ["invalid-argument", "not-found", "failed-precondition", "resource-exhausted"].includes(error.code)) throw new HttpsError(error.code, error.message);
+    console.error("gift function failed", error);
+    throw new HttpsError("internal", "Something went wrong. Please try again.");
+  }
+};
+
+export const myGifts = onCall(giftOptions, (request) => giftCall(async () => ({ gifts: await gifts.list(await requireClient(request)) })));
+export const saveGift = onCall(giftOptions, (request) => giftCall(async () => ({ gift: await gifts.save(await requireClient(request), request.data) })));
+export const newGiftLink = onCall(giftOptions, (request) => giftCall(async () => gifts.newLink(await requireClient(request), request.data?.giftId)));
 
 /* ------------------------------------------------------------------ */
 /* Live card: tell an open "My card" page that its stamps changed       */

@@ -14,7 +14,7 @@ const at = (iso) => Timestamp.fromDate(new Date(`${iso}T12:00:00Z`));
 const silent = { info() {} };
 
 const wipe = async () => {
-  for (const name of ["clients", "visits", "dismissals", "access", "accessCodes", "activity", "giftCards"]) {
+  for (const name of ["clients", "visits", "dismissals", "access", "accessCodes", "activity", "giftCards", "giftMessages"]) {
     const snap = await db.collection(name).get();
     await Promise.all(snap.docs.map((doc) => doc.ref.delete()));
   }
@@ -81,4 +81,16 @@ test("a client with a usable gift card is not deleted, even with no visit for 3 
   assert.equal(later.clients, 1);
   assert.equal((await db.doc("clients/old").get()).exists, false);
   assert.equal((await db.doc("giftCards/g1").get()).exists, true, "the card record itself stays");
+});
+
+test("private gift messages of long-ended or deleted cards are deleted, and the card says no message is kept", async () => {
+  await db.doc("giftCards/ended").set({ status: "active", balanceCents: 1000, expiresAt: "2025-01-01", buyerClientId: "regular", messageWritten: true, code: "AAAA-2222", uses: [] });
+  await db.doc("giftCards/live").set({ status: "active", balanceCents: 1000, expiresAt: "2031-01-01", buyerClientId: "regular", messageWritten: true, code: "BBBB-3333", uses: [] });
+  for (const id of ["ended", "live", "orphan"]) await db.doc(`giftMessages/${id}`).set({ text: "private", updatedAt: NOW });
+  await runRetention({ db, auth, now: NOW, log: silent });
+  assert.equal((await db.doc("giftMessages/ended").get()).exists, false);
+  assert.equal((await db.doc("giftMessages/orphan").get()).exists, false);
+  assert.equal((await db.doc("giftMessages/live").get()).exists, true);
+  assert.equal((await db.doc("giftCards/ended").get()).data().messageWritten, false);
+  assert.equal((await db.doc("giftCards/live").get()).data().messageWritten, true);
 });

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cutoffIso, lastActivityIso, expiredClients, clientsWithValidGiftCards, activityToDelete, RETENTION_YEARS, MAX_CLIENTS_PER_RUN } from "../functions/lib/retention.js";
+import { cutoffIso, lastActivityIso, expiredClients, clientsWithValidGiftCards, giftEndIso, messagesToDelete, activityToDelete, RETENTION_YEARS, MAX_CLIENTS_PER_RUN } from "../functions/lib/retention.js";
 
 const NOW = new Date("2026-12-28T10:00:00Z");
 const ts = (iso) => ({ toDate: () => new Date(`${iso}T12:00:00Z`) });
@@ -58,4 +58,20 @@ test("a client who still has a usable gift card is kept, whatever her stamps say
   const clients = ["buyer", "spent", "void", "ended", "lastday", "receiver"].map((id) => ({ id, name: id, status: "client", createdAt: ts("2020-01-01") }));
   const ids = expiredClients({ clients, visitsByClient: new Map(), now: NOW, keepIds: keep }).map((entry) => entry.id).sort();
   assert.deepEqual(ids, ["ended", "spent", "void"]);
+});
+
+test("private gift messages go a year after the card ended (used up, ran out or cancelled), or when the card is gone; never while it can be used", () => {
+  const now = new Date("2026-12-29T10:00:00Z");
+  const cards = new Map([
+    ["live", { status: "active", balanceCents: 5000, expiresAt: "2030-01-01" }],
+    ["usedLong", { status: "active", balanceCents: 0, uses: [{ date: "2025-10-01" }, { date: "2025-11-01" }], expiresAt: "2030-01-01" }],
+    ["usedRecent", { status: "active", balanceCents: 0, uses: [{ date: "2026-06-01" }], expiresAt: "2030-01-01" }],
+    ["expiredLong", { status: "active", balanceCents: 1000, expiresAt: "2025-12-01" }],
+    ["expiredRecent", { status: "active", balanceCents: 1000, expiresAt: "2026-06-01" }],
+    ["voidLong", { status: "void", balanceCents: 100, expiresAt: "2030-01-01", updatedAt: new Date("2025-01-01T00:00:00Z") }],
+  ]);
+  assert.equal(giftEndIso(cards.get("live"), now), "");
+  assert.equal(giftEndIso(cards.get("usedLong"), now), "2025-11-01");
+  const ids = ["live", "usedLong", "usedRecent", "expiredLong", "expiredRecent", "voidLong", "gone"];
+  assert.deepEqual(messagesToDelete({ messageIds: ids, cardsById: cards, now }), ["usedLong", "expiredLong", "voidLong", "gone"]);
 });

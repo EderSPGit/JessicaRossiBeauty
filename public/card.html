@@ -75,6 +75,19 @@
       <p class="mt-2 text-sm text-plum-700">Every visit gets a stamp. On the eyebrow card the 5th and 10th are free, on the waxing card the 10th.</p>
       <p id="card-error" class="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-800" role="alert" hidden></p>
       <div id="cards" class="mt-6 grid gap-8"></div>
+
+      <!-- Gift cards the client has bought (shown only when she has some): see components/gift-card-book.js -->
+      <section id="gifts-section" class="mt-14" aria-labelledby="gifts-title" hidden>
+        <h2 id="gifts-title" class="font-display text-2xl font-semibold text-plum-900">Gift cards</h2>
+        <p class="mt-2 text-sm text-plum-700">A gift card you bought is waiting here, closed. Open it, write who it is for, add a private message, then send the link to the person you are giving it to. You can come back and change it whenever you like.</p>
+        <div id="gift-list" class="mt-6 grid gap-14"></div>
+        <details class="mt-8 rounded-2xl border border-blush-300 bg-blush-50 p-4 text-sm text-plum-800">
+          <summary class="cursor-pointer font-medium text-plum-900">About your gift card</summary>
+          <p class="mt-3">The gift card is worth what you paid. What you choose to show on it (the amount, or a treatment) and the date printed on it are only for the look: the amount, the code and the end date always come from Jessica's record of your payment.</p>
+          <p class="mt-3">A gift card is valid for 5 years from the date of purchase and can be used over more than one visit. If only part of it is used and more than €1 is left, Jessica will give you the balance back if you ask (as a new voucher with the same end date, or by bank transfer). Your legal rights are not affected.</p>
+          <p class="mt-3">Your message is stored apart from the card. Only you and the person with your link can read it. It is deleted a year after the gift card has been used up or has ended, or when you delete it.</p>
+        </details>
+      </section>
       <p class="mt-8 text-center text-sm text-plum-700">Questions about your card? <a id="ask-help" class="underline underline-offset-4" target="_blank" rel="noopener noreferrer">Message Jessica on WhatsApp<span class="sr-only"> (opens in a new tab)</span></a></p>
     </div>
 

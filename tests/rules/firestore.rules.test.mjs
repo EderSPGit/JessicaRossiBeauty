@@ -313,3 +313,11 @@ test("gift cards: only a cancelled card can be deleted; a reserved code is never
 test("gift cards: the History accepts lines of type gift", async () => {
   await assertSucceeds(setDoc(doc(admin(), "activity", "a1"), { type: "gift", text: "Gift card 7KQM-X9D4 made for Ana Alpha: €60.", createdAt: serverTimestamp() }));
 });
+
+test("gift cards: the private message cannot be read or written from any browser, not even the admin's", async () => {
+  for (const [name, db] of [["admin", admin()], ["stranger", stranger()]]) {
+    await assertFails(getDoc(doc(db, "giftMessages", "g1")));
+    await assertFails(setDoc(doc(db, "giftMessages", "g1"), { text: "hi", updatedAt: serverTimestamp() }));
+    await assertFails(deleteDoc(doc(db, "giftMessages", "g1")));
+  }
+});
