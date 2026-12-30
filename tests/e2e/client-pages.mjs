@@ -76,10 +76,10 @@ try {
   if (process.env.SHOT_LANG) await run(`localStorage.setItem("jrbLang", ${JSON.stringify(process.env.SHOT_LANG)})`);
   if (process.env.SHOT_THEME) await run(`localStorage.setItem("jrbTheme", ${JSON.stringify(process.env.SHOT_THEME)})`);
   // Optional: SHOT_DIR=somewhere saves a phone-sized picture of each page, to look at.
-  const shot = async (name) => {
+  const shot = async (name, wait = Number(process.env.SHOT_WAIT || 1200)) => {
     if (!process.env.SHOT_DIR) return;
     await send("Emulation.setDeviceMetricsOverride", { width: Number(process.env.SHOT_WIDTH || 390), height: 900, deviceScaleFactor: 1.5, mobile: true }, sessionId);
-    await new Promise((r) => setTimeout(r, Number(process.env.SHOT_WAIT || 1200)));
+    await new Promise((r) => setTimeout(r, wait));
     const { result } = await send("Page.captureScreenshot", { format: "png", captureBeyondViewport: true }, sessionId);
     fs.writeFileSync(path.join(process.env.SHOT_DIR, `${name}.png`), Buffer.from(result.data, "base64"));
   };
@@ -168,10 +168,21 @@ try {
   check("her gift card is listed with its code, amount and end date", /Gift card ABCD-2345/.test(await run(`document.querySelector(".gift-item").innerText`)) && /€100 · valid until 20\/12\/2031/.test(await run(`document.querySelector(".gift-item").innerText`)));
   check("the gift card starts closed: the pages cannot be reached", (await run(`document.querySelector(".gift-stage").dataset.view`)) === "closed" && (await run(`document.querySelector(".gift-page--left").inert && document.querySelector(".gift-page--right").inert`)) === true);
   await shot("gift-closed");
+  // SHOT_FRAMES=1 also saves pictures while the card is opening and closing, to look for flashes.
+  const frames = async (word) => { if (process.env.SHOT_FRAMES) for (let i = 1; i <= 5; i++) await shot(`frame-${word}-${i}`, 0); };
   await run(`document.querySelector(".gift-cover-button").click()`);
+  await frames("open");
   await until(`document.querySelector(".gift-stage").dataset.view === "details" && !document.querySelector(".gift-page--left").inert`, "the card opens");
   await new Promise((r) => setTimeout(r, 1300));
   await shot("gift-open");
+  if (process.env.SHOT_FRAMES) {
+    await run(`[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Close the card").click()`);
+    await frames("close");
+    await new Promise((r) => setTimeout(r, 1500));
+    await run(`document.querySelector(".gift-cover-button").click()`);
+    await until(`document.querySelector(".gift-stage").dataset.view === "details"`, "reopened");
+    await new Promise((r) => setTimeout(r, 1300));
+  }
   // Every part of the page that is on screen must sit inside the stage, whatever the width: nothing may be chopped at the right.
   const fit = await run(`(() => {
     const stage = document.querySelector(".gift-stage").getBoundingClientRect();
