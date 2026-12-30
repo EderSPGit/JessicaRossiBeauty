@@ -13,7 +13,10 @@ import { isoToDmy } from "./lib/date-format.js";
 import { formatCode } from "./lib/gift-cards.js";
 import { FUNCTIONS_REGION } from "./lib/client-login.js";
 import { tokenFromSearch, receiverStatusLine, reportMessage, bookMessage, treatmentWanted } from "./lib/gift-receiver.js";
+import { basketOptions, wishItems } from "./lib/gift-basket.js";
+import { popularFor } from "./lib/gift-popular.js";
 import { createGiftReceiverBook } from "./components/gift-receiver-book.js";
+import { createGiftBasket } from "./components/gift-basket.js";
 
 const functions = getFunctions(app, FUNCTIONS_REGION);
 if (emulatorsAsked()) connectFunctionsEmulator(functions, "127.0.0.1", 5001);
@@ -31,23 +34,44 @@ async function treatments() {
     const firestore = initializeFirestore(app, { experimentalAutoDetectLongPolling: true });
     if (emulatorsAsked()) connectFirestoreEmulator(firestore, "127.0.0.1", 8080);
     return (await getDocs(collection(firestore, "treatments"))).docs.map((snap) => ({ ...snap.data(), id: snap.id }));
-  } catch { return []; } // the wish is left out; the card still opens
+  } catch { return []; } // the choice of treatments is left out; the card still opens
+}
+
+// What clients often book (aggregate names and counts only, made by scripts/gift-popular.mjs). Missing or broken: no suggestions.
+async function popularData() {
+  try { const response = await fetch("assets/data/gift-popular.json"); return response.ok ? await response.json() : null; } catch { return null; }
 }
 
 // The way to use the card is a chat with Jessica (a booking on Fresha would ask for a deposit, which a gift card does not need). The
-// message is written for her: her name, the code, and the treatment (or the amount) she is going for; it follows her wish.
-const bookHref = (gift) => whatsappLink(bookMessage({ name: gift.toName, code: formatCode(gift.code), balanceCents: gift.balanceCents, title: treatmentWanted(gift) }));
+// message is written for her: her name, the code, and the treatments she chose (or the one the card shows, or the amount).
+const bookHref = (gift) => whatsappLink(bookMessage({ name: gift.toName, code: formatCode(gift.code), balanceCents: gift.balanceCents, title: treatmentWanted(gift), items: wishItems(gift.wish) }));
 
 const aboutJessica = (gift, bookButton) => h("section", { class: "mx-auto mt-10 w-full max-w-md rounded-3xl border border-blush-300 bg-white p-6 text-left shadow-soft", "aria-labelledby": "about-title" },
   h("h2", { id: "about-title", class: "font-display text-2xl font-semibold text-plum-900" }, "About Jessica Rossi Beauty"),
-  h("p", { class: "mt-2 text-sm text-plum-800" }, "Jessica is a beauty therapist (esteticista) in the heart of Temple Bar, Dublin. Brows, waxing, facials and more."),
+  h("p", { class: "mt-2 text-sm text-plum-800" }, "Jessica is a beauty therapist in the heart of Temple Bar, Dublin. Brows, waxing, facials and more."),
   h("p", { class: "mt-2 text-sm text-plum-800" }, `${SITE.addressLine}, ${SITE.city}`),
   gift.status === "active" ? h("div", { class: "mt-4 rounded-2xl bg-blush-50 p-4 text-sm text-plum-800" },
     h("p", { class: "font-medium text-plum-900" }, "How to use your gift card"),
-    h("p", { class: "mt-1" }, "Message Jessica on WhatsApp and agree a day and time with her. You can choose one treatment, or more than one, up to what is left on the card. The treatments are taken off the gift card, and what you do not use stays on it until the end date."),
+    h("p", { class: "mt-1" }, "Message Jessica on WhatsApp and agree a day and time with her. You can choose one treatment, or more than one. They are taken off the gift card, and anything you do not use stays on it until the end date. If the total is more than the card, you pay the difference at the studio."),
     h("p", { class: "mt-2" }, "Your code: ", h("span", { class: "font-semibold tracking-wider" }, formatCode(gift.code)))) : null,
   h("div", { class: "mt-5 flex flex-col gap-3 sm:flex-row" }, bookButton,
     h("a", { href: "index.html", class: "btn btn-ghost" }, "Visit our website")));
+
+async function buildBasket(gift, token, bookButton) {
+  const options = basketOptions(await treatments(), clinicToday(CLINIC.timeZone));
+  if (!options.length) return null;
+  const suggestions = popularFor(await popularData(), options, gift.balanceCents);
+  return createGiftBasket({
+    options, suggestions, balanceCents: gift.balanceCents, initialIds: wishItems(gift.wish).map((item) => item.treatmentId),
+    menuHref: "index.html#services",
+    onSave: async (treatmentIds) => {
+      try {
+        gift.wish = (await saveGiftWish({ token, treatmentIds })).data.wish;
+        bookButton?.setAttribute("href", bookHref(gift)); // her message to Jessica now lists what she chose
+      } catch (error) { throw Object.assign(error, { userMessage: userMessage(error) }); }
+    },
+  });
+}
 
 async function start() {
   const token = tokenFromSearch(location.search);
@@ -60,21 +84,17 @@ async function start() {
     ? h("a", { href: bookHref(gift), class: "btn btn-primary", target: "_blank", rel: "noopener noreferrer" }, "Message Jessica to book", h("span", { class: "sr-only" }, " (opens WhatsApp in a new tab)"))
     : null;
   const book = createGiftReceiverBook({
-    gift, treatments: gift.display?.kind === "treatment" || gift.status !== "active" ? [] : await treatments(), today: clinicToday(CLINIC.timeZone),
+    gift,
     onOpened: () => { markGiftOpened({ token }).catch(() => {}); },
-    onWish: async (treatmentId) => {
-      try {
-        gift.wish = (await saveGiftWish({ token, treatmentId })).data.wish;
-        bookButton?.setAttribute("href", bookHref(gift)); // her message to Jessica now names the treatment she wished for
-        return gift.wish;
-      } catch (error) { throw Object.assign(error, { userMessage: userMessage(error) }); }
-    },
     reportLink: whatsappLink(reportMessage(formatCode(gift.code))),
   });
+  // A card that shows an amount lets her choose her treatments (a card that shows one treatment stays that treatment).
+  const basket = gift.status === "active" && gift.display?.kind !== "treatment" ? await buildBasket(gift, token, bookButton) : null;
   root.replaceChildren(
     h("p", { class: "mx-auto mt-8 max-w-md text-center text-plum-800 sm:mt-0" }, gift.toName ? `A gift for ${gift.toName}. Tap the card to open it.` : "A gift for you. Tap the card to open it."),
     h("div", { class: "mx-auto mt-6 w-full max-w-[28rem] sm:max-w-3xl" }, book.el),
     h("p", { class: "mx-auto mt-4 max-w-md text-center text-sm text-plum-700" }, receiverStatusLine(gift, isoToDmy)),
+    basket?.el ?? "",
     aboutJessica(gift, bookButton));
 }
 

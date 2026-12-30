@@ -24,7 +24,10 @@ beforeEach(async () => {
   await wipe();
   await db.doc("giftCards/card0000000001").set(card());
   await db.doc("giftCards/card0000000002").set(card({ code: "WXYZ-6789", buyerClientId: "other" }));
-  await db.doc("treatments/brows").set({ title: "Brow lamination", price: "€45" });
+  await db.doc("treatments/brows").set({ title: "Brow lamination", price: "€45", duration: 45 });
+  await db.doc("treatments/lip").set({ title: "Lip wax", price: 14, duration: 15 });
+  await db.doc("treatments/massage").set({ title: "Relaxing massage", price: 65, duration: 60 });
+  await db.doc("treatments/nomins").set({ title: "Quick tidy", price: "€10" });
   await db.doc("treatments/facial").set({ title: "Deluxe facial", price: "From €120" });
 });
 
@@ -167,17 +170,36 @@ test("the first open is remembered once, as a Dublin day, and the giver sees it"
   assert.deepEqual(await summer.markOpened(link("card0000000002"), "ip1"), { openedOn: "2026-07-02" });
 });
 
-test("she can wish for a treatment worth no more than what is left, change her mind, or clear it", async () => {
-  const set = await gifts.wish(link(), "ip1", "brows");
-  assert.deepEqual(set.wish, { treatmentId: "brows", title: "Brow lamination", priceCents: 4500 });
-  assert.equal((await gifts.receive(link(), "ip1")).wish.title, "Brow lamination");
-  await assert.rejects(gifts.wish(link(), "ip1", "facial"), { code: "invalid-argument" }, "costs more than the card");
-  await assert.rejects(gifts.wish(link(), "ip1", "missing"), { code: "invalid-argument" });
-  await assert.rejects(gifts.wish(link(), "ip1", { a: 1 }), { code: "invalid-argument" });
-  await db.doc("giftCards/card0000000001").update({ balanceCents: 4000 });
-  await assert.rejects(gifts.wish(link(), "ip1", "brows"), { code: "invalid-argument" }, "what is left counts, not what was paid");
-  assert.deepEqual(await gifts.wish(link(), "ip1", null), { wish: null });
+test("she can wish for up to four treatments, the titles, prices and times come from the menu, and the total may go over the card", async () => {
+  const one = await gifts.wish(link(), "ip1", ["brows"]);
+  assert.deepEqual(one.wish, { items: [{ treatmentId: "brows", title: "Brow lamination", priceCents: 4500, minutes: 45 }] });
+  const two = await gifts.wish(link(), "ip1", ["massage", "brows", "lip"]);
+  assert.deepEqual(two.wish.items.map((item) => item.treatmentId), ["massage", "brows", "lip"], "her order is kept");
+  const seen = await gifts.receive(link(), "ip1");
+  assert.equal(seen.wish.items.length, 3);
+  assert.equal(seen.wish.items[0].minutes, 60);
+  assert.ok(!("at" in seen.wish), "the time it was saved is not shown to her");
+  assert.deepEqual((await gifts.wish(link(), "ip1", "lip")).wish.items.map((item) => item.treatmentId), ["lip"], "a single id still works");
+  assert.equal((await gifts.wish(link(), "ip1", ["nomins"])).wish.items[0].minutes, null, "no time on the menu is kept as unknown");
+});
+
+test("the wish refuses a price that varies, a treatment that is not on the menu, repeats, too many and odd values; and it can be cleared", async () => {
+  await assert.rejects(gifts.wish(link(), "ip1", ["facial"]), { code: "invalid-argument", message: /varies/ });
+  await assert.rejects(gifts.wish(link(), "ip1", ["brows", "missing"]), { code: "invalid-argument" });
+  await assert.rejects(gifts.wish(link(), "ip1", [{ a: 1 }]), { code: "invalid-argument" });
+  await assert.rejects(gifts.wish(link(), "ip1", ["../clients/x"]), { code: "invalid-argument" });
+  await assert.rejects(gifts.wish(link(), "ip1", ["brows", "lip", "massage", "nomins", "brows2"]), { code: "invalid-argument" }, "more than four");
+  assert.deepEqual((await gifts.wish(link(), "ip1", ["brows", "brows", "lip"])).wish.items.map((item) => item.treatmentId), ["brows", "lip"], "a repeat counts once");
+  await gifts.wish(link(), "ip1", ["brows"]);
+  assert.deepEqual(await gifts.wish(link(), "ip1", []), { wish: null });
   assert.equal((await gifts.receive(link(), "ip1")).wish, null);
+  await gifts.wish(link(), "ip1", ["brows"]);
+  assert.deepEqual(await gifts.wish(link(), "ip1", null), { wish: null });
+});
+
+test("an older single wish is shown as a list of one", async () => {
+  await db.doc("giftCards/card0000000001").update({ wish: { treatmentId: "brows", title: "Brow lamination", priceCents: 4500 } });
+  assert.deepEqual((await gifts.receive(link(), "ip1")).wish, { items: [{ treatmentId: "brows", title: "Brow lamination", priceCents: 4500, minutes: null }] });
 });
 
 test("no wish when the card already shows one treatment, is used up, ended or cancelled", async () => {

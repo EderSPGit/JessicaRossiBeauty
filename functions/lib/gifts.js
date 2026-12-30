@@ -8,7 +8,7 @@
 // The receiver's side (step 3), by the link and no account:
 //   receive(token, who)                    what the receiver may see (names, what it shows, code, balance, end date, the message)
 //   markOpened(token, who)                 the first day she taps "Open your gift card" (the giver sees "Opened on ...")
-//   wish(token, who, treatmentId)          the treatment she would like (only a wish: nothing is locked), or null to clear it
+//   wish(token, who, treatmentIds)         the treatments she would like (up to 4; only a wish: nothing is locked), or nothing to clear it
 // `who` is the caller's address already turned into a rate-limit key by index.js; a link that is wrong, replaced by a newer one or for
 // a card that does not exist always gets the same answer, so nothing is learnt from the difference.
 //
@@ -20,6 +20,7 @@
 // The link: `<id>.<version>.<signature>`. The signature is an HMAC with a key only the server has, so knowing a code (or a card id)
 // never gives a link. A new link raises the version, and the old link no longer verifies (the receiver page, step 3, checks both).
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { cleanIds, itemFrom, wishItems } from "./gift-basket.js";
 
 export const NAME_MAX = 40;
 export const MESSAGE_MAX = 500;
@@ -89,7 +90,7 @@ const receiverView = (card, message, day) => {
     status, code: card.code, amount: card.amount, balanceCents: card.balanceCents, expiresAt: card.expiresAt, purchaseDate: card.purchaseDate,
     toName: card.toName ?? "", fromName: card.fromName ?? "", shownDate: card.shownDate ?? card.purchaseDate,
     display: card.display ?? { kind: "amount" }, message: message ?? "",
-    wish: card.wish ? { treatmentId: card.wish.treatmentId, title: card.wish.title, priceCents: card.wish.priceCents } : null,
+    wish: wishItems(card.wish).length ? { items: wishItems(card.wish) } : null,
     opened: Boolean(card.openedOn),
   };
 };
@@ -131,21 +132,23 @@ export function createGiftHandlers({ db, getKey, today = () => new Date().toISOS
       return { openedOn };
     },
 
-    async wish(token, who, treatmentId) {
+    /** treatmentIds: a list (up to 4) of menu ids, a single id, or nothing to clear it. Anything over the card is paid at the studio. */
+    async wish(token, who, treatmentIds) {
       const snap = await byLink(token, who, "wish");
       const card = snap.data();
       const status = giftStatus({ ...card }, today());
       if (status === "void") throw fail("not-found", NO_LINK);
       if (status !== "active") throw fail("failed-precondition", "This gift card can no longer be used.");
       if (card.display?.kind === "treatment") throw fail("failed-precondition", "This gift card is for one treatment already.");
-      if (treatmentId === null || treatmentId === undefined || treatmentId === "") { await snap.ref.update({ wish: null }); return { wish: null }; }
-      const treatment = typeof treatmentId === "string" ? await db.doc(`treatments/${treatmentId.replace(/\//g, "")}`).get() : null;
-      const cents = treatment?.exists ? priceCents(treatment.data().price) : null;
-      if (cents === null) throw fail("invalid-argument", "That treatment cannot be chosen.");
-      if (cents > card.balanceCents) throw fail("invalid-argument", "That treatment costs more than what is left on the gift card.");
-      const wish = { treatmentId: treatment.id, title: String(treatment.data().title).slice(0, 120), priceCents: cents };
-      await snap.ref.update({ wish: { ...wish, at: stamp() } });
-      return { wish };
+      const ids = cleanIds(treatmentIds);
+      if (!ids.length) { await snap.ref.update({ wish: null }); return { wish: null }; }
+      const items = [];
+      for (const id of ids) {
+        const treatment = await db.doc(`treatments/${id}`).get();
+        items.push(itemFrom(treatment.exists ? { id: treatment.id, ...treatment.data() } : null));
+      }
+      await snap.ref.update({ wish: { items, at: stamp() } });
+      return { wish: { items } };
     },
 
     async list(clientId) {

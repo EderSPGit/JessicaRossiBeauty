@@ -422,6 +422,17 @@
   .gift-line:disabled, .gift-text:disabled { opacity: 0.65; }
   .gift-code { font-weight: 600; letter-spacing: 0.12em; padding: 0.35rem 0.15rem; border-bottom: 1px solid #2b2a29; }
   .gift-date .field { width: 100%; min-width: 0; padding: 0.4rem 0.6rem; border-radius: 0.6rem; }
+  /* the receiver's list of treatments (components/gift-basket.js): what the gift card does not pay shows in orange */
+  .gift-basket-row { border-radius: 14px; border: 1px solid transparent; padding: 0.4rem 0.5rem 0.6rem; }
+  .gift-basket-label { display: block; font-size: 0.8rem; font-weight: 500; color: #4b0a38; }
+  .gift-basket-remove { flex: none; min-height: 2.5rem; padding: 0 0.25rem; font-size: 0.85rem; font-weight: 500; color: #660f4a; text-decoration: underline; text-underline-offset: 4px; }
+  .gift-basket-note { margin-top: 0.35rem; font-size: 0.82rem; }
+  .gift-basket-summary { border-radius: 14px; background: #fbf1f6; padding: 0.8rem 1rem; color: #4b0a38; }
+  .gift-over { border-color: #e08a3c; background: #fff1e0; color: #7a3d00; }
+  [data-theme="dark"] .gift-over { border-color: #c77a2a; background: #3a2210; color: #ffd9b0; }
+  [data-theme="dark"] .gift-basket-summary { background: #2c1424; color: #f3dce8; }
+  [data-theme="dark"] .gift-basket-label { color: #f3dce8; }
+  [data-theme="dark"] .gift-basket-remove { color: #f0c6dd; }
   /* the receiver's page: the same lines, to read */
   .gift-read { min-height: 2.2rem; padding: 0.35rem 0.15rem; border-bottom: 1px solid #2b2a29; font-size: 1rem; overflow-wrap: anywhere; }
   .gift-box--read { min-height: 8rem; }

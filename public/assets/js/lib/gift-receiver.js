@@ -1,9 +1,7 @@
 // The receiver's side of a gift card (gift.html): the plain rules the page uses, with no DOM so they can be tested.
-import { treatmentOptions } from "./gift-giver.js";
 import { fmtEuro } from "./gift-cards.js";
-
-/** The treatments she can wish for: on the menu today, with a price, costing no more than what is left on the card. A to Z. */
-export const wishOptions = (treatments, balanceCents, today) => treatmentOptions(treatments, balanceCents / 100, today);
+import { formatDuration } from "./duration.js";
+import { summarize } from "./gift-basket.js";
 
 /** The line under the card: what is left and until when, or why the card cannot be used. */
 export function receiverStatusLine(gift, fmtDate) {
@@ -21,16 +19,28 @@ export const reportMessage = (code) => `Hi Jessica! I received a gift card (code
 
 /**
  * What she sends Jessica on WhatsApp to use the card, already written so she only has to press send. It knows her first name (as the giver
- * wrote it), the code (so Jessica finds the card), and what she wants: the treatment the card shows or she wished for, otherwise the amount
- * left to spend. (Portuguese: patterns in lib/site-pt-gift-card.js; the page turns a wa.me message into Portuguese by itself.)
+ * wrote it), the code (so Jessica finds the card), and what she wants: the treatments she chose (with their times, the total time, and
+ * what she will pay at the studio if the total is over the card), or the one the card shows, or just the amount left to spend.
+ * (Portuguese: patterns in lib/site-pt-gift-card.js; the page turns a wa.me message into Portuguese by itself.)
  */
-export function bookMessage({ name = "", code, balanceCents, title = "" }) {
+export function bookMessage({ name = "", code, balanceCents, title = "", items = [] }) {
   const who = String(name).trim() ? `I'm ${String(name).trim()}, and ` : "";
+  const head = `Hi Jessica! ${who}I have a gift card (code ${code})`;
+  const ask = "Which days and times do you have available this week?";
+  if (items.length) {
+    const summary = summarize(items, balanceCents);
+    const list = items.map((item) => `${item.title}${item.minutes ? ` (${formatDuration(item.minutes)})` : ""}`).join(" + ");
+    const time = summary.totalMinutes ? ` That is ${formatDuration(summary.totalMinutes)} in total.` : "";
+    const money = summary.extraCents > 0
+      ? ` The total is ${fmtEuro(summary.totalCents)}: my gift card covers ${fmtEuro(summary.coveredCents)} and I will pay the extra ${fmtEuro(summary.extraCents)} at the studio.`
+      : ` The total is ${fmtEuro(summary.totalCents)}, covered by my gift card.`;
+    return `${head}. I'd like to book: ${list}.${time}${money} ${ask}`;
+  }
   const subject = String(title).trim()
     ? `for ${String(title).trim()}. I'd like to book it. Which days and times do you have available this week?`
     : `with ${fmtEuro(balanceCents)} to spend. I'd like to choose my treatment and book a day and time. Which days do you have available this week?`;
-  return `Hi Jessica! ${who}I have a gift card (code ${code}) ${subject}`;
+  return `${head} ${subject}`;
 }
 
-/** The treatment she is going for: the one the card shows, else the one she wished for, else "" (then the message offers the amount). */
-export const treatmentWanted = (gift) => (gift.display?.kind === "treatment" ? gift.display.title : gift.wish?.title ?? "");
+/** The treatment the card itself shows ("" when it shows the amount): what the message is about when she has chosen nothing. */
+export const treatmentWanted = (gift) => (gift.display?.kind === "treatment" ? gift.display.title : "");

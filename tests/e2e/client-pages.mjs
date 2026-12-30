@@ -162,6 +162,9 @@ try {
   // 4b. A gift card she bought: closed on My card, opens, she fills it in, saves, comes back and finds it; a new link replaces the old one.
   await db.doc("treatments/brows").set({ categoryId: "c", title: "Brow lamination", description: "", price: "€45" });
   await db.doc("treatments/facial").set({ categoryId: "c", title: "Deluxe facial", description: "", price: "€150" });
+  await db.doc("treatments/eyebrow").set({ categoryId: "c", title: "Eyebrow design", description: "", price: "€25", duration: 30 });
+  await db.doc("treatments/hwax").set({ categoryId: "c", title: "Hollywood wax", description: "", price: "€40", duration: 45 });
+  await db.doc("treatments/lift").set({ categoryId: "c", title: "Lifting facial", description: "", price: "From €120", duration: 60 });
   await db.doc("giftCards/gxone000001").set({ code: "ABCD-2345", buyerClientId: "c1", amount: 100, balanceCents: 10000, status: "active", purchaseDate: "2026-12-20", expiresAt: "2031-12-20", uses: [], paidWith: "studio" });
   await go(`${base}/card`);
   await until(`!document.getElementById("gifts-section").hidden && document.querySelectorAll(".gift-item").length === 1`, "the gift card is on My card");
@@ -210,7 +213,7 @@ try {
     check("swiping left goes to the message", (await run(`document.querySelector(".gift-stage").dataset.view`)) === "message");
     await run(`document.querySelector(".gift-arrow--prev").click()`);
   }
-  check("the treatment choice offers what fits the card and nothing dearer", (await run(`[...document.querySelectorAll(".gift-item select option")].map((o) => o.textContent).join("|")`)) === "Let them choose (up to €100)|Brow lamination (€45)");
+  check("the treatment choice offers what fits the card and nothing dearer", (await run(`[...document.querySelectorAll(".gift-item select option")].map((o) => o.textContent).join("|")`)) === "Let them choose (up to €100)|Brow lamination (€45)|Eyebrow design (€25)|Hollywood wax (€40)");
   await type("gift-gxone000001-from", "Ana"); await type("gift-gxone000001-to", "Maria");
   await run(`(() => { const s = document.querySelector(".gift-item select"); s.value = "brows"; s.dispatchEvent(new Event("change", { bubbles: true })); })()`);
   await type("gift-gxone000001-date", "25/12/2026");
@@ -234,6 +237,10 @@ try {
   await until(`document.getElementById("gift-gxone000001-link").value.includes("gxone000001.2.")`, "a new link");
   check("a new link replaces the old one", (await db.doc("giftCards/gxone000001").get()).data().linkVersion === 2 && (await run(`document.getElementById("gift-gxone000001-link").value`)) !== oldLink);
   await shot("gift-newlink");
+
+  await run(`document.querySelector(".gift-ideas").open = true`);
+  await run(`[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Close the card").click()`);
+  check("closing the card also closes 'Need an idea?', so the cover keeps its shape", (await run(`document.querySelector(".gift-ideas").open`)) === false);
 
   // 4c. The person who gets the card opens the link: no sign-in. The link that was replaced no longer works.
   const newLink = await run(`document.getElementById("gift-gxone000001-link").value`);
@@ -265,21 +272,38 @@ try {
   check("booking goes through WhatsApp with a message that names her, the code and the treatment, never Fresha", /Hi Jessica! I'm Maria, and I have a gift card \(code ABCD-2345\) for Brow lamination\./.test(await waLinks()) && !/fresha\.com/.test(await run(`document.getElementById("gift-root").innerHTML`)) && !/Brazilian/.test(await rootText()));
   await shot("receiver-open");
   check("nothing sticks out sideways", (await run(`document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1`)) === true);
-  // an amount card lets her wish for a treatment (only a wish)
+  // an amount card lets her choose her treatments (only a wish: nothing is locked, the balance is what counts)
   await db.doc("giftCards/gxone000001").update({ display: { kind: "amount" } });
   await go(newLink);
   await until(`document.querySelector(".gift-stage")`, "the amount card");
   await run(`document.querySelector(".gift-cover-button").click()`);
-  await until(`document.getElementById("gift-ABCD-2345-wish")`, "the wish box");
-  check("the wish list offers what fits and nothing dearer", (await run(`[...document.querySelectorAll("#gift-ABCD-2345-wish option")].map((o) => o.textContent).join("|")`)) === "Choose a treatment (up to €100)|Brow lamination (€45)");
-  await run(`(() => { const s = document.getElementById("gift-ABCD-2345-wish"); s.value = "brows"; s.dispatchEvent(new Event("change", { bubbles: true })); })()`);
-  await until(`/Thank you|Obrigada/.test(document.querySelector(".gift-item [role=status]").textContent)`, "the wish is saved");
-  check("her WhatsApp message to Jessica now names the treatment she wished for", /with|for Brow lamination/.test(await waLinks()) && /for Brow lamination\. I'd like to book it/.test(await waLinks()));
-  check("her wish is saved on the card, with the title and price from the menu", (await db.doc("giftCards/gxone000001").get()).data().wish?.treatmentId === "brows" && (await db.doc("giftCards/gxone000001").get()).data().wish.priceCents === 4500);
-  await run(`(() => { const s = document.getElementById("gift-ABCD-2345-wish"); s.value = ""; s.dispatchEvent(new Event("change", { bubbles: true })); })()`);
-  await until(`/cleared|removida/.test(document.querySelector(".gift-item [role=status]").textContent)`, "the wish is cleared");
-  check("without a wish the message offers the amount to spend", /with €100 to spend\. I'd like to choose my treatment/.test(await waLinks()));
-  check("she can clear her wish", (await db.doc("giftCards/gxone000001").get()).data().wish === null);
+  await until(`document.getElementById("gift-basket-item-0")`, "the treatment choice");
+  const wishOf = async () => (await db.doc("giftCards/gxone000001").get()).data().wish;
+  const waitWish = async (count) => { for (let waited = 0; waited < 8000; waited += 250) { if (((await wishOf())?.items?.length ?? 0) === count) return; await new Promise((r) => setTimeout(r, 250)); } };
+  const pick = (index, id) => run(`(() => { const s = document.getElementById("gift-basket-item-${index}"); s.value = ${JSON.stringify(id)}; s.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+  const addAnother = () => run(`[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Add another treatment").click()`);
+  const basketText = () => run(`document.querySelector("section[aria-labelledby=basket-title]").innerText`);
+  check("the choice lists the menu with price and time; a price that varies cannot be picked", (await run(`[...document.querySelectorAll("#gift-basket-item-0 option")].map((o) => o.textContent + (o.disabled ? " [no]" : "")).join("|")`)) === "Choose a treatment|Brow lamination (€45)|Deluxe facial (€150)|Eyebrow design (€25 · 30min)|Hollywood wax (€40 · 45min)|Lifting facial (price varies, ask Jessica) [no]");
+  check("her card shows the amount to spend, and where to choose", /€100/.test(await run(`document.querySelector(".gift-page--left").innerText`)) && /Choose your treatments/.test(await basketText()));
+  check("popular choices are offered when they are on the menu and fit the card", /Popular with this amount/.test(await basketText()) && /Eyebrow design \+ Hollywood wax · €65/.test(await basketText()));
+  check("the full treatment menu opens from a button", /index\.html#services$/.test(await run(`[...document.querySelectorAll("section[aria-labelledby=basket-title] a")].find((a) => /full treatment menu/.test(a.textContent)).href`)));
+  await pick(0, "eyebrow"); await waitWish(1);
+  check("one treatment is saved with its price and time from the menu", (await wishOf())?.items?.[0]?.treatmentId === "eyebrow" && (await wishOf()).items[0].priceCents === 2500 && (await wishOf()).items[0].minutes === 30);
+  check("her WhatsApp message to Jessica lists it", /I'd like to book: Eyebrow design \(30min\)\. That is 30min in total\. The total is €25, covered by my gift card\./.test(await waLinks()));
+  await addAnother(); await pick(1, "hwax"); await waitWish(2);
+  check("two treatments: the total, the time, and what stays on the card", /Total €65 · 1h 15min/.test(await basketText()) && /€35 stays on your card/.test(await basketText()));
+  check("the message lists both with the total time", /Eyebrow design \(30min\) \+ Hollywood wax \(45min\)\. That is 1h 15min in total\./.test(await waLinks()));
+  await addAnother(); await pick(2, "facial"); await waitWish(3);
+  check("more than the card: she pays the difference at the studio, shown in orange", /Total €215/.test(await basketText()) && /Your gift card covers €100\. You pay €115 at the studio\./.test(await basketText()) && (await run(`document.querySelectorAll("section[aria-labelledby=basket-title] .gift-over").length`)) >= 2);
+  check("the message says what she will pay at the studio", /The total is €215: my gift card covers €100 and I will pay the extra €115 at the studio\./.test(await waLinks()));
+  check("three treatments are saved, and the private message is never part of it", (await wishOf()).items.length === 3 && !JSON.stringify(await wishOf()).includes("Happy birthday"));
+  check("nothing sticks out sideways with the choice open", (await run(`document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1`)) === true);
+  await shot("receiver-basket");
+  await run(`[...document.querySelectorAll("section[aria-labelledby=basket-title] .gift-chip")].find((b) => /Eyebrow design [+] Hollywood wax/.test(b.textContent)).click()`);
+  await waitWish(2);
+  check("a popular choice fills the list", (await wishOf()).items.map((i) => i.treatmentId).join() === "eyebrow,hwax");
+  await pick(0, ""); await pick(1, ""); await waitWish(0);
+  check("clearing the choice leaves the amount message", (await wishOf()) === null && /with €100 to spend\. I'd like to choose my treatment/.test(await waLinks()));
   // a cancelled card shows only that
   await db.doc("giftCards/gxone000001").update({ status: "void" });
   await go(newLink); await answered();

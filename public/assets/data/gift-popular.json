@@ -1,0 +1,156 @@
+{
+  "source": "Fresha appointments list, completed appointments; the same client's services on one day count as one visit",
+  "visits": 287,
+  "combos": [
+    {
+      "services": [
+        "Eyebrow design",
+        "Hollywood wax"
+      ],
+      "count": 18
+    },
+    {
+      "services": [
+        "Eyebrow design",
+        "Lip wax"
+      ],
+      "count": 12
+    },
+    {
+      "services": [
+        "Hollywood wax",
+        "Underarm wax"
+      ],
+      "count": 8
+    },
+    {
+      "services": [
+        "Eyebrow design with tint",
+        "Hollywood wax"
+      ],
+      "count": 8
+    },
+    {
+      "services": [
+        "Half leg wax",
+        "Hollywood wax"
+      ],
+      "count": 7
+    },
+    {
+      "services": [
+        "Full leg wax",
+        "Hollywood wax"
+      ],
+      "count": 6
+    },
+    {
+      "services": [
+        "Bio clean system",
+        "Eyebrow design"
+      ],
+      "count": 5
+    },
+    {
+      "services": [
+        "Eyebrow design with tint",
+        "Lip wax"
+      ],
+      "count": 4
+    },
+    {
+      "services": [
+        "Eyebrow design",
+        "Lip threading"
+      ],
+      "count": 4
+    },
+    {
+      "services": [
+        "Half leg wax",
+        "Hollywood wax",
+        "Lip wax",
+        "Underarm wax"
+      ],
+      "count": 4
+    },
+    {
+      "services": [
+        "Californian wax",
+        "Eyebrow design"
+      ],
+      "count": 3
+    },
+    {
+      "services": [
+        "Bio clean system",
+        "Hollywood wax"
+      ],
+      "count": 3
+    },
+    {
+      "services": [
+        "Eyebrow design with tint",
+        "Lash lift with tint"
+      ],
+      "count": 3
+    },
+    {
+      "services": [
+        "Lymphatic drainage area",
+        "Radiofrequency 2 áreas"
+      ],
+      "count": 3
+    }
+  ],
+  "singles": [
+    {
+      "service": "Eyebrow design",
+      "count": 123
+    },
+    {
+      "service": "Hollywood wax",
+      "count": 116
+    },
+    {
+      "service": "Eyebrow design with tint",
+      "count": 30
+    },
+    {
+      "service": "Lip wax",
+      "count": 27
+    },
+    {
+      "service": "Underarm wax",
+      "count": 22
+    },
+    {
+      "service": "Bio clean system",
+      "count": 20
+    },
+    {
+      "service": "Full leg wax",
+      "count": 15
+    },
+    {
+      "service": "Half leg wax",
+      "count": 13
+    },
+    {
+      "service": "Lip threading",
+      "count": 8
+    },
+    {
+      "service": "Lash lift with tint",
+      "count": 6
+    },
+    {
+      "service": "Radiofrequency 1 área",
+      "count": 5
+    },
+    {
+      "service": "Eyebrows shape wax",
+      "count": 5
+    }
+  ]
+}

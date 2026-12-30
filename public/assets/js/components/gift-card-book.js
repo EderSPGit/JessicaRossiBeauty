@@ -42,8 +42,9 @@ export function createGiftBook({ gift: first, treatments = [], today, onSave, on
   const showHelp = () => {
     const option = options.find((entry) => entry.id === choice.value);
     const rest = option ? gift.amount * 100 - option.priceCents : 0;
-    choiceHelp.textContent = choice.value === "amount" ? `They choose their treatment themselves, up to ${fmtEuro(gift.amount * 100)}.`
-      : `They get ${option?.title ?? gift.display?.title}.${rest > 0 ? ` The rest of the gift card (${fmtEuro(rest)}) stays on the card for their next visit.` : ""}`;
+    choiceHelp.textContent = choice.value === "amount"
+      ? `They can choose one treatment or several, up to ${fmtEuro(gift.amount * 100)}. They can change it, and nothing is locked in. Jessica sees what they choose, the names and the amount, never your message.`
+      : `They get ${option?.title ?? gift.display?.title}.${rest > 0 ? ` If it costs less than ${fmtEuro(gift.amount * 100)}, the rest stays on the card for their next visit.` : ""} Jessica sees this choice, the names and the amount, never your message.`;
   };
   choice.addEventListener("change", showHelp);
   showHelp();
@@ -79,7 +80,7 @@ export function createGiftBook({ gift: first, treatments = [], today, onSave, on
       h("label", { for: message.id, class: "gift-message-label" }, "Message:"),
       h("div", { class: "gift-box" }, message), count, ideas,
       h("p", { id: `${id}-private`, class: "gift-private" }, h("strong", {}, "Private. "), "Only you and the person you give this to can read your message. Jessica cannot see it.")],
-    onView: (view) => { saveRow.hidden = view === "closed"; },
+    onView: (view) => { saveRow.hidden = view === "closed"; if (view === "closed") ideas.open = false; /* an open list would make the page, and so the cover, taller */ },
     onOpened: () => setTimeout(() => status.focus?.(), 50),
   });
   const { tabs, closeButton } = shell;

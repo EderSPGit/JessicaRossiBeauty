@@ -12,6 +12,7 @@ import { createInfoTip } from "../components/info-tip.js";
 import { createDateField } from "../components/date-field.js";
 import { searchWords, matchesWords } from "../lib/search.js";
 import { formatPhone, whatsappChatLink } from "../lib/loyalty-clients.js";
+import { wishItems, summarize, itemLine, totalLine, coverLine } from "../lib/gift-basket.js";
 import { planNewPerson, prefillFromSearch } from "../lib/gift-buyer.js";
 import {
   MIN_AMOUNT, PAID_WITH, EXPIRY_YEARS, REFUND_THRESHOLD_CENTS, cardStatus, spentCents, refundedCents, checkNewCard, expiryFor, euroToCents, fmtEuro, matchesCard,
@@ -424,12 +425,23 @@ function createCardView(ctx, cardId, { fresh = false } = {}) {
       // What the giver wrote on the card (step 2). The message itself is never shown here: only whether she wrote one.
       c.toName || c.fromName ? fact("Given from and to", h("span", { "data-no-translate": "" }, `${c.fromName || "?"} → ${c.toName || "?"}`)) : null,
       c.display?.kind === "treatment" ? fact("Shown on the card as", h("span", { "data-no-translate": "" }, `${c.display.title} (${fmtEuro(c.display.priceCents)})`)) : null,
-      // What the receiver said she would like (only a wish: Jessica decides nothing from it, the balance is what counts).
-      c.wish?.title ? fact("The receiver would like", h("span", { "data-no-translate": "" }, `${c.wish.title} (${fmtEuro(c.wish.priceCents)})`)) : null,
+      // What the receiver chose (only a wish: Jessica decides nothing from it, the balance is what counts): the treatments with their
+      // time, the total, and what she would pay at the studio on top of the card.
+      wishValue(c) ? fact("The receiver would like", wishValue(c)) : null,
       fact("Private message", c.messageWritten ? "Written (only the giver and the receiver can read it)" : "Not written"),
       h("div", {}, h("dt", { class: "text-plum-700" }, "Note"), h("dd", { class: "font-medium text-plum-900" },
         editingNote ? noteEditor(c) : [h("span", { class: "whitespace-pre-line", "data-no-translate": "" }, c.note || "No note"), " ", smallButton(c.note ? "Edit" : "Add a note", () => { editingNote = true; update(); })])),
     ].filter(Boolean));
+  }
+
+  function wishValue(c) {
+    const items = wishItems(c.wish);
+    if (!items.length) return null;
+    const summary = summarize(items, c.balanceCents);
+    return h("span", { class: "block" },
+      items.map((item) => h("span", { class: "block", "data-no-translate": "" }, itemLine(item))),
+      h("span", { class: "mt-1 block", "data-no-translate": "" }, totalLine(summary)),
+      h("span", { class: `block ${summary.extraCents > 0 ? "font-semibold text-[#7a3d00]" : ""}` }, coverLine(summary)));
   }
 
   function noteEditor(c) {

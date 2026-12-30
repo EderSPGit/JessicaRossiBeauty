@@ -25,7 +25,7 @@ const clients = [
 const access = [{ id: "k1", state: "active" }];
 const card = (id, code, extra = {}) => ({ id, code, amount: 60, purchaseDate: "2026-11-10", expiresAt: "2031-11-10", status: "active", balanceCents: 6000, uses: [], buyerClientId: "k1", buyerName: "Ana Alpha", paidWith: "studio", createdAt: new Date(2026, 10, 10), ...extra });
 const cards = [
-  card("g1", "7KQM-X9D4", { balanceCents: 2500, uses: [{ kind: "use", cents: 3500, date: "2026-12-01", note: "Eyebrow design" }], note: "for her sister" }),
+  card("g1", "7KQM-X9D4", { balanceCents: 2500, uses: [{ kind: "use", cents: 3500, date: "2026-12-01", note: "Eyebrow design" }], note: "for her sister", wish: { items: [{ treatmentId: "brows", title: "Eyebrow design", priceCents: 2500, minutes: 30 }, { treatmentId: "wax", title: "Hollywood wax", priceCents: 4000, minutes: 45 }], at: 1 } }),
   card("g2", "AAAA-2222", { amount: 100, balanceCents: 0, status: "used", buyerClientId: "k2", buyerName: "Bia Beta Cliente", purchaseDate: "2026-09-01", expiresAt: "2031-09-01", uses: [{ kind: "use", cents: 10000, date: "2026-10-01" }], createdAt: new Date(2026, 8, 1) }),
   card("g3", "BBBB-3333", { purchaseDate: "2020-01-15", expiresAt: "2025-01-15", buyerClientId: "k2", buyerName: "Bia Beta Cliente", createdAt: new Date(2020, 0, 15) }),
   card("g4", "CCCC-4444", { status: "void", buyerClientId: "k3", buyerName: "Carol Gamma", createdAt: new Date(2026, 10, 20) }),
@@ -162,6 +162,7 @@ if (hash === "selftest") {
     typeInto($("#gc-use"), "abc"); $("[data-use]").click(); await wait(80);
     await check("a wrong amount is explained", () => /Write how much was used/.test(text()));
     typeInto($("#gc-use"), "25,01"); $("[data-use]").click(); await wait(120);
+    await check("the card shows what the receiver chose, the total with its time, and what she pays at the studio", () => /The receiver would like/.test(text()) && /Eyebrow design €25 · 30min/.test(text()) && /Hollywood wax €40 · 45min/.test(text()) && /Total €65 · 1h 15min/.test(text()) && /The gift card covers €25\. She pays €40 at the studio\./.test(text()), () => text().slice(0, 900));
     await check("more than is left is refused and nothing changes", () => /Only €25 is left/.test($("#toast").textContent) && store.data.cards.find((c) => c.id === "g1").balanceCents === 2500, () => $("#toast").textContent);
     typeInto($("#gc-use"), "10,50"); typeInto($("#gc-use-note"), "Brow tint");
     $("[data-use]").click(); await wait(150);

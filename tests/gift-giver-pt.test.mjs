@@ -24,7 +24,7 @@ test("the ideas, the states, the checks and the card.html texts all have Portugu
     giftFormProblem({ toName: "", fromName: "", shownDate: "2026-12-25", message: "x".repeat(501) }, "2026-12-29", addYears),
     giftFormProblem({ toName: "", fromName: "", shownDate: "25/12", message: "" }, "2026-12-29", addYears),
     giftFormProblem({ toName: "", fromName: "", shownDate: "2030-12-25", message: "" }, "2026-12-29", addYears),
-    "Gift card ABCD-2345", "250 of 500 characters", "Let them choose (up to €100)", "They choose their treatment themselves, up to €100.", "They get Brow lamination. The rest of the gift card (€55) stays on the card for their next visit.", "They get Brow lamination.", "€100 · valid until 20/12/2031 · Waiting to be used",
+    "Gift card ABCD-2345", "250 of 500 characters", "Let them choose (up to €100)", "They can choose one treatment or several, up to €100. They can change it, and nothing is locked in. Jessica sees what they choose, the names and the amount, never your message.", "They get Brow lamination. If it costs less than €100, the rest stays on the card for their next visit. Jessica sees this choice, the names and the amount, never your message.", "They get Brow lamination. Jessica sees this choice, the names and the amount, never your message.", "€100 · valid until 20/12/2031 · Waiting to be used",
   ];
   const html = fs.readFileSync(new URL("../public/card.html", import.meta.url), "utf8");
   const section = /<section id="gifts-section"[\s\S]*?<\/section>/.exec(html)[0];
@@ -36,7 +36,7 @@ test("the ideas, the states, the checks and the card.html texts all have Portugu
 });
 
 test("every text the components and the receiver's page draw is in the dictionary", () => {
-  const code = ["components/gift-card-book.js", "components/gift-book-shell.js", "components/gift-receiver-book.js", "gift-page.js"]
+  const code = ["components/gift-card-book.js", "components/gift-book-shell.js", "components/gift-receiver-book.js", "components/gift-basket.js", "gift-page.js"]
     .map((file) => fs.readFileSync(new URL(`../public/assets/js/${file}`, import.meta.url), "utf8")).join("\n");
   const strings = [...code.matchAll(/(?:"|`)([A-Z‹][^"`$\n]{3,}?)(?:"|`)/g)].map((m) => m[1]).filter((text) => /\s/.test(text) && !/[{}()=<>\/]/.test(text) && !/^(Gift card|Gift)\s?$/.test(text));
   const missing = strings.filter((text) => !hasTranslation(text.trim()));
@@ -45,7 +45,7 @@ test("every text the components and the receiver's page draw is in the dictionar
 
 test("the receiver's lines have Portuguese", () => {
   const texts = [
-    "Choose a treatment (up to €100)", "A treatment worth €45.", "A gift for Maria. Tap the card to open it.", "€100 to use · valid until 20/12/2031", "€60.50 left to use · valid until 20/12/2031",
+    "A treatment worth €45.", "Treatment 2", "Remove treatment 2", "Brow lamination (price varies, ask Jessica)", "Brow lamination (€45 · 45min)", "Brow lamination (€45)", "Total €65 · 1h 15min", "Total €65", "Your gift card covers €50. You pay €15 at the studio.", "Your gift card covers all of it. €35 stays on your card for next time.", "You pay for this one at the studio (€25).", "You pay €10 of this one at the studio.", "You can choose up to 4 treatments.", "The price of that treatment varies, so please ask Jessica about it.", "A gift for Maria. Tap the card to open it.", "€100 to use · valid until 20/12/2031", "€60.50 left to use · valid until 20/12/2031",
     "This gift card ended on 20/12/2026.", "€100 · valid until 20/12/2031 · Waiting to be used · Opened on 30/12/2026",
     "Too many tries. Please try again in a little while.", "That treatment cannot be chosen.", "That treatment costs more than what is left on the gift card.",
     "This gift card can no longer be used.", "This gift card is for one treatment already.",
@@ -62,4 +62,11 @@ test("the WhatsApp messages the receiver sends Jessica are written in Portuguese
   assert.match(translate("Hi Jessica! I received a gift card (code ABCD-2345) with a message I would like to report."), /^Oi, Jessica! Recebi um vale-presente/);
   for (const text of ["Message Jessica to book", "Something wrong with this message?", "Let Jessica know.", "This message was written by the person who sent you this gift card. Only they and you can read it; Jessica Rossi Beauty cannot see it."]) assert.ok(hasTranslation(text), text);
   assert.equal(translate("This message was written by Ana. Only Ana and you can read it; Jessica Rossi Beauty cannot see it."), "Esta mensagem foi escrita por Ana. Só Ana e você podem lê-la; a Jessica Rossi Beauty não consegue vê-la.");
+});
+
+test("the message with chosen treatments is written in Portuguese, titles and times kept", () => {
+  const covered = translate("Hi Jessica! I'm Maria, and I have a gift card (code ABCD-2345). I'd like to book: Eyebrow design (30min) + Hollywood wax (45min). That is 1h 15min in total. The total is €65, covered by my gift card. Which days and times do you have available this week?");
+  assert.match(covered, /^Oi, Jessica! Eu sou Maria e tenho um vale-presente \(código ABCD-2345\)\. Gostaria de agendar: .+ \(30min\) \+ .+ \(45min\)\. Isso dá 1h 15min no total\. O total é €65, coberto pelo meu vale-presente\. Quais dias/);
+  const extra = translate("Hi Jessica! I have a gift card (code ABCD-2345). I'd like to book: Lip wax. The total is €64: my gift card covers €50 and I will pay the extra €14 at the studio. Which days and times do you have available this week?");
+  assert.match(extra, /^Oi, Jessica! Tenho um vale-presente \(código ABCD-2345\)\. Gostaria de agendar: .+\. O total é €64: o meu vale-presente cobre €50 e vou pagar os €14 a mais no estúdio\./);
 });
