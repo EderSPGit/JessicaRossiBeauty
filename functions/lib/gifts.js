@@ -83,6 +83,13 @@ const HOUR = 3600_000;
 /** The day in Dublin (yyyy-mm-dd), the day the clinic lives by. */
 const dublinDay = (date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Dublin", year: "numeric", month: "2-digit", day: "2-digit" }).format(date);
 
+/**
+ * A gift kept in a My card account (receiverClientId) belongs to that one account: its link opens for the signed-in owner and shows
+ * nothing to anyone else. `viewer` is the signed-in client's id, or "" for anyone else.
+ */
+const isOwner = (card, viewer) => !card.receiverClientId || card.receiverClientId === viewer;
+const LOCKED = { status: "kept", locked: true };
+
 /** What the receiver is shown. A cancelled card shows nothing but that it was cancelled: no names, no message. */
 const receiverView = (card, message, day) => {
   const status = giftStatus({ ...card }, day);
@@ -126,17 +133,18 @@ export function createGiftHandlers({ db, getKey, today = () => new Date().toISOS
 
     byLink, // the account side (gift-account.js) opens a card by its link in the same way
 
-    async receive(token, who) {
+    async receive(token, who, viewer = "") {
       const snap = await byLink(token, who, "open");
       const card = snap.data();
+      if (!isOwner(card, viewer)) return { ...LOCKED };
       const message = card.messageWritten && card.status !== "void" ? (await db.doc(`giftMessages/${snap.id}`).get()).data()?.text ?? "" : "";
       return receiverView(card, message, today());
     },
 
-    async markOpened(token, who) {
+    async markOpened(token, who, viewer = "") {
       const snap = await byLink(token, who, "opened");
       const card = snap.data();
-      if (card.status === "void") throw fail("not-found", NO_LINK);
+      if (card.status === "void" || !isOwner(card, viewer)) throw fail("not-found", NO_LINK);
       if (card.openedOn) return { openedOn: card.openedOn };
       const openedOn = dublinDay(now());
       await snap.ref.update({ openedOn });
@@ -144,11 +152,11 @@ export function createGiftHandlers({ db, getKey, today = () => new Date().toISOS
     },
 
     /** treatmentIds: a list (up to 4) of menu ids, a single id, or nothing; when: up to 2 { date, time }. Anything over the card is paid at the studio. */
-    async wish(token, who, treatmentIds, when) {
+    async wish(token, who, treatmentIds, when, viewer = "") {
       const snap = await byLink(token, who, "wish");
       const card = snap.data();
       const status = giftStatus({ ...card }, today());
-      if (status === "void") throw fail("not-found", NO_LINK);
+      if (status === "void" || !isOwner(card, viewer)) throw fail("not-found", NO_LINK);
       if (status !== "active") throw fail("failed-precondition", "This gift card can no longer be used.");
       const ids = cleanIds(treatmentIds);
       if (ids.length && card.display?.kind === "treatment") throw fail("failed-precondition", "This gift card is for one treatment already.");

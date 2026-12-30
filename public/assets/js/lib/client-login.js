@@ -61,7 +61,7 @@ export function accessMessage({ firstName, link, code, kind }) {
 
 /** The two numbers every code message and page rely on. */
 export const checkPasswords = (password, again) => (String(password).length < 8 ? "Choose a password of at least 8 characters."
-  : password !== again ? "The two passwords are not the same." : "");
+  : password !== again ? "The passwords do not match. Type the same password in both boxes." : "");
 
 /**
  * What the My card page draws, from what the myCard function returns ({ firstName, stamps: [{ kind, date }] in order).

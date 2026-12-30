@@ -15,7 +15,7 @@ test("a complete form has no problem, and each missing or odd part is named", ()
   assert.match(signUpProblem({ ...good, phone: "" }), /mobile number/i);
   assert.match(signUpProblem({ ...good, phone: "01 234 5678" }), /mobile number|landline/i);
   assert.match(signUpProblem({ ...good, password: "short", again: "short" }), /8 characters/);
-  assert.match(signUpProblem({ ...good, again: "something-else-1" }), /not the same/);
+  assert.match(signUpProblem({ ...good, again: "something-else-1" }), /do not match/);
 });
 
 test("the sign-up is offered only when the site can tell real browsers apart, or on a developer's computer", () => {

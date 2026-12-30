@@ -1,5 +1,5 @@
 // "Keep this gift in my account" on the gift page (docs/gift-cards.md, step 4). One section with three faces:
-//   signed in           one button: the gift goes into her account
+//   signed in           one button: the gift goes into her account (a gift that is hers already says so, with a way back to My card)
 //   signed out          a small form to make the account (name, mobile, password twice), or, behind a link, the sign-in of an account she has
 //   done                a line that says so and a link to My card
 // The page gives it three actions (signUp, signIn, keep); each throws an Error whose `userMessage` is what she reads. It knows nothing of Firebase.
@@ -37,7 +37,7 @@ export function createGiftKeep({ canSignUp, signedIn, kept = false, actions, myC
     const name = field("keep-name", "Your name", { type: "text", autocomplete: "name", maxlength: "60", required: true });
     const phone = field("keep-phone", "Your mobile number", { type: "tel", inputmode: "tel", autocomplete: "username", placeholder: "085 123 4567", required: true });
     const password = createPasswordField({ id: "keep-password", label: "Choose a password", autocomplete: "new-password" });
-    const again = createPasswordField({ id: "keep-again", label: "Type it again", autocomplete: "new-password" });
+    const again = createPasswordField({ id: "keep-again", label: "Confirm password", autocomplete: "new-password" });
     const submit = h("button", { type: "submit", class: "btn btn-primary mt-6 w-full" }, "Make my account and keep the gift");
     const form = h("form", { novalidate: true, "data-keep-form": "create" },
       name.el, phone.el, h("div", { class: "mt-4" }, password.el), h("div", { class: "mt-4" }, again.el), submit,
@@ -68,11 +68,11 @@ export function createGiftKeep({ canSignUp, signedIn, kept = false, actions, myC
   }
 
   function draw() {
-    if (done) {
+    if (done || (kept && user)) { // just kept, or opened again later: the link is hers alone now (a signed-in client who is not the owner never gets this far)
       el.replaceChildren(
         h("h2", { id: "keep-title", class: "font-display text-2xl font-semibold text-plum-900" }, "This gift is in your account"),
-        h("p", { class: "mt-2 text-sm text-plum-800", role: "status" }, "You will find it in My card, next to your loyalty cards."),
-        h("div", { class: "mt-4" }, h("a", { class: "btn btn-primary w-full sm:w-auto", href: myCardHref }, "Open My card")));
+        h("p", { class: "mt-2 text-sm text-plum-800", role: "status" }, "Only you can open this gift card now. In My card you will find it, and your loyalty stamps too."),
+        h("div", { class: "mt-4" }, h("a", { class: "btn btn-primary w-full sm:w-auto", href: myCardHref, "data-keep-mycard": "" }, "Go to My card")));
       return;
     }
     if (user) {
@@ -84,7 +84,7 @@ export function createGiftKeep({ canSignUp, signedIn, kept = false, actions, myC
         button, error);
       return;
     }
-    if (kept) { // somebody's account has it already (maybe hers): the form would only be refused
+    if (kept) { // in somebody's account already and she is signed out (its link only opens for the owner, so this is only a moment, after signing out): no form
       el.replaceChildren(
         h("h2", { id: "keep-title", class: "font-display text-2xl font-semibold text-plum-900" }, "This gift is kept in an account"),
         h("p", { class: "mt-2 text-sm text-plum-800" }, "Sign in to My card to see it."),

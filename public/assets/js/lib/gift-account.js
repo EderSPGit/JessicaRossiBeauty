@@ -15,5 +15,8 @@ export function signUpProblem({ name, phone, password, again }) {
 /** What she sends Jessica when her number already belongs to a client and the page asked her to ask for help. */
 export const linkMessage = (code) => `Hi Jessica! I tried to keep my gift card (code ${code}) in my account on your website, but my number needs your help to be linked. Could you help me, please?`;
 
+/** What she sends Jessica when she cannot sign in to open the gift that is kept in her account (her number and the card's code are not needed: Jessica finds her by her number). */
+export const signInHelpMessage = () => "Hi Jessica! I cannot sign in to open my gift card with my password. Could you help me, please?";
+
 /** The sign-up form is shown only when the site can prove the visitor is a real browser (App Check key set) or on a developer's computer. */
 export const signUpOpen = ({ siteKey, emulators }) => Boolean(siteKey) || Boolean(emulators);

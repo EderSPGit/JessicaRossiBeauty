@@ -44,7 +44,7 @@ test("the ideas, the states, the checks and the card.html texts all have Portugu
 });
 
 test("every text the components and the receiver's page draw is in the dictionary", () => {
-  const code = ["components/gift-card-book.js", "components/gift-book-shell.js", "components/gift-receiver-book.js", "components/gift-basket.js", "components/gift-book-actions.js", "components/gift-when.js", "components/gift-tabs.js", "components/gift-keep.js", "components/gift-received-list.js", "components/day-picker.js", "gift-page.js"]
+  const code = ["components/gift-card-book.js", "components/gift-book-shell.js", "components/gift-receiver-book.js", "components/gift-basket.js", "components/gift-book-actions.js", "components/gift-when.js", "components/gift-tabs.js", "components/gift-keep.js", "components/gift-locked.js", "components/gift-received-list.js", "components/day-picker.js", "gift-page.js"]
     .map((file) => fs.readFileSync(new URL(`../public/assets/js/${file}`, import.meta.url), "utf8")).join("\n");
   const strings = [...code.matchAll(/(?:"|`)([A-Z‹][^"`$\n]{3,}?)(?:"|`)/g)].map((m) => m[1]).filter((text) => /\s/.test(text) && !/[{}()=<>\/]/.test(text) && !/^(Gift card|Gift)\s?$/.test(text));
   const missing = strings.filter((text) => !hasTranslation(text.trim()));

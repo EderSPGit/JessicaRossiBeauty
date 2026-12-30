@@ -97,7 +97,7 @@ try {
   await type("password", "abcdefgh"); await type("again", "abcdefgX");
   await run(`document.getElementById("activate-submit").click()`);
   await until(`!document.getElementById("activate-error").hidden`, "mismatch message");
-  check("different passwords are refused", /not the same/.test(await run(`document.getElementById("activate-error").textContent`)));
+  check("different passwords are refused", /do not match/.test(await run(`document.getElementById("activate-error").textContent`)));
 
   // 3. Right passwords: the account is made, she is signed in and lands on My card with her own stamps.
   await type("password", "my-test-password"); await type("again", "my-test-password");
@@ -413,7 +413,7 @@ try {
   await type("keep-password", "maria-password-1"); await type("keep-again", "another-password-2");
   await run(`document.querySelector("[data-keep-form=create] button[type=submit]").click()`);
   await until(`!document.querySelector("[data-gift-keep] [role=alert]").hidden`, "the passwords message");
-  check("different passwords are refused on the page", /not the same|não são iguais/.test(await run(`document.querySelector("[data-gift-keep] [role=alert]").textContent`)));
+  check("different passwords are refused on the page", /do not match|não são iguais/.test(await run(`document.querySelector("[data-gift-keep] [role=alert]").textContent`)));
   await type("keep-phone", "085 123 4567"); // Ana's number: a client has it already
   await type("keep-again", "maria-password-1");
   await run(`document.querySelector("[data-keep-form=create] button[type=submit]").click()`);
@@ -435,8 +435,24 @@ try {
   await run(`document.getElementById("sign-out").click()`);
   await until(`!document.getElementById("sign-in").hidden`, "signed out again");
   await go(newLink); await answered();
-  check("a gift that is kept says so, and offers no form", /kept in an account|guardado numa conta/.test(await run(`document.querySelector("[data-gift-keep]").innerText`)) && (await run(`document.querySelectorAll("[data-keep-form]").length`)) === 0);
+  await until(`document.querySelector("[data-gift-locked]")`, "the page of a gift that is kept");
+  const lockedText = await run(`document.getElementById("gift-root").innerText`);
+  check("a kept gift's link shows nothing of the gift to somebody who is not signed in", /kept in an account|guardado numa conta/.test(lockedText) && !/ABCD-2345|€100|Maria|Open your gift card|Abra o seu/.test(lockedText) && (await run(`document.querySelectorAll("[data-keep-form], .gift-cover-button").length`)) === 0);
+  await shot("receiver-locked");
+  await type("locked-phone", "087 765 4321"); await type("locked-password", "wrong-password-9");
+  await run(`document.querySelector("[data-locked-form] button[type=submit]").click()`);
+  await until(`!document.querySelector("[data-gift-locked] [role=alert]").hidden`, "the wrong password message");
+  check("a wrong password opens nothing", (await run(`document.querySelectorAll(".gift-cover-button").length`)) === 0);
+  await type("locked-password", "maria-password-1");
+  await run(`document.querySelector("[data-locked-form] button[type=submit]").click()`);
+  await until(`document.querySelector("[data-keep-mycard]")`, "her own gift page");
+  check("signed in as the owner the gift opens, and says it is in her account with a way back to My card", (await run(`document.querySelectorAll(".gift-cover-button").length`)) === 1 && /in your account|na sua conta/.test(await run(`document.querySelector("[data-gift-keep]").innerText`)) && (await run(`document.querySelector("[data-keep-mycard]").getAttribute("href")`)) === "card.html" && (await run(`document.querySelectorAll("[data-keep-button], [data-keep-form]").length`)) === 0);
+  await shot("receiver-owner");
   await db.doc("giftCards/gxone000001").update({ receiverClientId: FieldValue.delete() });
+  await go(`${base}/card`); // Maria signs out again, so step 5 starts from a signed-out browser as before
+  await until(`!document.getElementById("card-view").hidden`, "Maria's card again");
+  await run(`document.getElementById("sign-out").click()`);
+  await until(`!document.getElementById("sign-in").hidden`, "signed out for step 5");
 
   // 5. Jessica switches the access off: My card closes at the next visit.
   await callable("switchAccessOff", { clientId: "c1" }, adminUser.idToken);

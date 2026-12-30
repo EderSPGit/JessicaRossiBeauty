@@ -15,8 +15,9 @@ import { formatCode } from "./lib/gift-cards.js";
 import { FUNCTIONS_REGION, HIDDEN_DOMAIN, phoneToEmail, SIGN_IN_FAILED } from "./lib/client-login.js";
 import { normalizePhone } from "./lib/loyalty-clients.js";
 import { startAppCheck } from "./lib/app-check.js";
-import { signUpOpen, linkMessage } from "./lib/gift-account.js";
+import { signUpOpen, linkMessage, signInHelpMessage } from "./lib/gift-account.js";
 import { createGiftKeep } from "./components/gift-keep.js";
+import { createGiftLocked } from "./components/gift-locked.js";
 import { tokenFromSearch, receiverStatusLine, reportMessage, bookMessage, treatmentWanted } from "./lib/gift-receiver.js";
 import { basketOptions, wishItems, summarize, minutesOf } from "./lib/gift-basket.js";
 import { wishWhen } from "./lib/gift-when.js";
@@ -162,19 +163,35 @@ async function buildChoice(gift, token) {
   }).el;
 }
 
+/** Sign in with the number and password (the same account as My card). Used by the page of a gift that is kept in somebody's account. */
+async function signInWith(phone, password) {
+  try { await signInWithEmailAndPassword(auth, phoneToEmail(phone), password); }
+  catch (error) { throw Object.assign(new Error("sign-in"), { userMessage: error?.code === "auth/too-many-requests" ? "Too many tries. Please wait a few minutes, or ask Jessica on WhatsApp." : SIGN_IN_FAILED }); }
+}
+
+// A gift kept in a My card account opens only for that account: for anyone else the page shows nothing of the gift, only a way in for its owner.
+function lockedPage(gift) {
+  const locked = createGiftLocked({
+    signedIn: isClient(auth.currentUser), actions: { signIn: signInWith }, onSignedIn: start,
+    myCardHref: "card.html", helpHref: whatsappLink(signInHelpMessage()),
+  });
+  root.replaceChildren(locked.el, aboutJessica(gift));
+}
+
 async function start() {
   const token = tokenFromSearch(location.search);
   if (!token) return say(NO_LINK);
+  await auth.authStateReady(); // before the gift is asked for: a gift kept in an account opens only for the client who is signed in
   let gift;
   try { gift = (await openGift({ token })).data.gift; }
   catch (error) { return say(error?.code === "functions/resource-exhausted" ? error.message : NO_LINK); }
+  if (gift.locked) return lockedPage(gift);
   if (gift.status === "void") return say("This gift card was cancelled. If you think that is a mistake, please message Jessica on WhatsApp.");
   const book = createGiftReceiverBook({
     gift,
     onOpened: () => { markGiftOpened({ token }).catch(() => {}); },
     reportLink: whatsappLink(reportMessage(formatCode(gift.code))),
   });
-  await auth.authStateReady(); // so the keep section knows at once whether she is signed in
   const choose = gift.status === "active" ? await buildChoice(gift, token) : null;
   root.replaceChildren(
     h("p", { class: "mx-auto mt-8 max-w-md text-center text-plum-800 sm:mt-0" }, gift.toName ? `A gift for ${gift.toName}. Tap the card to open it.` : "A gift for you. Tap the card to open it."),

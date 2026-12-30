@@ -291,14 +291,14 @@ export const EXACT_PAGES = {
   "For example 085 123 4567, or with the country code: +353 85 123 4567.": "Por exemplo 085 123 4567, ou com o código do país: +353 85 123 4567.",
   "That looks like a landline. Please use your mobile number (the one on WhatsApp).": "Parece um telefone fixo. Use o seu número de celular (o do WhatsApp).",
   "Choose a password of at least 8 characters.": "Escolha uma senha com pelo menos 8 caracteres.",
-  "The two passwords are not the same.": "As duas senhas não são iguais.",
+  "The passwords do not match. Type the same password in both boxes.": "As senhas não são iguais. Digite a mesma senha nas duas caixas.",
 
   /* ---- choose your password ---- */
   "Choose your password": "Escolha a sua senha",
   "Check your mobile number and the 6-digit code Jessica sent you on WhatsApp, then choose a password. Only you will know it.": "Confira o seu número de celular e o código de 6 dígitos que a Jessica enviou pelo WhatsApp, e escolha uma senha. Só você vai saber qual é.",
   "Code from Jessica": "Código da Jessica",
   "Choose a password": "Escolha uma senha",
-  "Type it again": "Digite de novo",
+  "Confirm password": "Confirmar senha",
   "Save and open my card": "Salvar e abrir o meu cartão",
   "At least 8 characters. Use something nobody could guess.": "Pelo menos 8 caracteres. Use algo que ninguém consiga adivinhar.",
   "By choosing a password you open My card. What we keep about you:": "Ao escolher uma senha você abre o Meu cartão. O que guardamos sobre você:",

@@ -60,7 +60,19 @@ test("a receiver makes an account with her name, mobile and password: the gift i
   assert.equal((await db.doc("giftCards/card0000000002").get()).data().receiverClientId, undefined);
   const lines = (await db.collection("activity").get()).docs.map((doc) => doc.data().text);
   assert.ok(lines.some((text) => text.includes("Maria Silva") && text.includes("not verified")));
-  assert.equal((await gifts.receive(link(), "ip1")).kept, true);
+  assert.equal((await gifts.receive(link(), "ip1", clients[0].id)).kept, true);
+});
+
+test("a gift kept in an account opens only for that account: anybody else, signed in or not, gets a page that shows nothing of it", async () => {
+  await accounts.keep("maria", link(), "ip1");
+  assert.equal((await gifts.receive(link(), "ip1", "maria")).code, "ABCD-2345", "her own account sees it");
+  for (const viewer of ["", "bia", "gina"]) {
+    assert.deepEqual(await gifts.receive(link(), "ip2", viewer), { status: "kept", locked: true }, `viewer "${viewer}"`);
+    await assert.rejects(gifts.markOpened(link(), "ip2", viewer), { code: "not-found" });
+    await assert.rejects(gifts.wish(link(), "ip2", ["brows"], [], viewer), { code: "not-found" });
+  }
+  assert.deepEqual(await gifts.markOpened(link(), "ip1", "maria"), { openedOn: TODAY });
+  assert.equal((await gifts.receive(link("card0000000002"), "ip2", "")).code, "WXYZ-6789", "a gift not kept yet opens for anybody with the link");
 });
 
 test("a number that a client, a gift account or a sign-in already has gets one sentence that says nothing about who", async () => {

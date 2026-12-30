@@ -18,7 +18,7 @@ useEmulatorsIfAsked(auth, functions);
 const redeem = httpsCallable(functions, "redeemAccessCode");
 
 const password = createPasswordField({ id: "password", label: "Choose a password", autocomplete: "new-password" });
-const again = createPasswordField({ id: "again", label: "Type it again", autocomplete: "new-password" });
+const again = createPasswordField({ id: "again", label: "Confirm password", autocomplete: "new-password" });
 $("password-slot").append(password.el);
 $("again-slot").append(again.el);
 $("ask-code").href = whatsappLink("Hi Jessica! The access code for my loyalty card does not work. Could you send me a new one, please?");

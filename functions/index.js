@@ -236,9 +236,16 @@ export const newGiftLink = onCall(giftOptions, (request) => giftCall(async () =>
 
 // The receiver's side (step 3): no sign-in, the link is the key. The caller's address only becomes a rate-limit key (hashed), never stored.
 const linkCaller = (request) => keyOf("ip", request.rawRequest?.ip ?? "unknown");
-export const openGift = onCall(giftOptions, (request) => giftCall(async () => ({ gift: await gifts.receive(request.data?.token, linkCaller(request)) })));
-export const markGiftOpened = onCall(giftOptions, (request) => giftCall(async () => gifts.markOpened(request.data?.token, linkCaller(request))));
-export const saveGiftWish = onCall(giftOptions, (request) => giftCall(async () => gifts.wish(request.data?.token, linkCaller(request), request.data?.treatmentIds ?? request.data?.treatmentId, request.data?.when)));
+// A gift kept in a My card account opens only for that signed-in client, so these three also ask who is signed in (nobody is fine for a gift not kept yet).
+async function viewerOf(request) {
+  const clientId = request.auth?.token?.clientId;
+  if (!request.auth || typeof clientId !== "string") return "";
+  const access = (await db.doc(`access/${clientId}`).get()).data();
+  return access?.state === "active" && access.uid === request.auth.uid ? clientId : "";
+}
+export const openGift = onCall(giftOptions, (request) => giftCall(async () => ({ gift: await gifts.receive(request.data?.token, linkCaller(request), await viewerOf(request)) })));
+export const markGiftOpened = onCall(giftOptions, (request) => giftCall(async () => gifts.markOpened(request.data?.token, linkCaller(request), await viewerOf(request))));
+export const saveGiftWish = onCall(giftOptions, (request) => giftCall(async () => gifts.wish(request.data?.token, linkCaller(request), request.data?.treatmentIds ?? request.data?.treatmentId, request.data?.when, await viewerOf(request))));
 
 // The receiver's account (step 4, docs/gift-cards.md section 6): "Keep this gift in my account".
 //   createGiftAccount  (anyone with the link)  name + mobile + password -> a new client with the gift in it; the number is NOT verified
