@@ -36,7 +36,7 @@ test("the ideas, the states, the checks and the card.html texts all have Portugu
 });
 
 test("every text the components and the receiver's page draw is in the dictionary", () => {
-  const code = ["components/gift-card-book.js", "components/gift-book-shell.js", "components/gift-receiver-book.js", "components/gift-basket.js", "components/gift-book-actions.js", "gift-page.js"]
+  const code = ["components/gift-card-book.js", "components/gift-book-shell.js", "components/gift-receiver-book.js", "components/gift-basket.js", "components/gift-book-actions.js", "components/gift-when.js", "gift-page.js"]
     .map((file) => fs.readFileSync(new URL(`../public/assets/js/${file}`, import.meta.url), "utf8")).join("\n");
   const strings = [...code.matchAll(/(?:"|`)([A-Z‹][^"`$\n]{3,}?)(?:"|`)/g)].map((m) => m[1]).filter((text) => /\s/.test(text) && !/[{}()=<>\/]/.test(text) && !/^(Gift card|Gift)\s?$/.test(text));
   const missing = strings.filter((text) => !hasTranslation(text.trim()));
@@ -60,7 +60,7 @@ test("the WhatsApp messages the receiver sends Jessica are written in Portuguese
   assert.match(translate("Hi Jessica! I have a gift card (code ABCD-2345) for Chin wax. I'd like to book it. Which days and times do you have available this week?"), /^Oi, Jessica! Tenho um vale-presente/);
   assert.match(translate("Hi Jessica! I'm Maria, and I have a gift card (code ABCD-2345) with €60.50 to spend. I'd like to choose my treatment and book a day and time. Which days do you have available this week?"), /com €60.50 para usar\. Gostaria de escolher o meu tratamento/);
   assert.match(translate("Hi Jessica! I received a gift card (code ABCD-2345) with a message I would like to report."), /^Oi, Jessica! Recebi um vale-presente/);
-  for (const text of ["Book", "Ready to book?", "Other treatments", "Want to add more? Anything over €11 you pay at the studio.", "Something wrong with this message?", "Let Jessica know.", "This message was written by the person who sent you this gift card. Only they and you can read it; Jessica Rossi Beauty cannot see it."]) assert.ok(hasTranslation(text), text);
+  for (const text of ["Book", "Ready to book?", "Jessica is closed on Mondays.", "Your treatments take 5h, which is longer than Jessica is open in one stretch that day.", "Day, first choice", "Remove second choice", "Other treatments", "Want to add more? Anything over €11 you pay at the studio.", "Something wrong with this message?", "Let Jessica know.", "This message was written by the person who sent you this gift card. Only they and you can read it; Jessica Rossi Beauty cannot see it."]) assert.ok(hasTranslation(text), text);
   assert.equal(translate("This message was written by Ana. Only Ana and you can read it; Jessica Rossi Beauty cannot see it."), "Esta mensagem foi escrita por Ana. Só Ana e você podem lê-la; a Jessica Rossi Beauty não consegue vê-la.");
 });
 
@@ -69,4 +69,14 @@ test("the message with chosen treatments is written in Portuguese, titles and ti
   assert.match(covered, /^Oi, Jessica! Eu sou Maria e tenho um vale-presente \(código ABCD-2345\)\. Gostaria de agendar: .+ \(30min\) \+ .+ \(45min\)\. Isso dá 1h 15min no total\. O total é €65, coberto pelo meu vale-presente\. Quais dias/);
   const extra = translate("Hi Jessica! I have a gift card (code ABCD-2345). I'd like to book: Lip wax. The total is €64: my gift card covers €50 and I will pay the extra €14 at the studio. Which days and times do you have available this week?");
   assert.match(extra, /^Oi, Jessica! Tenho um vale-presente \(código ABCD-2345\)\. Gostaria de agendar: .+\. O total é €64: o meu vale-presente cobre €50 e vou pagar os €14 a mais no estúdio\./);
+});
+
+test("the message with a day and time is written in Portuguese, weekday and time kept", () => {
+  const items = translate("Hi Jessica! I'm Maria, and I have a gift card (code ABCD-2345). I'd like to book: Lip wax (15min). That is 15min in total. The total is €14, covered by my gift card. I'd like to come on Tuesday 12/01/2027 at 14:00, or Saturday 16/01/2027 (any time that day). Does that work for you?");
+  assert.match(items, /Gostaria de vir na terça-feira 12\/01\/2027 às 14:00 ou no sábado 16\/01\/2027 \(qualquer horário nesse dia\)\. Isso funciona para você\?$/);
+  const treatment = translate("Hi Jessica! I have a gift card (code ABCD-2345) for Chin wax. I'd like to book it. I'd like to come on Wednesday 13/01/2027 at 09:30. Does that work for you?");
+  assert.match(treatment, /^Oi, Jessica! Tenho um vale-presente \(código ABCD-2345\) para .+\. Gostaria de agendar\. Gostaria de vir na quarta-feira 13\/01\/2027 às 09:30\. Isso funciona para você\?$/);
+  const amount = translate("Hi Jessica! I have a gift card (code ABCD-2345) with €50 to spend. I'd like to choose my treatment and book a day and time. I'd like to come on Friday 15/01/2027 at 11:00. Does that work for you?");
+  assert.match(amount, /Gostaria de vir na sexta-feira 15\/01\/2027 às 11:00\. Isso funciona para você\?$/);
+  assert.equal(translate("Jessica is closed on Mondays."), "A Jessica não abre às segundas-feiras.");
 });

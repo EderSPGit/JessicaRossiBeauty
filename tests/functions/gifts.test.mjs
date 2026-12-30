@@ -172,7 +172,7 @@ test("the first open is remembered once, as a Dublin day, and the giver sees it"
 
 test("she can wish for up to four treatments, the titles, prices and times come from the menu, and the total may go over the card", async () => {
   const one = await gifts.wish(link(), "ip1", ["brows"]);
-  assert.deepEqual(one.wish, { items: [{ treatmentId: "brows", title: "Brow lamination", priceCents: 4500, minutes: 45 }] });
+  assert.deepEqual(one.wish, { items: [{ treatmentId: "brows", title: "Brow lamination", priceCents: 4500, minutes: 45 }], when: [] });
   const two = await gifts.wish(link(), "ip1", ["massage", "brows", "lip"]);
   assert.deepEqual(two.wish.items.map((item) => item.treatmentId), ["massage", "brows", "lip"], "her order is kept");
   const seen = await gifts.receive(link(), "ip1");
@@ -199,7 +199,35 @@ test("the wish refuses a price that varies, a treatment that is not on the menu,
 
 test("an older single wish is shown as a list of one", async () => {
   await db.doc("giftCards/card0000000001").update({ wish: { treatmentId: "brows", title: "Brow lamination", priceCents: 4500 } });
-  assert.deepEqual((await gifts.receive(link(), "ip1")).wish, { items: [{ treatmentId: "brows", title: "Brow lamination", priceCents: 4500, minutes: null }] });
+  assert.deepEqual((await gifts.receive(link(), "ip1")).wish, { items: [{ treatmentId: "brows", title: "Brow lamination", priceCents: 4500, minutes: null }], when: [] });
+});
+
+const plus = (days) => { const date = new Date(`${TODAY}T00:00:00Z`); date.setUTCDate(date.getUTCDate() + days); return date.toISOString().slice(0, 10); };
+
+test("she can say the day and time she would like to come: up to two, with or without treatments, shown back to her", async () => {
+  const day1 = plus(10), day2 = plus(11);
+  const one = await gifts.wish(link(), "ip1", ["brows"], [{ date: day1, time: "14:00" }]);
+  assert.deepEqual(one.wish.when, [{ date: day1, time: "14:00" }]);
+  const two = await gifts.wish(link(), "ip1", [], [{ date: day1, time: "" }, { date: day2, time: "09:30" }]);
+  assert.deepEqual(two.wish, { items: [], when: [{ date: day1, time: "" }, { date: day2, time: "09:30" }] }, "a day and time alone is kept");
+  assert.deepEqual((await gifts.receive(link(), "ip1")).wish, two.wish);
+  assert.deepEqual((await db.doc("giftCards/card0000000001").get()).data().wish.when.length, 2);
+  assert.deepEqual(await gifts.wish(link(), "ip1", [], []), { wish: null }, "nothing at all clears it");
+  assert.deepEqual((await gifts.wish(link(), "ip1", ["brows"])).wish.when, [], "treatments without a day");
+});
+
+test("the day and time are checked: real days from today to a year ahead, times on a quarter hour, no day twice, at most two", async () => {
+  const bad = [[{ date: plus(-1), time: "" }], [{ date: "2027-02-30", time: "" }], [{ date: plus(400), time: "" }], [{ date: plus(5), time: "9:00" }], [{ date: plus(5), time: "09:10" }],
+    [{ date: plus(5), time: "25:00" }], [{ date: plus(5), time: "" }, { date: plus(5), time: "10:00" }], [{ date: plus(1), time: "" }, { date: plus(2), time: "" }, { date: plus(3), time: "" }],
+    "tomorrow", [null], [{ date: 20270112 }]];
+  for (const when of bad) await assert.rejects(gifts.wish(link(), "ip1", [], when), { code: "invalid-argument" }, JSON.stringify(when));
+  assert.deepEqual((await gifts.wish(link(), "ip1", [], [{ date: TODAY, time: "" }])).wish.when, [{ date: TODAY, time: "" }], "today is fine");
+});
+
+test("a card that shows one treatment takes a day and time, but no treatments", async () => {
+  await gifts.save("gina", { giftId: "card0000000001", toName: "M", fromName: "G", shownDate: TODAY, display: { kind: "treatment", treatmentId: "brows" } });
+  assert.deepEqual((await gifts.wish(link(), "ip1", [], [{ date: plus(3), time: "10:00" }])).wish, { items: [], when: [{ date: plus(3), time: "10:00" }] });
+  await assert.rejects(gifts.wish(link(), "ip1", ["lip"], [{ date: plus(3), time: "10:00" }]), { code: "failed-precondition" });
 });
 
 test("no wish when the card already shows one treatment, is used up, ended or cancelled", async () => {

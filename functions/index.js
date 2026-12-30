@@ -237,7 +237,7 @@ export const newGiftLink = onCall(giftOptions, (request) => giftCall(async () =>
 const linkCaller = (request) => keyOf("ip", request.rawRequest?.ip ?? "unknown");
 export const openGift = onCall(giftOptions, (request) => giftCall(async () => ({ gift: await gifts.receive(request.data?.token, linkCaller(request)) })));
 export const markGiftOpened = onCall(giftOptions, (request) => giftCall(async () => gifts.markOpened(request.data?.token, linkCaller(request))));
-export const saveGiftWish = onCall(giftOptions, (request) => giftCall(async () => gifts.wish(request.data?.token, linkCaller(request), request.data?.treatmentIds ?? request.data?.treatmentId)));
+export const saveGiftWish = onCall(giftOptions, (request) => giftCall(async () => gifts.wish(request.data?.token, linkCaller(request), request.data?.treatmentIds ?? request.data?.treatmentId, request.data?.when)));
 
 /* ------------------------------------------------------------------ */
 /* Live card: tell an open "My card" page that its stamps changed       */

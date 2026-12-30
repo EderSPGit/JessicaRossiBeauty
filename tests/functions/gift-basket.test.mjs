@@ -1,7 +1,7 @@
 // The pure part of the receiver's wish (functions/lib/gift-basket.js): no database needed.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { exactPriceCents, minutesOf, cleanIds, itemFrom, wishItems, MAX_ITEMS } from "../../functions/lib/gift-basket.js";
+import { exactPriceCents, minutesOf, cleanIds, itemFrom, wishItems, cleanWhen, wishWhen, MAX_ITEMS, MAX_WHEN } from "../../functions/lib/gift-basket.js";
 
 test("only an exact price can be added up", () => {
   assert.equal(exactPriceCents(45), 4500);
@@ -36,4 +36,15 @@ test("stored wishes of both shapes read as a list", () => {
   assert.deepEqual(wishItems({ items: [{ treatmentId: "a", title: "A", priceCents: 100 }], at: 1 }), [{ treatmentId: "a", title: "A", priceCents: 100, minutes: null }]);
   assert.deepEqual(wishItems({ treatmentId: "a", title: "A", priceCents: 100 }), [{ treatmentId: "a", title: "A", priceCents: 100, minutes: null }]);
   assert.deepEqual(wishItems({}), []);
+});
+
+test("the day and time are cleaned: nothing, or up to two real days from today to a year ahead", () => {
+  assert.equal(MAX_WHEN, 2);
+  for (const empty of [null, undefined, "", []]) assert.deepEqual(cleanWhen(empty, "2026-12-30"), []);
+  assert.deepEqual(cleanWhen([{ date: "2027-01-12", time: "14:15" }, { date: "2027-01-13" }], "2026-12-30"), [{ date: "2027-01-12", time: "14:15" }, { date: "2027-01-13", time: "" }]);
+  assert.deepEqual(cleanWhen([{ date: "2027-12-30", time: "" }], "2026-12-30").length, 1, "a year ahead is the last day");
+  for (const bad of [[{ date: "2026-12-29" }], [{ date: "2027-12-31" }], [{ date: "2027-02-29" }], [{ date: "2027-01-12", time: "14:20" }], "x", [1]]) assert.throws(() => cleanWhen(bad, "2026-12-30"), { code: "invalid-argument" });
+  assert.deepEqual(wishWhen({ when: [{ date: "2027-01-12", time: "09:00" }] }), [{ date: "2027-01-12", time: "09:00" }]);
+  assert.deepEqual(wishWhen({ items: [] }), []);
+  assert.deepEqual(wishWhen(null), []);
 });

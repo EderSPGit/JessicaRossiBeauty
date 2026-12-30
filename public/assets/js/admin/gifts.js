@@ -13,6 +13,7 @@ import { createDateField } from "../components/date-field.js";
 import { searchWords, matchesWords } from "../lib/search.js";
 import { formatPhone, whatsappChatLink } from "../lib/loyalty-clients.js";
 import { wishItems, summarize, itemLine, totalLine, coverLine } from "../lib/gift-basket.js";
+import { wishWhen, whenText } from "../lib/gift-when.js";
 import { planNewPerson, prefillFromSearch } from "../lib/gift-buyer.js";
 import {
   MIN_AMOUNT, PAID_WITH, EXPIRY_YEARS, REFUND_THRESHOLD_CENTS, cardStatus, spentCents, refundedCents, checkNewCard, expiryFor, euroToCents, fmtEuro, matchesCard,
@@ -428,6 +429,7 @@ function createCardView(ctx, cardId, { fresh = false } = {}) {
       // What the receiver chose (only a wish: Jessica decides nothing from it, the balance is what counts): the treatments with their
       // time, the total, and what she would pay at the studio on top of the card.
       wishValue(c) ? fact("The receiver would like", wishValue(c)) : null,
+      wishWhen(c.wish).length ? fact("Preferred day and time", h("span", { class: "block" }, wishWhen(c.wish).map((entry) => h("span", { class: "block" }, whenText(entry))))) : null,
       fact("Private message", c.messageWritten ? "Written (only the giver and the receiver can read it)" : "Not written"),
       h("div", {}, h("dt", { class: "text-plum-700" }, "Note"), h("dd", { class: "font-medium text-plum-900" },
         editingNote ? noteEditor(c) : [h("span", { class: "whitespace-pre-line", "data-no-translate": "" }, c.note || "No note"), " ", smallButton(c.note ? "Edit" : "Add a note", () => { editingNote = true; update(); })])),

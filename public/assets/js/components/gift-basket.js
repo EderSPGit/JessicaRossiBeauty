@@ -2,7 +2,7 @@
 // what she would pay at the studio if the total is more than the card. It is only a wish: nothing is locked in, and what she chooses is
 // saved by itself a moment after she stops (Jessica sees it in the admin card view and in the WhatsApp message).
 //
-//   const basket = createGiftBasket({ options, categories, balanceCents, initialIds, suggestions, menuHref, footer, onSave: async (ids) => {} });
+//   const basket = createGiftBasket({ options, categories, balanceCents, initialIds, suggestions, menuHref, footer, onChange: (ids) => {}, onSave: async (ids) => {} });
 //   basket.el          basket.ids()  -> the chosen treatment ids
 //   options:     basketOptions() of the menu         suggestions: popularFor() for this card (may be empty)
 //   categories:  the menu categories (the list is grouped under their names)       footer: what comes last in the section (the Book button)
@@ -14,7 +14,7 @@ import { suggestionLabel } from "../lib/gift-popular.js";
 
 const SAVE_DELAY = 700;
 
-export function createGiftBasket({ options, categories = [], balanceCents, initialIds = [], suggestions = [], menuHref, footer = null, onSave }) {
+export function createGiftBasket({ options, categories = [], balanceCents, initialIds = [], suggestions = [], menuHref, footer = null, onChange = () => {}, onSave }) {
   const byId = new Map(options.map((option) => [option.id, option]));
   const groups = groupOptions(options, categories);
   let ids = initialIds.filter((id) => byId.has(id)).slice(0, MAX_ITEMS);
@@ -43,7 +43,7 @@ export function createGiftBasket({ options, categories = [], balanceCents, initi
       status.textContent = error?.userMessage || "We couldn't save that. Please try again in a moment.";
     }
   }
-  const changed = () => { clearTimeout(timer); timer = setTimeout(save, SAVE_DELAY); };
+  const changed = () => { onChange(chosen()); clearTimeout(timer); timer = setTimeout(save, SAVE_DELAY); };
 
   const optionText = (option) => (option.varies ? `${option.title} (price varies, ask Jessica)`
     : `${option.title} (${fmtEuro(option.priceCents)}${option.minutes ? ` · ${formatDuration(option.minutes)}` : ""})`);

@@ -3,21 +3,25 @@
 // (`markGiftOpened`, only when she taps "Open your gift card", never when the page loads: phones fetch links to make previews).
 import { app } from "./firebase-config.js";
 import { getFunctions, httpsCallable, connectFunctionsEmulator } from "https://www.gstatic.com/firebasejs/12.14.0/firebase-functions.js";
-import { initializeFirestore, connectFirestoreEmulator, collection, getDocs } from "https://www.gstatic.com/firebasejs/12.14.0/firebase-firestore.js";
+import { initializeFirestore, connectFirestoreEmulator, collection, getDocs, doc, getDoc } from "https://www.gstatic.com/firebasejs/12.14.0/firebase-firestore.js";
 import { h } from "./utils.js";
 import "./site-lang.js";
 import { emulatorsAsked } from "./lib/dev-emulators.js";
-import { SITE, CLINIC, whatsappLink } from "./site-config.js";
+import { SITE, CLINIC, HOURS, whatsappLink } from "./site-config.js";
 import { clinicToday } from "./lib/clinic-date.js";
 import { isoToDmy } from "./lib/date-format.js";
 import { formatCode } from "./lib/gift-cards.js";
 import { FUNCTIONS_REGION } from "./lib/client-login.js";
 import { tokenFromSearch, receiverStatusLine, reportMessage, bookMessage, treatmentWanted } from "./lib/gift-receiver.js";
-import { basketOptions, wishItems } from "./lib/gift-basket.js";
+import { basketOptions, wishItems, summarize, minutesOf } from "./lib/gift-basket.js";
+import { wishWhen } from "./lib/gift-when.js";
+import { normalizeOpeningHours } from "./lib/opening-hours.js";
+import { vacationFromDoc } from "./lib/vacation.js";
 import { popularFor } from "./lib/gift-popular.js";
 import { createGiftReceiverBook } from "./components/gift-receiver-book.js";
 import { createGiftBasket } from "./components/gift-basket.js";
 import { createBookActions } from "./components/gift-book-actions.js";
+import { createGiftWhen } from "./components/gift-when.js";
 
 const functions = getFunctions(app, FUNCTIONS_REGION);
 if (emulatorsAsked()) connectFunctionsEmulator(functions, "127.0.0.1", 5001);
@@ -30,15 +34,29 @@ const say = (text) => root.replaceChildren(h("p", { class: "mx-auto max-w-md tex
 const NO_LINK = "This link does not work. Please ask the person who sent it for the new link.";
 const userMessage = (error) => (["functions/invalid-argument", "functions/failed-precondition", "functions/resource-exhausted"].includes(error?.code) ? error.message : "");
 
+let database = null;
+const firestore = () => {
+  if (!database) {
+    database = initializeFirestore(app, { experimentalAutoDetectLongPolling: true });
+    if (emulatorsAsked()) connectFirestoreEmulator(database, "127.0.0.1", 8080);
+  }
+  return database;
+};
+
 async function menu() {
   try {
-    const firestore = initializeFirestore(app, { experimentalAutoDetectLongPolling: true });
-    if (emulatorsAsked()) connectFirestoreEmulator(firestore, "127.0.0.1", 8080);
-    const read = async (name) => (await getDocs(collection(firestore, name))).docs.map((snap) => ({ ...snap.data(), id: snap.id }));
+    const read = async (name) => (await getDocs(collection(firestore(), name))).docs.map((snap) => ({ ...snap.data(), id: snap.id }));
     const treatments = await read("treatments");
     const categories = await read("categories").catch(() => []); // without them the list is not grouped
     return { treatments, categories };
   } catch { return { treatments: [], categories: [] }; } // the choice of treatments is left out; the card still opens
+}
+
+// When Jessica is open and when she is on holiday (the same settings the website uses); the defaults of site-config.js if they cannot be read.
+async function opening() {
+  const read = async (name) => { try { const snap = await getDoc(doc(firestore(), "settings", name)); return snap.exists() ? snap.data() : null; } catch { return null; } };
+  const [hoursDoc, vacationDoc] = await Promise.all([read("hours"), read("vacation")]);
+  return { hours: normalizeOpeningHours(hoursDoc, HOURS), vacation: vacationFromDoc(vacationDoc) };
 }
 
 // What clients often book (aggregate names and counts only, made by scripts/gift-popular.mjs). Missing or broken: no suggestions.
@@ -47,8 +65,9 @@ async function popularData() {
 }
 
 // The way to use the card is a chat with Jessica (a booking on Fresha would ask for a deposit, which a gift card does not need). The
-// message is written for her: her name, the code, and the treatments she chose (or the one the card shows, or the amount).
-const bookHref = (gift) => whatsappLink(bookMessage({ name: gift.toName, code: formatCode(gift.code), balanceCents: gift.balanceCents, title: treatmentWanted(gift), items: wishItems(gift.wish) }));
+// message is written for her: her name, the code, the treatments she chose (or the one the card shows, or the amount), and the day and time
+// she would like. It follows what is on the screen, not what is saved yet.
+const bookHref = (gift, { items, when }) => whatsappLink(bookMessage({ name: gift.toName, code: formatCode(gift.code), balanceCents: gift.balanceCents, title: treatmentWanted(gift), items, when }));
 
 const HOW_TO_ID = "gift-how-to";
 const aboutJessica = (gift) => h("section", { class: "mx-auto mt-10 w-full max-w-md rounded-3xl border border-blush-300 bg-white p-6 text-left shadow-soft", "aria-labelledby": "about-title" },
@@ -63,25 +82,46 @@ const aboutJessica = (gift) => h("section", { class: "mx-auto mt-10 w-full max-w
     h("p", { class: "mt-2" }, "Your code: ", h("span", { class: "font-semibold tracking-wider" }, formatCode(gift.code)))) : null,
   h("div", { class: "mt-5" }, h("a", { href: "index.html", class: "btn btn-ghost w-full sm:w-auto" }, "Visit our website")));
 
-// A card that shows one treatment (or a menu that could not be read) has nothing to choose: just the Book button, in a section of its own.
-const bookSection = (bookActions) => h("section", { class: "mx-auto mt-8 w-full max-w-md rounded-3xl border border-blush-300 bg-white p-6 text-left shadow-soft", "aria-labelledby": "book-title" },
-  h("h2", { id: "book-title", class: "font-display text-2xl font-semibold text-plum-900" }, "Ready to book?"), bookActions.el);
+// A card that shows one treatment (or a menu that could not be read) has nothing to choose but the day: its section is just that and the Book button.
+const bookSection = (footer) => h("section", { class: "mx-auto mt-8 w-full max-w-md rounded-3xl border border-blush-300 bg-white p-6 text-left shadow-soft", "aria-labelledby": "book-title" },
+  h("h2", { id: "book-title", class: "font-display text-2xl font-semibold text-plum-900" }, "Ready to book?"), footer);
 
-async function buildBasket(gift, token, bookActions) {
+/**
+ * Everything she chooses before she books, in one section: her treatments (a card that shows an amount), the day and time she would like,
+ * and the Book button. One `choice` holds it all; each change goes to the message at once and to the server a moment later.
+ */
+async function buildChoice(gift, token) {
+  const today = clinicToday(CLINIC.timeZone);
   const { treatments, categories } = await menu();
-  const options = basketOptions(treatments, clinicToday(CLINIC.timeZone));
-  if (!options.length) return null;
+  const options = basketOptions(treatments, today);
+  const byId = new Map(options.map((option) => [option.id, option]));
+  const shownCard = gift.display?.kind === "treatment";
+  const choice = { ids: shownCard ? [] : wishItems(gift.wish).map((item) => item.treatmentId).filter((id) => byId.has(id)), when: wishWhen(gift.wish) };
+  const itemsOf = () => choice.ids.map((id) => byId.get(id)).map((option) => ({ treatmentId: option.id, title: option.title, priceCents: option.priceCents, minutes: option.minutes }));
+  const minutesNow = () => (shownCard ? minutesOf(treatments.find((treatment) => treatment.id === gift.display.treatmentId)?.duration) : summarize(itemsOf(), gift.balanceCents).totalMinutes);
+  const hrefNow = () => bookHref(gift, { items: itemsOf(), when: choice.when });
+
+  const bookActions = createBookActions({ href: hrefNow(), howToId: HOW_TO_ID });
+  const refresh = () => bookActions.setHref(hrefNow());
+  let queue = Promise.resolve(); // one request after the other, each with everything chosen so far
+  const persist = () => {
+    queue = queue.catch(() => {}).then(async () => {
+      try { gift.wish = (await saveGiftWish({ token, treatmentIds: choice.ids, when: choice.when })).data.wish; }
+      catch (error) { throw Object.assign(error, { userMessage: userMessage(error) }); }
+    });
+    return queue;
+  };
+
+  const { hours, vacation } = await opening();
+  const picker = createGiftWhen({ hours, vacation, today, minutes: minutesNow(), initial: choice.when, onChange: (when) => { choice.when = when; refresh(); }, onSave: persist });
+  const footer = h("div", {}, picker.el, bookActions.el);
+  if (shownCard || !options.length) return bookSection(footer);
   const suggestions = popularFor(await popularData(), options, gift.balanceCents);
   return createGiftBasket({
-    options, categories, suggestions, footer: bookActions.el, balanceCents: gift.balanceCents, initialIds: wishItems(gift.wish).map((item) => item.treatmentId),
-    menuHref: "index.html#services",
-    onSave: async (treatmentIds) => {
-      try {
-        gift.wish = (await saveGiftWish({ token, treatmentIds })).data.wish;
-        bookActions.setHref(bookHref(gift)); // her message to Jessica now lists what she chose
-      } catch (error) { throw Object.assign(error, { userMessage: userMessage(error) }); }
-    },
-  });
+    options, categories, suggestions, footer, balanceCents: gift.balanceCents, initialIds: choice.ids, menuHref: "index.html#services",
+    onChange: (ids) => { choice.ids = ids; picker.setMinutes(minutesNow()); refresh(); },
+    onSave: async (ids) => { choice.ids = ids; await persist(); },
+  }).el;
 }
 
 async function start() {
@@ -91,19 +131,17 @@ async function start() {
   try { gift = (await openGift({ token })).data.gift; }
   catch (error) { return say(error?.code === "functions/resource-exhausted" ? error.message : NO_LINK); }
   if (gift.status === "void") return say("This gift card was cancelled. If you think that is a mistake, please message Jessica on WhatsApp.");
-  const bookActions = gift.status === "active" ? createBookActions({ href: bookHref(gift), howToId: HOW_TO_ID, divider: gift.display?.kind !== "treatment" }) : null;
   const book = createGiftReceiverBook({
     gift,
     onOpened: () => { markGiftOpened({ token }).catch(() => {}); },
     reportLink: whatsappLink(reportMessage(formatCode(gift.code))),
   });
-  // A card that shows an amount lets her choose her treatments (a card that shows one treatment stays that treatment).
-  const basket = gift.status === "active" && gift.display?.kind !== "treatment" ? await buildBasket(gift, token, bookActions) : null;
+  const choose = gift.status === "active" ? await buildChoice(gift, token) : null;
   root.replaceChildren(
     h("p", { class: "mx-auto mt-8 max-w-md text-center text-plum-800 sm:mt-0" }, gift.toName ? `A gift for ${gift.toName}. Tap the card to open it.` : "A gift for you. Tap the card to open it."),
     h("div", { class: "mx-auto mt-6 w-full max-w-[28rem] sm:max-w-3xl" }, book.el),
     h("p", { class: "mx-auto mt-4 max-w-md text-center text-sm text-plum-700" }, receiverStatusLine(gift, isoToDmy)),
-    basket?.el ?? (bookActions ? bookSection(bookActions) : ""),
+    choose ?? "",
     aboutJessica(gift));
 }
 

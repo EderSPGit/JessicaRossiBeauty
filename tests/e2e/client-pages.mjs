@@ -269,9 +269,22 @@ try {
   check("the message is shown as text", /^(Happy birthday|Feliz aniversário)/.test(await run(`document.querySelector(".gift-message-text").textContent`)));
   check("it says who wrote the message and that Jessica cannot see it", /This message was written by Ana\. Only Ana and you can read it; Jessica Rossi Beauty cannot see it\./.test(await run(`document.querySelector(".gift-page--right").innerText`)));
   check("a report link goes to Jessica on WhatsApp", /^https:\/\/wa\.me\//.test(await run(`document.querySelector(".gift-page--right a")?.href ?? ""`)));
+  // the day and time she would like (lib/gift-when.js): days in the next two weeks that fall on a given weekday (0 = Sunday)
+  const nextOn = (weekday, atLeast = 3) => { const date = new Date(); date.setUTCDate(date.getUTCDate() + atLeast); while (date.getUTCDay() !== weekday) date.setUTCDate(date.getUTCDate() + 1); return date.toISOString().slice(0, 10); };
+  const dmyOf = (iso) => iso.split("-").reverse().join("/");
+  const typeDay = (label, iso) => run(`(() => { const i = document.querySelector('input[aria-label="${label}"]'); i.value = ${JSON.stringify(iso ? dmyOf(iso) : "")}; i.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+  const whenOf = async () => (await db.doc("giftCards/gxone000001").get()).data().wish?.when ?? [];
+  const waitWhen = async (count) => { for (let waited = 0; waited < 8000; waited += 250) { if ((await whenOf()).length === count) return; await new Promise((r) => setTimeout(r, 250)); } };
+  const timeOptions = (label) => run(`[...document.querySelectorAll('select[aria-label="${label}"] option')].map((o) => o.value).join("|")`);
   const waLinks = () => run(`[...document.querySelectorAll("#gift-root a")].map((a) => decodeURIComponent(a.href)).filter((href) => href.startsWith("https://wa.me/")).join("\\n")`);
   check("the page says what is left and until when, and has About Jessica", /€100 to use · valid until 20\/12\/2031|€100 para usar · válido até 20\/12\/2031/.test(await rootText()) && /About Jessica Rossi Beauty|Sobre a Jessica Rossi Beauty/.test(await rootText()));
   check("booking goes through WhatsApp with a message that names her, the code and the treatment, never Fresha", /Hi Jessica! I'm Maria, and I have a gift card \(code ABCD-2345\) for Brow lamination\./.test(await waLinks()) && !/fresha\.com/.test(await run(`document.getElementById("gift-root").innerHTML`)) && !/Brazilian/.test(await rootText()));
+  check("a card that shows one treatment has the day and time and the Book button in a section of its own", (await run(`!!document.getElementById("book-title") && !!document.querySelector('input[aria-label="Day, first choice"]') && !!document.querySelector('select[aria-label="Time, first choice"]')`)) === true);
+  const tuesday = nextOn(2);
+  await typeDay("Day, first choice", tuesday); await waitWhen(1);
+  check("the day alone is saved on a one-treatment card and goes into the message", (await whenOf())[0]?.date === tuesday && (await whenOf())[0].time === "" && new RegExp(`for Brow lamination\\. I'd like to book it\\. I'd like to come on Tuesday ${dmyOf(tuesday)} \\(any time that day\\)\\. Does that work for you\\?`).test(await waLinks()));
+  await typeDay("Day, first choice", ""); await waitWhen(0);
+  check("clearing the day clears it", (await db.doc("giftCards/gxone000001").get()).data().wish === null);
   await shot("receiver-open");
   check("nothing sticks out sideways", (await run(`document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1`)) === true);
   // an amount card lets her choose her treatments (only a wish: nothing is locked, the balance is what counts)
@@ -311,6 +324,27 @@ try {
   await run(`[...document.querySelectorAll("section[aria-labelledby=basket-title] .gift-chip")].find((b) => /Eyebrow design [+] Hollywood wax/.test(b.textContent)).click()`);
   await waitWish(2);
   check("a popular choice fills the list", (await wishOf()).items.map((i) => i.treatmentId).join() === "eyebrow,hwax");
+  const monday = nextOn(1);
+  await typeDay("Day, first choice", monday);
+  check("a day Jessica is closed is refused with the reason, and no time is offered", /Jessica is closed on Mondays\./.test(await basketText()) && (await timeOptions("Time, first choice")) === "");
+  await typeDay("Day, first choice", tuesday);
+  check("a day she is open offers times that leave room for the visit (75 minutes: the last start is 17:30)", /^\|09:00\|/.test(await timeOptions("Time, first choice")) && (await timeOptions("Time, first choice")).endsWith("|17:30"));
+  await run(`(() => { const s = document.querySelector('select[aria-label="Time, first choice"]'); s.value = "14:00"; s.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+  await waitWhen(1);
+  check("the day and time are saved with the wish", (await whenOf())[0]?.date === tuesday && (await whenOf())[0].time === "14:00" && (await wishOf()).items.length === 2);
+  check("her message asks for that day and time instead of asking which days Jessica has", new RegExp(`I'd like to come on Tuesday ${dmyOf(tuesday)} at 14:00\\. Does that work for you\\?`).test(await waLinks()) && !/Which days and times do you have available/.test(await waLinks()));
+  await run(`[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Add a second choice").click()`);
+  const wednesday = nextOn(3, 4);
+  await typeDay("Day, second choice", wednesday); await waitWhen(2);
+  check("a second choice is saved and goes into the message after the first", (await whenOf())[1]?.date === wednesday && new RegExp(`at 14:00, or Wednesday ${dmyOf(wednesday)} \\(any time that day\\)\\. Does that work`).test(await waLinks()));
+  await shot("receiver-when");
+  await typeDay("Day, second choice", tuesday);
+  check("the same day twice is refused", /same day as your first choice/.test(await basketText()));
+  await run(`[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Remove" && b.getAttribute("aria-label") === "Remove second choice").click()`);
+  await waitWhen(1);
+  check("removing the second choice leaves the first", (await whenOf()).length === 1);
+  await typeDay("Day, first choice", ""); await waitWhen(0);
+  check("clearing the day leaves the treatments", (await wishOf())?.items?.length === 2 && (await whenOf()).length === 0);
   await pick(0, ""); await pick(1, ""); await waitWish(0);
   check("clearing the choice leaves the amount message", (await wishOf()) === null && /with €100 to spend\. I'd like to choose my treatment/.test(await waLinks()));
   // a cancelled card shows only that

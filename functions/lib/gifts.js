@@ -8,7 +8,8 @@
 // The receiver's side (step 3), by the link and no account:
 //   receive(token, who)                    what the receiver may see (names, what it shows, code, balance, end date, the message)
 //   markOpened(token, who)                 the first day she taps "Open your gift card" (the giver sees "Opened on ...")
-//   wish(token, who, treatmentIds)         the treatments she would like (up to 4; only a wish: nothing is locked), or nothing to clear it
+//   wish(token, who, treatmentIds, when)   the treatments she would like (up to 4) and the day and time (up to 2); only a wish: nothing is locked.
+//                                          Nothing in both clears it. A card that shows one treatment takes a day and time only.
 // `who` is the caller's address already turned into a rate-limit key by index.js; a link that is wrong, replaced by a newer one or for
 // a card that does not exist always gets the same answer, so nothing is learnt from the difference.
 //
@@ -20,7 +21,7 @@
 // The link: `<id>.<version>.<signature>`. The signature is an HMAC with a key only the server has, so knowing a code (or a card id)
 // never gives a link. A new link raises the version, and the old link no longer verifies (the receiver page, step 3, checks both).
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { cleanIds, itemFrom, wishItems } from "./gift-basket.js";
+import { cleanIds, itemFrom, wishItems, cleanWhen, wishWhen } from "./gift-basket.js";
 
 export const NAME_MAX = 40;
 export const MESSAGE_MAX = 500;
@@ -90,7 +91,7 @@ const receiverView = (card, message, day) => {
     status, code: card.code, amount: card.amount, balanceCents: card.balanceCents, expiresAt: card.expiresAt, purchaseDate: card.purchaseDate,
     toName: card.toName ?? "", fromName: card.fromName ?? "", shownDate: card.shownDate ?? card.purchaseDate,
     display: card.display ?? { kind: "amount" }, message: message ?? "",
-    wish: wishItems(card.wish).length ? { items: wishItems(card.wish) } : null,
+    wish: wishItems(card.wish).length || wishWhen(card.wish).length ? { items: wishItems(card.wish), when: wishWhen(card.wish) } : null,
     opened: Boolean(card.openedOn),
   };
 };
@@ -132,23 +133,24 @@ export function createGiftHandlers({ db, getKey, today = () => new Date().toISOS
       return { openedOn };
     },
 
-    /** treatmentIds: a list (up to 4) of menu ids, a single id, or nothing to clear it. Anything over the card is paid at the studio. */
-    async wish(token, who, treatmentIds) {
+    /** treatmentIds: a list (up to 4) of menu ids, a single id, or nothing; when: up to 2 { date, time }. Anything over the card is paid at the studio. */
+    async wish(token, who, treatmentIds, when) {
       const snap = await byLink(token, who, "wish");
       const card = snap.data();
       const status = giftStatus({ ...card }, today());
       if (status === "void") throw fail("not-found", NO_LINK);
       if (status !== "active") throw fail("failed-precondition", "This gift card can no longer be used.");
-      if (card.display?.kind === "treatment") throw fail("failed-precondition", "This gift card is for one treatment already.");
       const ids = cleanIds(treatmentIds);
-      if (!ids.length) { await snap.ref.update({ wish: null }); return { wish: null }; }
+      if (ids.length && card.display?.kind === "treatment") throw fail("failed-precondition", "This gift card is for one treatment already.");
+      const days = cleanWhen(when, today());
+      if (!ids.length && !days.length) { await snap.ref.update({ wish: null }); return { wish: null }; }
       const items = [];
       for (const id of ids) {
         const treatment = await db.doc(`treatments/${id}`).get();
         items.push(itemFrom(treatment.exists ? { id: treatment.id, ...treatment.data() } : null));
       }
-      await snap.ref.update({ wish: { items, at: stamp() } });
-      return { wish: { items } };
+      await snap.ref.update({ wish: { items, when: days, at: stamp() } });
+      return { wish: { items, when: days } };
     },
 
     async list(clientId) {

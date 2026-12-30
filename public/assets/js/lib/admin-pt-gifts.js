@@ -1,5 +1,6 @@
 // Portuguese (BR) for the admin tab "Gift cards" (admin/gifts.js, lib/gift-cards.js messages, and the History lines it writes).
 // "English text": "Texto em português". Names, codes and notes typed by people are never translated.
+import { WEEKDAY_PT } from "./weekdays-pt.js";
 const one = (n, singular, plural) => (Number(n) === 1 ? singular : plural);
 
 export const EXACT_GIFTS = {
@@ -52,6 +53,7 @@ export const EXACT_GIFTS = {
   "Bought by": "Comprado por",
   "Given from and to": "De quem e para quem",
   "The receiver would like": "A pessoa que recebe gostaria de",
+  "Preferred day and time": "Dia e horário preferidos",
   "The gift card covers all of it.": "O vale-presente cobre tudo.",
   "Shown on the card as": "Mostrado no cartão como",
   "Private message": "Mensagem privada",
@@ -115,6 +117,8 @@ const day = "(\\d{2}\\/\\d{2}\\/\\d{4})";
 const rx = (source) => new RegExp(`^${source}$`);
 
 export const PATTERNS_GIFTS = [
+  [rx(`(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday) ${day} at (\\d{2}:\\d{2})`), ([name, date, time]) => `${WEEKDAY_PT[name]} ${date} às ${time}`],
+  [rx(`(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday) ${day} \\(any time that day\\)`), ([name, date]) => `${WEEKDAY_PT[name]} ${date} (qualquer horário nesse dia)`],
   [rx("(Active|Used up|Ended or cancelled|All) \\((\\d+)\\)"), ([label, n], tr) => `${tr(label)} (${n})`],
   [rx(`(\\d+) active, ${eur} still to be used\\.`), ([n, money]) => `${n} ${one(n, "ativo", "ativos")}, ${money} ainda por usar.`],
   [rx(`· bought ${day}`), "· comprado em $1"],

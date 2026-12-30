@@ -1,5 +1,7 @@
 // Portuguese (BR) for My card > Gift cards (the giver's side): the section in card.html, components/gift-card-book.js and the
 // words the gift functions send back. Merged in site-translate.js. English is the source; a text with no entry stays English.
+import { ON_WEEKDAY_PT, EVERY_WEEKDAY_PT } from "./weekdays-pt.js";
+
 export const EXACT_GIFT = {
   "After you have paid, Jessica gives you access to My card on this website: she sends you a one-time code on WhatsApp and you choose your own password. There you open your gift card, write a private message and send the link to the person you are giving it to.": "Depois que você pagar, a Jessica te dá acesso ao Meu cartão neste site: ela envia um código de uso único pelo WhatsApp e você escolhe a sua própria senha. Lá você abre o seu vale-presente, escreve uma mensagem privada e envia o link para a pessoa que vai ganhar.",
   "Bought a gift card?": "Comprou um vale-presente?",
@@ -131,9 +133,35 @@ export const EXACT_GIFT = {
   "Your gift card covers all of it.": "O seu vale-presente cobre tudo.",
   "The price of that treatment varies, so please ask Jessica about it.": "O preço desse tratamento varia, então pergunte à Jessica.",
   "You can choose up to 4 treatments.": "Você pode escolher até 4 tratamentos.",
+  "Day and time you would like": "Dia e horário que você gostaria",
+  "Optional. Choose the day and time you would like to come. This is only a request: Jessica replies to confirm it or to suggest another time.": "Opcional. Escolha o dia e o horário em que você gostaria de vir. É só um pedido: a Jessica responde para confirmar ou para sugerir outro horário.",
+  "First choice": "Primeira opção",
+  "Second choice": "Segunda opção",
+  "Add a second choice": "Adicionar uma segunda opção",
+  "Remove second choice": "Remover a segunda opção",
+  "Any time that day": "Qualquer horário nesse dia",
+  "Day, first choice": "Dia, primeira opção",
+  "Day, second choice": "Dia, segunda opção",
+  "Time, first choice": "Horário, primeira opção",
+  "Time, second choice": "Horário, segunda opção",
+  "Write the day as dd/mm/yyyy.": "Escreva o dia como dd/mm/aaaa.",
+  "That day has passed.": "Esse dia já passou.",
+  "Please choose a day within the next year.": "Escolha um dia dentro do próximo ano.",
+  "Jessica is on holiday on that day.": "A Jessica está de férias nesse dia.",
+  "That is the same day as your first choice.": "É o mesmo dia da sua primeira opção.",
+  "There are no more times today. Please choose another day.": "Não há mais horários hoje. Escolha outro dia.",
 };
 
+// "Tuesday 12/01/2027 at 14:00, or Wednesday 13/01/2027 (any time that day)" -> "na terça-feira 12/01/2027 às 14:00 ou na quarta-feira 13/01/2027 (qualquer horário nesse dia)"
+const whenPt = (list) => list.split(", or ").map((entry) => {
+  const m = /^(\w+) (\d{2}\/\d{2}\/\d{4})(?: at (\d{2}:\d{2})| \(any time that day\))$/.exec(entry);
+  return m ? `${ON_WEEKDAY_PT[m[1]] ?? m[1]} ${m[2]}${m[3] ? ` às ${m[3]}` : " (qualquer horário nesse dia)"}` : entry;
+}).join(" ou ");
+const askPt = (when) => (when ? `Gostaria de vir ${whenPt(when)}. Isso funciona para você?` : "Quais dias e horários você tem disponíveis esta semana?");
+
 export const PATTERNS_GIFT = [
+  [/^Jessica is closed on (\w+)s\.$/, ([day]) => `A Jessica não abre ${EVERY_WEEKDAY_PT[day] ?? day}.`],
+  [/^Your treatments take ([\dhmin ]+), which is longer than Jessica is open in one stretch that day\.$/, ([time]) => `Os seus tratamentos levam ${time}, mais do que a Jessica fica aberta de uma vez nesse dia.`],
   [/^Want to add more\? Anything over (€[\d.,]+) you pay at the studio\.$/, ([left]) => `Quer adicionar mais? O que passar de ${left} você paga no estúdio.`],
   [/^Treatment (\d)$/, ([n]) => `Tratamento ${n}`],
   [/^Remove treatment (\d)$/, ([n]) => `Remover tratamento ${n}`],
@@ -144,11 +172,11 @@ export const PATTERNS_GIFT = [
   [/^Your gift card covers all of it\. (€[\d.,]+) stays on your card for next time\.$/, ([left]) => `O seu vale-presente cobre tudo. Ficam ${left} no seu vale para a próxima vez.`],
   [/^You pay for this one at the studio \((€[\d.,]+)\)\.$/, ([price]) => `Você paga este no estúdio (${price}).`],
   [/^You pay (€[\d.,]+) of this one at the studio\.$/, ([extra]) => `Você paga ${extra} deste no estúdio.`],
-  [/^Hi Jessica! (?:I'm (.+), and )?I have a gift card \(code ([A-Z0-9-]+)\)\. I'd like to book: (.+?)\.(?: That is ([\dhmin ]+) in total\.)? The total is (€[\d.,]+)(?:, covered by my gift card|: my gift card covers (€[\d.,]+) and I will pay the extra (€[\d.,]+) at the studio)\. Which days and times do you have available this week\?$/,
-    ([name, code, list, time, total, covered, extra], tr) => `Oi, Jessica! ${name ? `Eu sou ${name} e tenho` : "Tenho"} um vale-presente (código ${code}). Gostaria de agendar: ${list.split(" + ").map((entry) => { const m = /^(.+?)( \([\dhmin ]+\))?$/.exec(entry); return `${tr(m[1])}${m[2] ?? ""}`; }).join(" + ")}.${time ? ` Isso dá ${time} no total.` : ""} O total é ${total}${extra ? `: o meu vale-presente cobre ${covered} e vou pagar os ${extra} a mais no estúdio` : ", coberto pelo meu vale-presente"}. Quais dias e horários você tem disponíveis esta semana?`],
+  [/^Hi Jessica! (?:I'm (.+), and )?I have a gift card \(code ([A-Z0-9-]+)\)\. I'd like to book: (.+?)\.(?: That is ([\dhmin ]+) in total\.)? The total is (€[\d.,]+)(?:, covered by my gift card|: my gift card covers (€[\d.,]+) and I will pay the extra (€[\d.,]+) at the studio)\. (?:Which days and times do you have available this week\?|I'd like to come on (.+?)\. Does that work for you\?)$/,
+    ([name, code, list, time, total, covered, extra, when], tr) => `Oi, Jessica! ${name ? `Eu sou ${name} e tenho` : "Tenho"} um vale-presente (código ${code}). Gostaria de agendar: ${list.split(" + ").map((entry) => { const m = /^(.+?)( \([\dhmin ]+\))?$/.exec(entry); return `${tr(m[1])}${m[2] ?? ""}`; }).join(" + ")}.${time ? ` Isso dá ${time} no total.` : ""} O total é ${total}${extra ? `: o meu vale-presente cobre ${covered} e vou pagar os ${extra} a mais no estúdio` : ", coberto pelo meu vale-presente"}. ${askPt(when)}`],
   [/^This message was written by (.+)\. Only \1 and you can read it; Jessica Rossi Beauty cannot see it\.$/, ([name]) => `Esta mensagem foi escrita por ${name}. Só ${name} e você podem lê-la; a Jessica Rossi Beauty não consegue vê-la.`],
-  [/^Hi Jessica! (?:I'm (.+), and )?I have a gift card \(code ([A-Z0-9-]+)\) for (.+)\. I'd like to book it\. Which days and times do you have available this week\?$/, ([name, code, title], tr) => `Oi, Jessica! ${name ? `Eu sou ${name} e tenho` : "Tenho"} um vale-presente (código ${code}) para ${tr(title)}. Gostaria de agendar. Quais dias e horários você tem disponíveis esta semana?`],
-  [/^Hi Jessica! (?:I'm (.+), and )?I have a gift card \(code ([A-Z0-9-]+)\) with (€[\d.,]+) to spend\. I'd like to choose my treatment and book a day and time\. Which days do you have available this week\?$/, ([name, code, amount]) => `Oi, Jessica! ${name ? `Eu sou ${name} e tenho` : "Tenho"} um vale-presente (código ${code}) com ${amount} para usar. Gostaria de escolher o meu tratamento e agendar um dia e um horário. Quais dias você tem disponíveis esta semana?`],
+  [/^Hi Jessica! (?:I'm (.+), and )?I have a gift card \(code ([A-Z0-9-]+)\) for (.+)\. I'd like to book it\. (?:Which days and times do you have available this week\?|I'd like to come on (.+?)\. Does that work for you\?)$/, ([name, code, title, when], tr) => `Oi, Jessica! ${name ? `Eu sou ${name} e tenho` : "Tenho"} um vale-presente (código ${code}) para ${tr(title)}. Gostaria de agendar. ${askPt(when)}`],
+  [/^Hi Jessica! (?:I'm (.+), and )?I have a gift card \(code ([A-Z0-9-]+)\) with (€[\d.,]+) to spend\. I'd like to choose my treatment and book a day and time\. (?:Which days do you have available this week\?|I'd like to come on (.+?)\. Does that work for you\?)$/, ([name, code, amount, when]) => `Oi, Jessica! ${name ? `Eu sou ${name} e tenho` : "Tenho"} um vale-presente (código ${code}) com ${amount} para usar. Gostaria de escolher o meu tratamento e agendar um dia e um horário. ${when ? askPt(when) : "Quais dias você tem disponíveis esta semana?"}`],
   [/^Hi Jessica! I received a gift card \(code ([A-Z0-9-]+)\) with a message I would like to report\.$/, ([code]) => `Oi, Jessica! Recebi um vale-presente (código ${code}) com uma mensagem que gostaria de denunciar.`],
   [/^A treatment worth (€[\d.,]+)\.$/, ([price]) => `Um tratamento no valor de ${price}.`],
   [/^A gift for (.+)\. Tap the card to open it\.$/, ([name]) => `Um presente para ${name}. Toque no cartão para abrir.`],
