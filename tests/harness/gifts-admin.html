@@ -220,7 +220,27 @@ if (hash === "selftest") {
     clickText("‹ All gift cards"); await wait(80);
     $("[data-new-card]").click(); await wait(80);
     typeInto($('input[aria-label="Who bought it"]'), "bia"); await wait(60); $("button[data-buyer]").click(); await wait(60);
-    await check("a buyer without My card is told she needs it", () => /does not have My card on the website yet/.test(text()));
+    await check("a buyer without My card is told they need it", () => /do not have My card on the website yet/.test(text()));
+    clickText("Change"); await wait(60);
+    // --- a person who is not in the list at all
+    typeInto($('input[aria-label="Who bought it"]'), "Zed Newman"); await wait(60);
+    await check("nobody found points to Add a new person", () => /Nobody found/.test(text()) && /Add a new person/.test(text()));
+    clickText("Add a new person"); await wait(60);
+    await check("the box opens with the name from the search, and asks for a mobile number", () => $("#gc-new-name").value === "Zed Newman" && !$("#gc-new-phone").value && /Mobile number/.test(text()) && /code on WhatsApp/.test(text()));
+    $("[data-add-person-save]").click(); await wait(60);
+    await check("a missing number is refused in words", () => /Write a mobile number/.test(text()) && !store.data.clients.some((c) => c.name === "Zed Newman"));
+    typeInto($("#gc-new-phone"), "01 234 5678"); $("[data-add-person-save]").click(); await wait(60);
+    await check("a landline is refused", () => /landline/.test(text()) && !store.data.clients.some((c) => c.name === "Zed Newman"));
+    typeInto($("#gc-new-phone"), "087 000 1234"); $("[data-add-person-save]").click(); await wait(150);
+    const zed = store.data.clients.find((c) => c.name === "Zed Newman");
+    await check("a contact is made with the number in international form, and chosen", () => zed && zed.status === "contact" && zed.phones[0] === "+353870001234" && /Zed Newman/.test(text()) && !!$("#gc-new-name").closest("[hidden]"));
+    await check("the new person is told they need My card", () => /do not have My card on the website yet/.test(text()));
+    await check("the History has a line about the new contact", () => store.data.activity.some((a) => /New contact added when making a gift card: Zed Newman/.test(a.text)));
+    clickText("Change"); await wait(60);
+    typeInto($('input[aria-label="Who bought it"]'), "x"); await wait(30);
+    clickText("Add a new person"); await wait(60);
+    typeInto($("#gc-new-name"), "Another Name"); typeInto($("#gc-new-phone"), "+353 87 000 1234"); $("[data-add-person-save]").click(); await wait(150);
+    await check("a number someone already has chooses that person instead of making a second record", () => store.data.clients.filter((c) => c.phones?.[0] === "+353870001234").length === 1 && /Zed Newman/.test(text()));
     clickText("Change"); await wait(60);
     await check("Change lets her pick someone else", () => !!$('input[aria-label="Who bought it"]') && !$('input[aria-label="Who bought it"]').hidden);
   } catch (error) {

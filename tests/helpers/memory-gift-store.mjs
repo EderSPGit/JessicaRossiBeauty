@@ -21,6 +21,12 @@ export function createMemoryGiftStore({ cards = [], clients = [], access = [], t
     data,
     listen(onChange) { listeners.add(onChange); queueMicrotask(emit); return () => listeners.delete(onChange); },
     async logActivity(type, text) { data.activity.unshift({ type, text, createdAt: new Date() }); },
+    async addPerson({ name, phones, freshaNames }) {
+      const person = { id: `p${String(++counter).padStart(3, "0")}`, name, freshaNames, phones, status: "contact", note: "Added when making a gift card.", createdAt: new Date(), updatedAt: new Date() };
+      data.clients.push(person);
+      emit();
+      return structuredClone(person);
+    },
     async createCard({ buyer, amount, purchaseDate, paidWith, note }) {
       let code = makeCode();
       while (data.codes.has(code)) code = makeCode();

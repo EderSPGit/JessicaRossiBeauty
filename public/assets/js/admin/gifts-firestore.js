@@ -48,6 +48,14 @@ export function createGiftStore({ db }) {
       await setDoc(doc(collection(db, "activity")), { type, text: String(text).slice(0, 600), createdAt: serverTimestamp() });
     },
 
+    /** A buyer who is not a client yet: a "contact" (a name and a mobile number), like Fresha's. Returns the new record. */
+    async addPerson({ name, phones, freshaNames }) {
+      const ref = doc(collection(db, "clients"));
+      const person = { name, freshaNames, phones, status: "contact", note: "Added when making a gift card." };
+      await setDoc(ref, { ...person, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+      return { ...person, id: ref.id };
+    },
+
     /** Makes a card: picks a code nobody has, reserves it and saves the card in one step. Returns { id, code }. */
     async createCard({ buyer, amount, purchaseDate, paidWith, note }) {
       const ref = doc(collection(db, "giftCards"));

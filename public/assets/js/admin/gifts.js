@@ -12,6 +12,7 @@ import { createInfoTip } from "../components/info-tip.js";
 import { createDateField } from "../components/date-field.js";
 import { searchWords, matchesWords } from "../lib/search.js";
 import { formatPhone, whatsappChatLink } from "../lib/loyalty-clients.js";
+import { planNewPerson, prefillFromSearch } from "../lib/gift-buyer.js";
 import {
   MIN_AMOUNT, PAID_WITH, EXPIRY_YEARS, REFUND_THRESHOLD_CENTS, cardStatus, spentCents, refundedCents, checkNewCard, expiryFor, euroToCents, fmtEuro, matchesCard,
   canRefund, mustRefund, validCode, formatCode,
@@ -35,6 +36,11 @@ function withLog(store) {
   const who = (card) => `${formatCode(card.code)} (${card.buyerName})`;
   return {
     ...store,
+    async addPerson(person) {
+      const made = await store.addPerson(person);
+      await log(`New contact added when making a gift card: ${person.name}.`);
+      return made;
+    },
     async createCard(args) {
       const made = await store.createCard(args);
       await log(`Gift card ${formatCode(made.code)} made for ${args.buyer.name}: ${fmtEuro(args.amount * 100)}, ${PAID_LOG[args.paidWith]}, valid until ${fmtDate(expiryFor(args.purchaseDate))}.`);
@@ -209,6 +215,35 @@ function createNewView(ctx) {
   const search = h("input", { class: "field", type: "search", autocomplete: "off", placeholder: "Search by name or phone number", "aria-label": "Who bought it", onInput: (event) => { query = event.target.value; renderBuyer(); } });
   const results = h("div", { class: "mt-2 divide-y divide-blush-200 overflow-hidden rounded-2xl border border-blush-300", hidden: true });
   const chosen = h("div", { class: "rounded-2xl border border-plum-300 bg-blush-50 p-4", hidden: true });
+  // A buyer who is not in the list (someone buying for his wife, say): a name and a mobile number make a contact, chosen at once.
+  const newName = h("input", { class: "field", id: "gc-new-name", maxlength: "120", autocomplete: "off", "aria-label": "Name of the new person" });
+  const newPhone = h("input", { class: "field", id: "gc-new-phone", type: "tel", inputmode: "tel", autocomplete: "off", placeholder: "085 123 4567", "aria-label": "Mobile number of the new person" });
+  const newError = errorBox();
+  const newAdd = h("button", { type: "button", class: "btn btn-primary w-full sm:w-auto", "data-add-person-save": "" }, "Add and choose");
+  const newBox = h("div", { class: "mt-3 rounded-2xl border border-plum-300 bg-blush-50 p-4", hidden: true },
+    h("p", { class: "font-medium text-plum-900" }, "A new person"),
+    h("p", { class: "mt-1 text-sm text-plum-700" }, "This makes a contact: a name and a number, not a loyalty client. The mobile number is needed because it is how they get a code on WhatsApp to open My card, write the message and send the link."),
+    h("div", { class: "mt-3 grid gap-3 sm:grid-cols-2" },
+      h("div", {}, h("label", { class: "label", for: "gc-new-name" }, "Name"), newName),
+      h("div", {}, h("label", { class: "label", for: "gc-new-phone" }, "Mobile number"), newPhone)),
+    newError,
+    h("div", { class: "mt-3 flex flex-col gap-2 sm:flex-row" }, newAdd, h("button", { type: "button", class: "btn btn-ghost w-full sm:w-auto", onClick: () => { newBox.hidden = true; showError(newError, ""); } }, "Cancel")));
+  const addPersonLine = h("p", { class: "mt-2 text-sm text-plum-700" }, "Not in the list? ", smallButton("Add a new person", () => {
+    const fill = prefillFromSearch(query);
+    newName.value = fill.name; newPhone.value = fill.phone;
+    showError(newError, "");
+    newBox.hidden = false;
+    (fill.name ? newPhone : newName).focus();
+  }));
+  newAdd.addEventListener("click", async () => {
+    const plan = planNewPerson({ name: newName.value, phone: newPhone.value }, state.clients);
+    if (plan.problem) return showError(newError, plan.problem);
+    if (plan.existing) { buyer = plan.existing; newBox.hidden = true; ctx.toast(`${plan.existing.name} already has this number, so they were chosen.`); renderBuyer(); refresh(); return; }
+    showError(newError, "");
+    let made = null;
+    const ok = await ctx.busy(newAdd, "Adding…", async () => { made = await ctx.store.addPerson(plan.person); });
+    if (ok && made) { buyer = made; newBox.hidden = true; query = ""; search.value = ""; ctx.toast(`${made.name} was added as a contact.`); renderBuyer(); refresh(); }
+  });
   const amountInput = h("input", { class: "field !w-32", id: "gc-amount", inputmode: "numeric", autocomplete: "off", maxlength: "4", "aria-label": "Amount paid in euros", onInput: (event) => { amount = event.target.value.replace(/\D/g, ""); event.target.value = amount; refresh(); } });
   const presets = h("div", { class: "mt-2 flex flex-wrap gap-1.5" }, PRESETS.map((value) => h("button", {
     type: "button", class: "rounded-full border border-plum-300 px-3.5 py-1.5 text-sm text-plum-800 transition hover:bg-plum-100 aria-pressed:border-plum-700 aria-pressed:bg-plum-700 aria-pressed:text-blush-50",
@@ -224,13 +259,15 @@ function createNewView(ctx) {
   function renderBuyer() {
     chosen.hidden = !buyer;
     search.hidden = Boolean(buyer);
+    addPersonLine.hidden = Boolean(buyer);
+    if (buyer) newBox.hidden = true;
     if (buyer) {
       const access = state.accessById.get(buyer.id);
       chosen.replaceChildren(...[
         h("div", { class: "flex flex-wrap items-start justify-between gap-2" },
           h("div", {}, h("p", { class: "font-medium text-plum-900", "data-no-translate": "" }, buyer.name), h("p", { class: "text-sm text-plum-700", "data-no-translate": "" }, buyer.phones?.[0] ? formatPhone(buyer.phones[0]) : "")),
           smallButton("Change", () => { buyer = null; query = ""; search.value = ""; renderBuyer(); refresh(); })),
-        access?.state === "active" ? null : h("p", { class: "mt-2 text-sm text-plum-700" }, "She does not have My card on the website yet. She needs it to open the gift card and write the message. Give her access from her client page."),
+        access?.state === "active" ? null : h("p", { class: "mt-2 text-sm text-plum-700" }, "They do not have My card on the website yet. They need it to open the gift card, write the message and send the link. After you make the gift card, give them access from their client page (Loyalty tab, Clients): a one-time code that you send on WhatsApp."),
       ].filter(Boolean));
       results.hidden = true;
       return;
@@ -244,7 +281,7 @@ function createNewView(ctx) {
     results.replaceChildren(...(found.length ? found.map((client) => h("button", {
       type: "button", "data-buyer": client.id, class: "flex w-full items-center justify-between gap-3 bg-white px-4 py-3 text-left hover:bg-blush-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-plum-600",
       onClick: () => { buyer = client; renderBuyer(); refresh(); },
-    }, h("span", { class: "font-medium text-plum-900", "data-no-translate": "" }, client.name), h("span", { class: "text-sm text-plum-700", "data-no-translate": "" }, client.phones?.[0] ? formatPhone(client.phones[0]) : ""))) : [h("p", { class: "bg-white px-4 py-3 text-sm text-plum-700" }, state.ready ? "Nobody found. Add her on the Loyalty tab first (Clients > Add a client), then come back." : "Loading…")]));
+    }, h("span", { class: "font-medium text-plum-900", "data-no-translate": "" }, client.name), h("span", { class: "text-sm text-plum-700", "data-no-translate": "" }, client.phones?.[0] ? formatPhone(client.phones[0]) : ""))) : [h("p", { class: "bg-white px-4 py-3 text-sm text-plum-700" }, state.ready ? "Nobody found. If it is a new person, use \"Add a new person\" below." : "Loading…")]));
   }
 
   const values = () => ({ buyerClientId: buyer?.id ?? "", amount: amount === "" ? NaN : Number(amount), purchaseDate: date.getValue(), today: ctx.todayIso() });
@@ -269,7 +306,7 @@ function createNewView(ctx) {
 
   const el = h("div", {}, back(ctx), panel(
     heading("New gift card", null, `Make the card after the payment has arrived. The amount is what was paid, in whole euros, from €${MIN_AMOUNT}. Nothing can be changed to a smaller amount later. The code is made for you.`),
-    h("div", { class: "mt-5" }, h("p", { class: "label" }, "Who bought it?"), search, results, chosen),
+    h("div", { class: "mt-5" }, h("p", { class: "label" }, "Who bought it?"), search, results, chosen, addPersonLine, newBox),
     h("div", { class: "mt-5" }, h("label", { class: "label", for: "gc-amount" }, "Amount paid (€)"), amountInput, presets),
     h("div", { class: "mt-5 grid gap-5 sm:grid-cols-2" },
       h("div", {}, h("label", { class: "label", for: "gc-paid" }, "How was it paid?"), paidWith),
@@ -358,7 +395,7 @@ function createCardView(ctx, cardId, { fresh = false } = {}) {
           const button = event.currentTarget;
           try { await navigator.clipboard.writeText(formatCode(c.code)); const before = button.textContent; button.textContent = "Copied"; setTimeout(() => { button.textContent = before; }, 1500); } catch { ctx.toast("Could not copy. Select the code and copy it.", "error"); }
         }))),
-      showFresh ? h("p", { class: "mt-4 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-900", role: "status" }, `Gift card made. Tell ${c.buyerName.split(" ")[0]} that it is waiting in My card on the website. The code above is what you look for at the appointment.`) : null,
+      showFresh ? h("p", { class: "mt-4 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-900", role: "status" }, `Gift card made. Tell ${c.buyerName.split(" ")[0]} that it is waiting in My card on the website.${state.accessById.get(c.buyerClientId)?.state === "active" ? "" : " They do not have My card yet: give them access first, from their client page (Loyalty tab, Clients), by sending the one-time code on WhatsApp."} The code above is what you look for at the appointment.`) : null,
     ].filter(Boolean));
   }
 

@@ -130,6 +130,7 @@ async function showGifts({ silent = false } = {}) {
     }));
     $("gift-list").replaceChildren(...giftBooks.map((book) => book.el));
   } catch (error) {
+    console.warn("Gift cards could not be loaded:", error?.code ?? error);
     if (!silent) $("gifts-section").hidden = true; // her loyalty card matters more: it is shown without the gift cards
   } finally {
     loadingGifts = false;
