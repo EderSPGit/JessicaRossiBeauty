@@ -162,7 +162,7 @@ try {
   // 4b. A gift card she bought: closed on My card, opens, she fills it in, saves, comes back and finds it; a new link replaces the old one.
   await db.doc("treatments/brows").set({ categoryId: "c", title: "Brow lamination", description: "", price: "€45" });
   await db.doc("treatments/facial").set({ categoryId: "c", title: "Deluxe facial", description: "", price: "€150" });
-  await db.doc("giftCards/gx1").set({ code: "ABCD-2345", buyerClientId: "c1", amount: 100, balanceCents: 10000, status: "active", purchaseDate: "2026-12-20", expiresAt: "2031-12-20", uses: [], paidWith: "studio" });
+  await db.doc("giftCards/gxone000001").set({ code: "ABCD-2345", buyerClientId: "c1", amount: 100, balanceCents: 10000, status: "active", purchaseDate: "2026-12-20", expiresAt: "2031-12-20", uses: [], paidWith: "studio" });
   await go(`${base}/card`);
   await until(`!document.getElementById("gifts-section").hidden && document.querySelectorAll(".gift-item").length === 1`, "the gift card is on My card");
   check("her gift card is listed with its code, amount and end date", /Gift card ABCD-2345/.test(await run(`document.querySelector(".gift-item").innerText`)) && /€100 · valid until 20\/12\/2031/.test(await run(`document.querySelector(".gift-item").innerText`)));
@@ -211,29 +211,75 @@ try {
     await run(`document.querySelector(".gift-arrow--prev").click()`);
   }
   check("the treatment choice offers what fits the card and nothing dearer", (await run(`[...document.querySelectorAll(".gift-item select option")].map((o) => o.textContent).join("|")`)) === "Let them choose (up to €100)|Brow lamination (€45)");
-  await type("gift-gx1-from", "Ana"); await type("gift-gx1-to", "Maria");
+  await type("gift-gxone000001-from", "Ana"); await type("gift-gxone000001-to", "Maria");
   await run(`(() => { const s = document.querySelector(".gift-item select"); s.value = "brows"; s.dispatchEvent(new Event("change", { bubbles: true })); })()`);
-  await type("gift-gx1-date", "25/12/2026");
+  await type("gift-gxone000001-date", "25/12/2026");
   await run(`document.querySelector('[data-view="message"]').click()`);
   await run(`document.querySelector(".gift-chip").click()`);
   check("tapping an idea puts it in the message", /Happy birthday|Feliz aniversário/.test(await run(`document.querySelector(".gift-text").value`)));
   await shot("gift-message");
   await run(`document.querySelectorAll(".gift-item .btn-primary")[0].click()`);
   await until(`/Saved\.|Salvo\./.test(document.querySelector(".gift-item [role=status]").textContent)`, "saved");
-  const saved = (await db.doc("giftCards/gx1").get()).data();
+  const saved = (await db.doc("giftCards/gxone000001").get()).data();
   check("her names, date and choice are saved on the card", saved.toName === "Maria" && saved.fromName === "Ana" && saved.shownDate === "2026-12-25" && saved.display.kind === "treatment" && saved.display.priceCents === 4500 && saved.messageWritten === true);
-  check("the message is in the private place, not on the card", (await db.doc("giftMessages/gx1").get()).data().text.match(/^(Happy birthday|Feliz aniversário)/) && !JSON.stringify(saved).includes("Happy birthday"));
+  check("the message is in the private place, not on the card", (await db.doc("giftMessages/gxone000001").get()).data().text.match(/^(Happy birthday|Feliz aniversário)/) && !JSON.stringify(saved).includes("Happy birthday"));
   await go(`${base}/card`);
   await until(`document.querySelectorAll(".gift-item").length === 1`, "the gift card again");
-  check("coming back, the message and names are there", /^(Happy birthday|Feliz aniversário)/.test(await run(`document.querySelector(".gift-text").value`)) && (await run(`document.getElementById("gift-gx1-to").value`)) === "Maria" && (await run(`document.querySelector(".gift-item select").value`)) === "brows" && (await run(`document.getElementById("gift-gx1-date").value`)) === "25/12/2026");
-  const oldLink = await run(`document.getElementById("gift-gx1-link").value`);
-  check("the link points at the gift page on this site", oldLink.startsWith(`${base}/gift?c=gx1.1.`));
+  check("coming back, the message and names are there", /^(Happy birthday|Feliz aniversário)/.test(await run(`document.querySelector(".gift-text").value`)) && (await run(`document.getElementById("gift-gxone000001-to").value`)) === "Maria" && (await run(`document.querySelector(".gift-item select").value`)) === "brows" && (await run(`document.getElementById("gift-gxone000001-date").value`)) === "25/12/2026");
+  const oldLink = await run(`document.getElementById("gift-gxone000001-link").value`);
+  check("the link points at the gift page on this site", oldLink.startsWith(`${base}/gift?c=gxone000001.1.`));
   await run(`document.querySelectorAll(".gift-item .rounded-2xl button")[1].click()`);
   await until(`document.querySelector("dialog[open]")`, "the question");
   await run(`document.querySelector("dialog[open] button.bg-red-700").click()`);
-  await until(`document.getElementById("gift-gx1-link").value.includes("gx1.2.")`, "a new link");
-  check("a new link replaces the old one", (await db.doc("giftCards/gx1").get()).data().linkVersion === 2 && (await run(`document.getElementById("gift-gx1-link").value`)) !== oldLink);
+  await until(`document.getElementById("gift-gxone000001-link").value.includes("gxone000001.2.")`, "a new link");
+  check("a new link replaces the old one", (await db.doc("giftCards/gxone000001").get()).data().linkVersion === 2 && (await run(`document.getElementById("gift-gxone000001-link").value`)) !== oldLink);
   await shot("gift-newlink");
+
+  // 4c. The person who gets the card opens the link: no sign-in. The link that was replaced no longer works.
+  const newLink = await run(`document.getElementById("gift-gxone000001-link").value`);
+  const rootText = () => run(`document.getElementById("gift-root").innerText`);
+  const answered = () => until(`!/One moment|Só um instante/.test(document.getElementById("gift-root").innerText)`, "the gift page answers");
+  await go(oldLink); await answered();
+  check("the link that was replaced says it does not work", /This link does not work|Este link não funciona/.test(await rootText()));
+  await go(`${base}/gift?c=nonsense`); await answered();
+  check("a made-up link says the very same", /This link does not work|Este link não funciona/.test(await rootText()));
+  await go(`${base}/gift`); await answered();
+  check("no link says the same too", /This link does not work|Este link não funciona/.test(await rootText()));
+  await go(newLink);
+  await until(`document.querySelector(".gift-stage")`, "the receiver's card");
+  check("the receiver's card starts closed and is not counted as opened by just loading the page", (await run(`document.querySelector(".gift-stage").dataset.view`)) === "closed" && (await db.doc("giftCards/gxone000001").get()).data().openedOn === undefined);
+  await shot("receiver-closed");
+  await run(`document.querySelector(".gift-cover-button").click()`);
+  await until(`document.querySelector(".gift-stage").dataset.view === "details"`, "the receiver opens the card");
+  for (let waited = 0; waited < 8000 && !(await db.doc("giftCards/gxone000001").get()).data().openedOn; waited += 250) await new Promise((r) => setTimeout(r, 250));
+  check("tapping Open remembers the first day", /^\d{4}-\d{2}-\d{2}$/.test((await db.doc("giftCards/gxone000001").get()).data().openedOn ?? ""));
+  await new Promise((r) => setTimeout(r, 1300));
+  const seenLeft = await run(`document.querySelector(".gift-page--left").innerText`);
+  check("the receiver sees who it is from and to, the treatment, the date and the code", /Ana/.test(seenLeft) && /Maria/.test(seenLeft) && /Brow lamination/.test(seenLeft) && /25\/12\/2026/.test(seenLeft) && /ABCD-2345/.test(seenLeft));
+  check("the receiver can only read: no boxes to write in, no link to send", (await run(`document.querySelectorAll(".gift-page input, .gift-page textarea, .gift-page select").length`)) === 0 && !/The link to send|O link para enviar/.test(await rootText()));
+  check("the message is shown as text", /^(Happy birthday|Feliz aniversário)/.test(await run(`document.querySelector(".gift-message-text").textContent`)));
+  check("a report link goes to Jessica on WhatsApp", /^https:\/\/wa\.me\//.test(await run(`document.querySelector(".gift-page--right a")?.href ?? ""`)));
+  check("the page says what is left and until when, and has Book and About", /€100 to use · valid until 20\/12\/2031|€100 para usar · válido até 20\/12\/2031/.test(await rootText()) && /About Jessica Rossi Beauty|Sobre a Jessica Rossi Beauty/.test(await rootText()) && /fresha\.com/.test(await run(`[...document.querySelectorAll("#gift-root a")].map((a) => a.href).join(" ")`)));
+  await shot("receiver-open");
+  check("nothing sticks out sideways", (await run(`document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1`)) === true);
+  // an amount card lets her wish for a treatment (only a wish)
+  await db.doc("giftCards/gxone000001").update({ display: { kind: "amount" } });
+  await go(newLink);
+  await until(`document.querySelector(".gift-stage")`, "the amount card");
+  await run(`document.querySelector(".gift-cover-button").click()`);
+  await until(`document.getElementById("gift-ABCD-2345-wish")`, "the wish box");
+  check("the wish list offers what fits and nothing dearer", (await run(`[...document.querySelectorAll("#gift-ABCD-2345-wish option")].map((o) => o.textContent).join("|")`)) === "Choose a treatment (up to €100)|Brow lamination (€45)");
+  await run(`(() => { const s = document.getElementById("gift-ABCD-2345-wish"); s.value = "brows"; s.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+  await until(`/Thank you|Obrigada/.test(document.querySelector(".gift-item [role=status]").textContent)`, "the wish is saved");
+  check("her wish is saved on the card, with the title and price from the menu", (await db.doc("giftCards/gxone000001").get()).data().wish?.treatmentId === "brows" && (await db.doc("giftCards/gxone000001").get()).data().wish.priceCents === 4500);
+  await run(`(() => { const s = document.getElementById("gift-ABCD-2345-wish"); s.value = ""; s.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+  await until(`/cleared|removida/.test(document.querySelector(".gift-item [role=status]").textContent)`, "the wish is cleared");
+  check("she can clear her wish", (await db.doc("giftCards/gxone000001").get()).data().wish === null);
+  // a cancelled card shows only that
+  await db.doc("giftCards/gxone000001").update({ status: "void" });
+  await go(newLink); await answered();
+  check("a cancelled card says so and shows nothing else", /was cancelled|foi cancelado/.test(await rootText()) && !/Maria|Ana/.test(await rootText()));
+  await db.doc("giftCards/gxone000001").update({ status: "active" });
 
   // 5. Jessica switches the access off: My card closes at the next visit.
   await callable("switchAccessOff", { clientId: "c1" }, adminUser.idToken);

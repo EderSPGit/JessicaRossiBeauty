@@ -4,19 +4,39 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
   <title>A gift for you | Jessica Rossi Beauty</title>
   <meta name="theme-color" content="#FFF0F2">
   <link rel="icon" type="image/png" href="assets/img/favicon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Jost:wght@400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="assets/css/output.css">
   <script>try{if(localStorage.getItem("jrbTheme")==="dark")document.documentElement.setAttribute("data-theme","dark")}catch(e){}</script>
 </head>
 <body class="min-h-screen">
-  <main class="container-x py-16 text-center">
-    <img src="assets/img/gift/heading.svg" alt="A special gift for you!" width="1200" height="470" class="mx-auto w-full max-w-sm">
-    <p class="mx-auto mt-6 max-w-md text-plum-800">Your gift card is still being wrapped. Please open this link again very soon.</p>
-    <a href="index.html" class="btn btn-primary mt-8">Jessica Rossi Beauty</a>
+  <header class="border-b border-blush-300/60 bg-blush-100/90">
+    <div class="container-x flex h-16 items-center justify-between gap-3">
+      <a href="./" aria-label="Jessica Rossi Beauty, home">
+        <img src="assets/img/jr-logo-horizontal.svg" alt="Jessica Rossi Beauty" width="704" height="164" class="h-12 w-auto [[data-theme=dark]_&]:hidden">
+        <img src="assets/img/jr-logo-horizontal-light.svg" alt="Jessica Rossi Beauty" width="704" height="164" class="hidden h-12 w-auto [[data-theme=dark]_&]:block">
+      </a>
+    </div>
+  </header>
+
+  <!-- Language switch (English / Portuguese BR, see site-lang.js): floats under the header, on the right. -->
+  <div class="pointer-events-none sticky top-0 z-20 h-0">
+    <div class="container-x flex justify-end pt-2">
+      <button type="button" data-lang-switch data-lang="en" class="lang-switch pointer-events-auto" aria-pressed="false" aria-label="English is on. Switch to Portuguese (BR)." title="English is on. Switch to Portuguese (BR)."><span>EN</span><span>PT</span></button>
+    </div>
+  </div>
+
+  <main class="container-x py-8 sm:py-12">
+    <h1 class="sr-only">A gift for you</h1>
+    <div id="gift-root"><p class="text-center text-plum-700" role="status">One moment…</p></div>
   </main>
-  <script type="module" src="assets/js/site-lang.js"></script>
+
   <script type="module" src="assets/js/site-theme.js"></script>
+  <script type="module" src="assets/js/gift-page.js"></script>
 </body>
 </html>

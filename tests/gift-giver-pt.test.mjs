@@ -35,9 +35,21 @@ test("the ideas, the states, the checks and the card.html texts all have Portugu
   assert.equal(translate("Brow lamination (€45)"), "Brow lamination (€45)".replace("Brow lamination", translate("Brow lamination")) );
 });
 
-test("every text the component draws is in the dictionary", () => {
-  const code = fs.readFileSync(new URL("../public/assets/js/components/gift-card-book.js", import.meta.url), "utf8");
+test("every text the components and the receiver's page draw is in the dictionary", () => {
+  const code = ["components/gift-card-book.js", "components/gift-book-shell.js", "components/gift-receiver-book.js", "gift-page.js"]
+    .map((file) => fs.readFileSync(new URL(`../public/assets/js/${file}`, import.meta.url), "utf8")).join("\n");
   const strings = [...code.matchAll(/(?:"|`)([A-Z‹][^"`$\n]{3,}?)(?:"|`)/g)].map((m) => m[1]).filter((text) => /\s/.test(text) && !/[{}()=<>\/]/.test(text) && !/^(Gift card|Gift)\s?$/.test(text));
-  const missing = strings.filter((text) => !hasTranslation(text));
+  const missing = strings.filter((text) => !hasTranslation(text.trim()));
   assert.deepEqual(missing, []);
+});
+
+test("the receiver's lines have Portuguese", () => {
+  const texts = [
+    "Choose a treatment (up to €100)", "A treatment worth €45.", "A gift for Maria. Tap the card to open it.", "€100 to use · valid until 20/12/2031", "€60.50 left to use · valid until 20/12/2031",
+    "This gift card ended on 20/12/2026.", "€100 · valid until 20/12/2031 · Waiting to be used · Opened on 30/12/2026",
+    "Too many tries. Please try again in a little while.", "That treatment cannot be chosen.", "That treatment costs more than what is left on the gift card.",
+    "This gift card can no longer be used.", "This gift card is for one treatment already.",
+  ];
+  assert.deepEqual(texts.filter((text) => !hasTranslation(text)), []);
+  assert.equal(translate("€100 · valid until 20/12/2031 · Waiting to be used · Opened on 30/12/2026"), "€100 · válido até 20/12/2031 · Aguardando uso · Aberto em 30/12/2026".replace("Aguardando uso", translate("Waiting to be used")));
 });

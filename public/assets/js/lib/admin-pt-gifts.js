@@ -51,6 +51,7 @@ export const EXACT_GIFTS = {
   "Could not copy. Select the code and copy it.": "Não foi possível copiar. Selecione o código e copie.",
   "Bought by": "Comprado por",
   "Given from and to": "De quem e para quem",
+  "The receiver would like": "A pessoa que recebe gostaria de",
   "Shown on the card as": "Mostrado no cartão como",
   "Private message": "Mensagem privada",
   "Written (only the giver and the receiver can read it)": "Escrita (só quem deu e quem recebe podem ler)",

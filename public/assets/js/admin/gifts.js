@@ -424,6 +424,8 @@ function createCardView(ctx, cardId, { fresh = false } = {}) {
       // What the giver wrote on the card (step 2). The message itself is never shown here: only whether she wrote one.
       c.toName || c.fromName ? fact("Given from and to", h("span", { "data-no-translate": "" }, `${c.fromName || "?"} → ${c.toName || "?"}`)) : null,
       c.display?.kind === "treatment" ? fact("Shown on the card as", h("span", { "data-no-translate": "" }, `${c.display.title} (${fmtEuro(c.display.priceCents)})`)) : null,
+      // What the receiver said she would like (only a wish: Jessica decides nothing from it, the balance is what counts).
+      c.wish?.title ? fact("The receiver would like", h("span", { "data-no-translate": "" }, `${c.wish.title} (${fmtEuro(c.wish.priceCents)})`)) : null,
       fact("Private message", c.messageWritten ? "Written (only the giver and the receiver can read it)" : "Not written"),
       h("div", {}, h("dt", { class: "text-plum-700" }, "Note"), h("dd", { class: "font-medium text-plum-900" },
         editingNote ? noteEditor(c) : [h("span", { class: "whitespace-pre-line", "data-no-translate": "" }, c.note || "No note"), " ", smallButton(c.note ? "Edit" : "Add a note", () => { editingNote = true; update(); })])),

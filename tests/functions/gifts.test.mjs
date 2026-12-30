@@ -113,3 +113,89 @@ test("the limit on changes is applied", async () => {
   await assert.rejects(limited.save("gina", { giftId: "card0000000001" }), { code: "resource-exhausted" });
   await assert.rejects(limited.newLink("gina", "card0000000001"), { code: "resource-exhausted" });
 });
+
+/* ---- the receiver's side: the link is the key ---- */
+const link = (id = "card0000000001", version = 1) => signToken(KEY, id, version);
+
+test("a genuine link shows the receiver the card and the message, and nothing else about the giver or the client", async () => {
+  await gifts.save("gina", { giftId: "card0000000001", toName: "Maria", fromName: "Gina", shownDate: "2026-12-25", display: { kind: "amount" }, message: "Happy birthday!" });
+  const seen = await gifts.receive(link(), "ip1");
+  assert.equal(seen.toName, "Maria");
+  assert.equal(seen.fromName, "Gina");
+  assert.equal(seen.message, "Happy birthday!");
+  assert.equal(seen.code, "ABCD-2345");
+  assert.equal(seen.status, "active");
+  assert.equal(seen.balanceCents, 10000);
+  assert.equal(seen.opened, false);
+  for (const secret of ["buyerClientId", "token", "id", "uses", "linkVersion"]) assert.ok(!(secret in seen), `${secret} is not shown to the receiver`);
+});
+
+test("a wrong, tampered, replaced or unknown link all get the same answer", async () => {
+  const same = { code: "not-found", message: "This link does not work. Please ask the person who sent it for the new link." };
+  await assert.rejects(gifts.receive("nonsense", "ip1"), same);
+  await assert.rejects(gifts.receive(link().slice(0, -2) + "xx", "ip1"), same);
+  await assert.rejects(gifts.receive(signToken("another-key", "card0000000001", 1), "ip1"), same);
+  await assert.rejects(gifts.receive(link("card0000009999"), "ip1"), same);
+  const { token } = await gifts.newLink("gina", "card0000000001");
+  await assert.rejects(gifts.receive(link("card0000000001", 1), "ip1"), same, "the old link no longer works");
+  assert.equal((await gifts.receive(token, "ip1")).code, "ABCD-2345", "the new one does");
+});
+
+test("a cancelled card shows only that it was cancelled, and its message is not given out", async () => {
+  await gifts.save("gina", { giftId: "card0000000001", toName: "Maria", fromName: "Gina", shownDate: TODAY, message: "Secret words" });
+  await db.doc("giftCards/card0000000001").update({ status: "void" });
+  assert.deepEqual(await gifts.receive(link(), "ip1"), { status: "void" });
+  await assert.rejects(gifts.markOpened(link(), "ip1"), { code: "not-found" });
+});
+
+test("used up and ended cards still open, with their state", async () => {
+  await db.doc("giftCards/card0000000001").update({ balanceCents: 0 });
+  assert.equal((await gifts.receive(link(), "ip1")).status, "used");
+  await db.doc("giftCards/card0000000001").update({ balanceCents: 5000, expiresAt: "2026-12-01" });
+  assert.equal((await gifts.receive(link(), "ip1")).status, "expired");
+});
+
+test("the first open is remembered once, as a Dublin day, and the giver sees it", async () => {
+  const day = make({ now: () => new Date("2026-12-30T23:30:00Z") }); // 23:30 UTC in winter is the same day in Dublin
+  assert.deepEqual(await day.markOpened(link(), "ip1"), { openedOn: "2026-12-30" });
+  const later = make({ now: () => new Date("2027-01-05T10:00:00Z") });
+  assert.deepEqual(await later.markOpened(link(), "ip2"), { openedOn: "2026-12-30" }, "the first day stays");
+  assert.equal((await gifts.list("gina"))[0].openedOn, "2026-12-30");
+  assert.equal((await gifts.receive(link(), "ip1")).opened, true);
+  const summer = make({ now: () => new Date("2026-07-01T23:30:00Z") }); // 00:30 the next day in Dublin in summer
+  await db.doc("giftCards/card0000000002").update({ linkVersion: 1 });
+  assert.deepEqual(await summer.markOpened(link("card0000000002"), "ip1"), { openedOn: "2026-07-02" });
+});
+
+test("she can wish for a treatment worth no more than what is left, change her mind, or clear it", async () => {
+  const set = await gifts.wish(link(), "ip1", "brows");
+  assert.deepEqual(set.wish, { treatmentId: "brows", title: "Brow lamination", priceCents: 4500 });
+  assert.equal((await gifts.receive(link(), "ip1")).wish.title, "Brow lamination");
+  await assert.rejects(gifts.wish(link(), "ip1", "facial"), { code: "invalid-argument" }, "costs more than the card");
+  await assert.rejects(gifts.wish(link(), "ip1", "missing"), { code: "invalid-argument" });
+  await assert.rejects(gifts.wish(link(), "ip1", { a: 1 }), { code: "invalid-argument" });
+  await db.doc("giftCards/card0000000001").update({ balanceCents: 4000 });
+  await assert.rejects(gifts.wish(link(), "ip1", "brows"), { code: "invalid-argument" }, "what is left counts, not what was paid");
+  assert.deepEqual(await gifts.wish(link(), "ip1", null), { wish: null });
+  assert.equal((await gifts.receive(link(), "ip1")).wish, null);
+});
+
+test("no wish when the card already shows one treatment, is used up, ended or cancelled", async () => {
+  await gifts.save("gina", { giftId: "card0000000001", toName: "M", fromName: "G", shownDate: TODAY, display: { kind: "treatment", treatmentId: "brows" } });
+  await assert.rejects(gifts.wish(link(), "ip1", "brows"), { code: "failed-precondition" });
+  await db.doc("giftCards/card0000000001").update({ display: { kind: "amount" }, expiresAt: "2026-01-01" });
+  await assert.rejects(gifts.wish(link(), "ip1", "brows"), { code: "failed-precondition" });
+  await db.doc("giftCards/card0000000001").update({ status: "void" });
+  await assert.rejects(gifts.wish(link(), "ip1", "brows"), { code: "not-found" });
+});
+
+test("the receiver's limits apply per caller and per card", async () => {
+  const limited = make({ allow: async () => false });
+  await assert.rejects(limited.receive(link(), "ip1"), { code: "resource-exhausted" });
+  await assert.rejects(limited.markOpened(link(), "ip1"), { code: "resource-exhausted" });
+  await assert.rejects(limited.wish(link(), "ip1", "brows"), { code: "resource-exhausted" });
+  const keys = [];
+  const seen = make({ allow: async (key) => { keys.push(key); return true; } });
+  await seen.receive(link(), "caller-key");
+  assert.ok(keys.some((key) => key.includes("caller-key")) && keys.some((key) => key.includes("card0000000001")));
+});

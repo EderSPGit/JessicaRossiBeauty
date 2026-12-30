@@ -233,6 +233,12 @@ export const myGifts = onCall(giftOptions, (request) => giftCall(async () => ({ 
 export const saveGift = onCall(giftOptions, (request) => giftCall(async () => ({ gift: await gifts.save(await requireClient(request), request.data) })));
 export const newGiftLink = onCall(giftOptions, (request) => giftCall(async () => gifts.newLink(await requireClient(request), request.data?.giftId)));
 
+// The receiver's side (step 3): no sign-in, the link is the key. The caller's address only becomes a rate-limit key (hashed), never stored.
+const linkCaller = (request) => keyOf("ip", request.rawRequest?.ip ?? "unknown");
+export const openGift = onCall(giftOptions, (request) => giftCall(async () => ({ gift: await gifts.receive(request.data?.token, linkCaller(request)) })));
+export const markGiftOpened = onCall(giftOptions, (request) => giftCall(async () => gifts.markOpened(request.data?.token, linkCaller(request))));
+export const saveGiftWish = onCall(giftOptions, (request) => giftCall(async () => gifts.wish(request.data?.token, linkCaller(request), request.data?.treatmentId)));
+
 /* ------------------------------------------------------------------ */
 /* Live card: tell an open "My card" page that its stamps changed       */
 /* ------------------------------------------------------------------ */

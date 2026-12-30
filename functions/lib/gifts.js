@@ -5,6 +5,13 @@
 //   save(clientId, data)                   her names, the date printed on the card, what the card shows, her private message
 //   newLink(clientId, giftId)              makes the old link stop working and returns a new one
 //
+// The receiver's side (step 3), by the link and no account:
+//   receive(token, who)                    what the receiver may see (names, what it shows, code, balance, end date, the message)
+//   markOpened(token, who)                 the first day she taps "Open your gift card" (the giver sees "Opened on ...")
+//   wish(token, who, treatmentId)          the treatment she would like (only a wish: nothing is locked), or null to clear it
+// `who` is the caller's address already turned into a rate-limit key by index.js; a link that is wrong, replaced by a newer one or for
+// a card that does not exist always gets the same answer, so nothing is learnt from the difference.
+//
 // Where things live:
 //   giftCards/{id}      the card (Jessica makes it in the admin). The giver's fields, written only here: toName, fromName, shownDate,
 //                       display, messageWritten, editedAt, linkVersion. The admin's rules cannot change them.
@@ -61,13 +68,31 @@ export function giftStatus(card, today) {
 }
 
 const view = (card, id, message, key) => ({
-  id, token: signToken(key, id, card.linkVersion ?? 1), code: card.code, amount: card.amount, balanceCents: card.balanceCents,
+  id, token: signToken(key, id, card.linkVersion ?? 1), code: card.code, amount: card.amount, balanceCents: card.balanceCents, openedOn: card.openedOn ?? "",
   status: giftStatus(card, card.__today), purchaseDate: card.purchaseDate, expiresAt: card.expiresAt,
   toName: card.toName ?? "", fromName: card.fromName ?? "", shownDate: card.shownDate ?? card.purchaseDate,
   display: card.display ?? { kind: "amount" }, message: message ?? "",
 });
 
 const fail = (code, message) => Object.assign(new Error(message), { code });
+
+export const NO_LINK = "This link does not work. Please ask the person who sent it for the new link.";
+const HOUR = 3600_000;
+/** The day in Dublin (yyyy-mm-dd), the day the clinic lives by. */
+const dublinDay = (date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Dublin", year: "numeric", month: "2-digit", day: "2-digit" }).format(date);
+
+/** What the receiver is shown. A cancelled card shows nothing but that it was cancelled: no names, no message. */
+const receiverView = (card, message, day) => {
+  const status = giftStatus({ ...card }, day);
+  if (status === "void") return { status };
+  return {
+    status, code: card.code, amount: card.amount, balanceCents: card.balanceCents, expiresAt: card.expiresAt, purchaseDate: card.purchaseDate,
+    toName: card.toName ?? "", fromName: card.fromName ?? "", shownDate: card.shownDate ?? card.purchaseDate,
+    display: card.display ?? { kind: "amount" }, message: message ?? "",
+    wish: card.wish ? { treatmentId: card.wish.treatmentId, title: card.wish.title, priceCents: card.wish.priceCents } : null,
+    opened: Boolean(card.openedOn),
+  };
+};
 
 export function createGiftHandlers({ db, getKey, today = () => new Date().toISOString().slice(0, 10), now = () => new Date(), stamp = () => new Date(), allow = async () => true }) {
   const mine = async (clientId, giftId) => {
@@ -77,7 +102,52 @@ export function createGiftHandlers({ db, getKey, today = () => new Date().toISOS
     return snap;
   };
 
+  /** The card a genuine, current link points at; the same refusal for everything else. */
+  const byLink = async (token, who, what) => {
+    if (!(await allow(`gift-${what}-from-${who}`, { max: 200, windowMs: HOUR }))) throw fail("resource-exhausted", "Too many tries. Please try again in a little while.");
+    const parsed = verifyToken(getKey(), token);
+    if (!parsed) throw fail("not-found", NO_LINK);
+    if (!(await allow(`gift-${what}-card-${parsed.id}`, { max: 600, windowMs: HOUR }))) throw fail("resource-exhausted", "Too many tries. Please try again in a little while.");
+    const snap = await db.doc(`giftCards/${parsed.id}`).get();
+    if (!snap.exists || (snap.data().linkVersion ?? 1) !== parsed.version) throw fail("not-found", NO_LINK);
+    return snap;
+  };
+
   return {
+    async receive(token, who) {
+      const snap = await byLink(token, who, "open");
+      const card = snap.data();
+      const message = card.messageWritten && card.status !== "void" ? (await db.doc(`giftMessages/${snap.id}`).get()).data()?.text ?? "" : "";
+      return receiverView(card, message, today());
+    },
+
+    async markOpened(token, who) {
+      const snap = await byLink(token, who, "opened");
+      const card = snap.data();
+      if (card.status === "void") throw fail("not-found", NO_LINK);
+      if (card.openedOn) return { openedOn: card.openedOn };
+      const openedOn = dublinDay(now());
+      await snap.ref.update({ openedOn });
+      return { openedOn };
+    },
+
+    async wish(token, who, treatmentId) {
+      const snap = await byLink(token, who, "wish");
+      const card = snap.data();
+      const status = giftStatus({ ...card }, today());
+      if (status === "void") throw fail("not-found", NO_LINK);
+      if (status !== "active") throw fail("failed-precondition", "This gift card can no longer be used.");
+      if (card.display?.kind === "treatment") throw fail("failed-precondition", "This gift card is for one treatment already.");
+      if (treatmentId === null || treatmentId === undefined || treatmentId === "") { await snap.ref.update({ wish: null }); return { wish: null }; }
+      const treatment = typeof treatmentId === "string" ? await db.doc(`treatments/${treatmentId.replace(/\//g, "")}`).get() : null;
+      const cents = treatment?.exists ? priceCents(treatment.data().price) : null;
+      if (cents === null) throw fail("invalid-argument", "That treatment cannot be chosen.");
+      if (cents > card.balanceCents) throw fail("invalid-argument", "That treatment costs more than what is left on the gift card.");
+      const wish = { treatmentId: treatment.id, title: String(treatment.data().title).slice(0, 120), priceCents: cents };
+      await snap.ref.update({ wish: { ...wish, at: stamp() } });
+      return { wish };
+    },
+
     async list(clientId) {
       const day = today();
       const snaps = await db.collection("giftCards").where("buyerClientId", "==", clientId).get();
