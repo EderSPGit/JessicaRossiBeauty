@@ -10,6 +10,8 @@ export const EXACT_GIFT = {
   "A gift card is valid for 5 years from the date of purchase and can be used over more than one visit. If only part of it is used and more than €1 is left, Jessica will give you the balance back if you ask (as a new voucher with the same end date, or by bank transfer). Your legal rights are not affected.": "Um vale-presente vale por 5 anos a partir da data da compra e pode ser usado em mais de uma visita. Se só uma parte for usada e sobrar mais de €1, a Jessica devolve o saldo se você pedir (como um novo vale com a mesma data final, ou por transferência bancária). Os seus direitos legais não são afetados.",
   "Your message is stored apart from the card. Only you and the person with your link can read it. It is deleted a year after the gift card has been used up or has ended, or when you delete it.": "A sua mensagem é guardada separada do cartão. Só você e a pessoa com o seu link podem ler. Ela é apagada um ano depois de o vale-presente ser todo usado ou terminar, ou quando você a apagar.",
   "Gift card": "Vale-presente",
+  "Back to the details": "Voltar aos detalhes",
+  "On to the message": "Ir para a mensagem",
   "Your gift card is still being wrapped. Please open this link again very soon.": "O seu vale-presente ainda está sendo embrulhado. Abra este link de novo daqui a pouco.",
   "Open your gift card": "Abra o seu vale-presente",
   "Details": "Detalhes",

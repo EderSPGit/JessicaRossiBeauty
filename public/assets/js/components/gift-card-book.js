@@ -8,7 +8,7 @@
 //
 //   const book = createGiftBook({ gift, treatments, today: { y, m, d }, onSave: async (data) => gift, onNewLink: async () => token });
 //   book.el   book.isOpen()   book.isDirty()
-import { h } from "../utils.js";
+import { h, icon } from "../utils.js";
 import { createDateField } from "./date-field.js";
 import { confirmDialog } from "./confirm-dialog.js";
 import { translate } from "../lib/site-translate.js";
@@ -75,7 +75,22 @@ export function createGiftBook({ gift: first, treatments = [], today, onSave, on
     h("div", { class: "gift-face" }, openButton),
     h("div", { class: "gift-face gift-face--back", "aria-hidden": "true" }));
   const book = h("div", { class: "gift-book" }, leftPage, rightPage, leaf);
-  const stage = h("div", { class: "gift-stage", "data-view": "closed" }, book);
+  // On a phone only one page shows: arrows on the card and a swipe move to the other one (the tabs below do the same).
+  const prevArrow = h("button", { type: "button", class: "gift-arrow gift-arrow--prev", "aria-label": "Back to the details", hidden: true, onClick: () => setView("details") }, icon("chevron-left"));
+  const nextArrow = h("button", { type: "button", class: "gift-arrow gift-arrow--next", "aria-label": "On to the message", hidden: true, onClick: () => setView("message") }, icon("chevron-right"));
+  const stage = h("div", { class: "gift-stage", "data-view": "closed" }, book, prevArrow, nextArrow);
+  let swipeFrom = null;
+  stage.addEventListener("pointerdown", (event) => {
+    swipeFrom = event.pointerType === "mouse" || stage.dataset.view === "closed" || window.matchMedia("(min-width: 640px)").matches ? null : { x: event.clientX, y: event.clientY };
+  });
+  stage.addEventListener("pointerup", (event) => {
+    if (!swipeFrom) return;
+    const dx = event.clientX - swipeFrom.x;
+    const dy = event.clientY - swipeFrom.y;
+    swipeFrom = null;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) setView(dx < 0 ? "message" : "details");
+  });
+  stage.addEventListener("pointercancel", () => { swipeFrom = null; });
 
   /* ---- the camera ---- */
   const wide = window.matchMedia("(min-width: 640px)");
@@ -87,6 +102,8 @@ export function createGiftBook({ gift: first, treatments = [], today, onSave, on
     tabs.hidden = view === "closed";
     closeButton.hidden = view === "closed";
     saveRow.hidden = view === "closed";
+    prevArrow.hidden = view !== "message";
+    nextArrow.hidden = view !== "details";
     for (const tab of tabs.querySelectorAll("button")) tab.setAttribute("aria-pressed", String(tab.dataset.view === view));
   };
   function setView(view) {

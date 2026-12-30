@@ -172,6 +172,33 @@ try {
   await until(`document.querySelector(".gift-stage").dataset.view === "details" && !document.querySelector(".gift-page--left").inert`, "the card opens");
   await new Promise((r) => setTimeout(r, 1300));
   await shot("gift-open");
+  // Every part of the page that is on screen must sit inside the stage, whatever the width: nothing may be chopped at the right.
+  const fit = await run(`(() => {
+    const stage = document.querySelector(".gift-stage").getBoundingClientRect();
+    const wide = matchMedia("(min-width: 640px)").matches;
+    const view = document.querySelector(".gift-stage").dataset.view;
+    const pick = (selector) => document.querySelector(selector);
+    const pages = [pick(".gift-page--left"), ...(wide ? [pick(".gift-page--right")] : [])];
+    const parts = pages.flatMap((page) => [page, ...page.querySelectorAll("img, input, select, textarea, .gift-box, .gift-row, .gift-small, .gift-private, .gift-ideas")]);
+    const bad = parts.filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && (r.left < stage.left - 1 || r.right > stage.right + 1); })
+      .map((el) => el.className + " " + Math.round(el.getBoundingClientRect().left) + "-" + Math.round(el.getBoundingClientRect().right));
+    return { stage: [Math.round(stage.left), Math.round(stage.right)], wide, view, bad, left: Math.round(pages[0].getBoundingClientRect().width), right: Math.round(pick(".gift-page--right").getBoundingClientRect().width) };
+  })()`);
+  check("the open pages fit inside the card: nothing is chopped at the right " + JSON.stringify(fit), fit.bad.length === 0);
+  if (!fit.wide) {
+    // A phone shows one page: an arrow on the card and a swipe both move to the other one and back.
+    check("on a phone there is an arrow to the message and none back", (await run(`!document.querySelector(".gift-arrow--next").hidden && document.querySelector(".gift-arrow--prev").hidden`)) === true);
+    await run(`document.querySelector(".gift-arrow--next").click()`);
+    check("the arrow turns to the message page", (await run(`document.querySelector(".gift-stage").dataset.view === "message" && !document.querySelector(".gift-page--right").inert && document.querySelector(".gift-page--left").inert && !document.querySelector(".gift-arrow--prev").hidden`)) === true);
+    const swipe = (dx) => run(`(() => { const s = document.querySelector(".gift-stage"); const fire = (type, x) => s.dispatchEvent(new PointerEvent(type, { pointerType: "touch", clientX: x, clientY: 300, bubbles: true })); fire("pointerdown", 250); fire("pointerup", 250 + ${dx}); })()`);
+    await swipe(120);
+    check("swiping right goes back to the details", (await run(`document.querySelector(".gift-stage").dataset.view`)) === "details");
+    await swipe(-20);
+    check("a short drag changes nothing", (await run(`document.querySelector(".gift-stage").dataset.view`)) === "details");
+    await swipe(-120);
+    check("swiping left goes to the message", (await run(`document.querySelector(".gift-stage").dataset.view`)) === "message");
+    await run(`document.querySelector(".gift-arrow--prev").click()`);
+  }
   check("the treatment choice offers what fits the card and nothing dearer", (await run(`[...document.querySelectorAll(".gift-item select option")].map((o) => o.textContent).join("|")`)) === "€100 (the amount)|Brow lamination (€45)");
   await type("gift-gx1-from", "Ana"); await type("gift-gx1-to", "Maria");
   await run(`(() => { const s = document.querySelector(".gift-item select"); s.value = "brows"; s.dispatchEvent(new Event("change", { bubbles: true })); })()`);
