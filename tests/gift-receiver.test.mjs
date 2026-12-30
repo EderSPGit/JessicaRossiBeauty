@@ -1,7 +1,7 @@
 // The receiver's plain rules (public/assets/js/lib/gift-receiver.js).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { wishOptions, receiverStatusLine, tokenFromSearch, reportMessage } from "../public/assets/js/lib/gift-receiver.js";
+import { wishOptions, receiverStatusLine, tokenFromSearch, reportMessage, bookMessage, treatmentWanted } from "../public/assets/js/lib/gift-receiver.js";
 
 const today = { y: 2026, m: 12, d: 30 };
 const menu = [
@@ -36,4 +36,17 @@ test("the link is read from ?c= and nothing else", () => {
 
 test("the report message names the card", () => {
   assert.match(reportMessage("ABCD-2345"), /ABCD-2345/);
+});
+
+test("the message to Jessica names her, the code and the treatment, or the amount left when none is chosen yet", () => {
+  assert.equal(bookMessage({ name: "Maria", code: "ABCD-2345", balanceCents: 10000, title: "Brow lamination" }),
+    "Hi Jessica! I'm Maria, and I have a gift card (code ABCD-2345) for Brow lamination. I'd like to book it. Which days and times do you have available this week?");
+  assert.equal(bookMessage({ name: "  ", code: "ABCD-2345", balanceCents: 6050 }),
+    "Hi Jessica! I have a gift card (code ABCD-2345) with €60.50 to spend. I'd like to choose my treatment and book a day and time. Which days do you have available this week?");
+});
+
+test("the treatment she is going for is the one on the card, else her wish, else none", () => {
+  assert.equal(treatmentWanted({ display: { kind: "treatment", title: "Chin wax" }, wish: { title: "Other" } }), "Chin wax");
+  assert.equal(treatmentWanted({ display: { kind: "amount" }, wish: { title: "Brow lamination" } }), "Brow lamination");
+  assert.equal(treatmentWanted({ display: { kind: "amount" }, wish: null }), "");
 });

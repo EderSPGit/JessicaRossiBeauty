@@ -53,3 +53,13 @@ test("the receiver's lines have Portuguese", () => {
   assert.deepEqual(texts.filter((text) => !hasTranslation(text)), []);
   assert.equal(translate("€100 · valid until 20/12/2031 · Waiting to be used · Opened on 30/12/2026"), "€100 · válido até 20/12/2031 · Aguardando uso · Aberto em 30/12/2026".replace("Aguardando uso", translate("Waiting to be used")));
 });
+
+test("the WhatsApp messages the receiver sends Jessica are written in Portuguese too", () => {
+  const withName = translate("Hi Jessica! I'm Maria, and I have a gift card (code ABCD-2345) for Brow lamination. I'd like to book it. Which days and times do you have available this week?");
+  assert.match(withName, /^Oi, Jessica! Eu sou Maria e tenho um vale-presente \(código ABCD-2345\) para .+\. Gostaria de agendar\./);
+  assert.match(translate("Hi Jessica! I have a gift card (code ABCD-2345) for Chin wax. I'd like to book it. Which days and times do you have available this week?"), /^Oi, Jessica! Tenho um vale-presente/);
+  assert.match(translate("Hi Jessica! I'm Maria, and I have a gift card (code ABCD-2345) with €60.50 to spend. I'd like to choose my treatment and book a day and time. Which days do you have available this week?"), /com €60.50 para usar\. Gostaria de escolher o meu tratamento/);
+  assert.match(translate("Hi Jessica! I received a gift card (code ABCD-2345) with a message I would like to report."), /^Oi, Jessica! Recebi um vale-presente/);
+  for (const text of ["Message Jessica to book", "Something wrong with this message?", "Let Jessica know.", "This message was written by the person who sent you this gift card. Only they and you can read it; Jessica Rossi Beauty cannot see it."]) assert.ok(hasTranslation(text), text);
+  assert.equal(translate("This message was written by Ana. Only Ana and you can read it; Jessica Rossi Beauty cannot see it."), "Esta mensagem foi escrita por Ana. Só Ana e você podem lê-la; a Jessica Rossi Beauty não consegue vê-la.");
+});

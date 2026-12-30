@@ -18,3 +18,19 @@ export const tokenFromSearch = (search) => new URLSearchParams(String(search ?? 
 
 /** What the receiver can tap to tell Jessica about a message she did not want (opened in WhatsApp, already written). */
 export const reportMessage = (code) => `Hi Jessica! I received a gift card (code ${code}) with a message I would like to report.`;
+
+/**
+ * What she sends Jessica on WhatsApp to use the card, already written so she only has to press send. It knows her first name (as the giver
+ * wrote it), the code (so Jessica finds the card), and what she wants: the treatment the card shows or she wished for, otherwise the amount
+ * left to spend. (Portuguese: patterns in lib/site-pt-gift-card.js; the page turns a wa.me message into Portuguese by itself.)
+ */
+export function bookMessage({ name = "", code, balanceCents, title = "" }) {
+  const who = String(name).trim() ? `I'm ${String(name).trim()}, and ` : "";
+  const subject = String(title).trim()
+    ? `for ${String(title).trim()}. I'd like to book it. Which days and times do you have available this week?`
+    : `with ${fmtEuro(balanceCents)} to spend. I'd like to choose my treatment and book a day and time. Which days do you have available this week?`;
+  return `Hi Jessica! ${who}I have a gift card (code ${code}) ${subject}`;
+}
+
+/** The treatment she is going for: the one the card shows, else the one she wished for, else "" (then the message offers the amount). */
+export const treatmentWanted = (gift) => (gift.display?.kind === "treatment" ? gift.display.title : gift.wish?.title ?? "");

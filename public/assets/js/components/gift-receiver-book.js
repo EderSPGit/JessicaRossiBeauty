@@ -62,7 +62,12 @@ export function createGiftReceiverBook({ gift, treatments = [], today, onOpened 
     rightChildren: [
       h("p", { class: "gift-message-label" }, "Message:"),
       h("div", { class: "gift-box gift-box--read" }, message),
-      reportLink && gift.message ? h("p", { class: "gift-small mt-4" }, h("a", { href: reportLink, class: "underline underline-offset-4", target: "_blank", rel: "noopener noreferrer" }, "Report this message", h("span", { class: "sr-only" }, " (opens WhatsApp in a new tab)"))) : null],
+      // Who wrote it, and that Jessica cannot see it (the messages are private: the admin screens cannot read them).
+      gift.message ? h("p", { class: "gift-small mt-4" }, gift.fromName
+        ? `This message was written by ${gift.fromName}. Only ${gift.fromName} and you can read it; Jessica Rossi Beauty cannot see it.`
+        : "This message was written by the person who sent you this gift card. Only they and you can read it; Jessica Rossi Beauty cannot see it.") : null,
+      // Since she cannot see it, this is how she can hear about a message that is unwanted or upsetting.
+      reportLink && gift.message ? h("p", { class: "gift-small mt-2" }, "Something wrong with this message? ", h("a", { href: reportLink, class: "underline underline-offset-4", target: "_blank", rel: "noopener noreferrer" }, "Let Jessica know.", h("span", { class: "sr-only" }, " (opens WhatsApp in a new tab)"))) : null],
     onOpened,
   });
   shell.sync();

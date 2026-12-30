@@ -258,8 +258,11 @@ try {
   check("the receiver sees who it is from and to, the treatment, the date and the code", /Ana/.test(seenLeft) && /Maria/.test(seenLeft) && /Brow lamination/.test(seenLeft) && /25\/12\/2026/.test(seenLeft) && /ABCD-2345/.test(seenLeft));
   check("the receiver can only read: no boxes to write in, no link to send", (await run(`document.querySelectorAll(".gift-page input, .gift-page textarea, .gift-page select").length`)) === 0 && !/The link to send|O link para enviar/.test(await rootText()));
   check("the message is shown as text", /^(Happy birthday|Feliz aniversário)/.test(await run(`document.querySelector(".gift-message-text").textContent`)));
+  check("it says who wrote the message and that Jessica cannot see it", /This message was written by Ana\. Only Ana and you can read it; Jessica Rossi Beauty cannot see it\./.test(await run(`document.querySelector(".gift-page--right").innerText`)));
   check("a report link goes to Jessica on WhatsApp", /^https:\/\/wa\.me\//.test(await run(`document.querySelector(".gift-page--right a")?.href ?? ""`)));
-  check("the page says what is left and until when, and has Book and About", /€100 to use · valid until 20\/12\/2031|€100 para usar · válido até 20\/12\/2031/.test(await rootText()) && /About Jessica Rossi Beauty|Sobre a Jessica Rossi Beauty/.test(await rootText()) && /fresha\.com/.test(await run(`[...document.querySelectorAll("#gift-root a")].map((a) => a.href).join(" ")`)));
+  const waLinks = () => run(`[...document.querySelectorAll("#gift-root a")].map((a) => decodeURIComponent(a.href)).filter((href) => href.startsWith("https://wa.me/")).join("\\n")`);
+  check("the page says what is left and until when, and has About Jessica", /€100 to use · valid until 20\/12\/2031|€100 para usar · válido até 20\/12\/2031/.test(await rootText()) && /About Jessica Rossi Beauty|Sobre a Jessica Rossi Beauty/.test(await rootText()));
+  check("booking goes through WhatsApp with a message that names her, the code and the treatment, never Fresha", /Hi Jessica! I'm Maria, and I have a gift card \(code ABCD-2345\) for Brow lamination\./.test(await waLinks()) && !/fresha\.com/.test(await run(`document.getElementById("gift-root").innerHTML`)) && !/Brazilian/.test(await rootText()));
   await shot("receiver-open");
   check("nothing sticks out sideways", (await run(`document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1`)) === true);
   // an amount card lets her wish for a treatment (only a wish)
@@ -271,9 +274,11 @@ try {
   check("the wish list offers what fits and nothing dearer", (await run(`[...document.querySelectorAll("#gift-ABCD-2345-wish option")].map((o) => o.textContent).join("|")`)) === "Choose a treatment (up to €100)|Brow lamination (€45)");
   await run(`(() => { const s = document.getElementById("gift-ABCD-2345-wish"); s.value = "brows"; s.dispatchEvent(new Event("change", { bubbles: true })); })()`);
   await until(`/Thank you|Obrigada/.test(document.querySelector(".gift-item [role=status]").textContent)`, "the wish is saved");
+  check("her WhatsApp message to Jessica now names the treatment she wished for", /with|for Brow lamination/.test(await waLinks()) && /for Brow lamination\. I'd like to book it/.test(await waLinks()));
   check("her wish is saved on the card, with the title and price from the menu", (await db.doc("giftCards/gxone000001").get()).data().wish?.treatmentId === "brows" && (await db.doc("giftCards/gxone000001").get()).data().wish.priceCents === 4500);
   await run(`(() => { const s = document.getElementById("gift-ABCD-2345-wish"); s.value = ""; s.dispatchEvent(new Event("change", { bubbles: true })); })()`);
   await until(`/cleared|removida/.test(document.querySelector(".gift-item [role=status]").textContent)`, "the wish is cleared");
+  check("without a wish the message offers the amount to spend", /with €100 to spend\. I'd like to choose my treatment/.test(await waLinks()));
   check("she can clear her wish", (await db.doc("giftCards/gxone000001").get()).data().wish === null);
   // a cancelled card shows only that
   await db.doc("giftCards/gxone000001").update({ status: "void" });
