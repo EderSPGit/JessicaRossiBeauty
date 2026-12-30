@@ -161,10 +161,12 @@ try {
 
   // 4b. A gift card she bought: closed on My card, opens, she fills it in, saves, comes back and finds it; a new link replaces the old one.
   await db.doc("treatments/brows").set({ categoryId: "c", title: "Brow lamination", description: "", price: "€45" });
-  await db.doc("treatments/facial").set({ categoryId: "c", title: "Deluxe facial", description: "", price: "€150" });
+  await db.doc("categories/c").set({ name: "Eyes", order: 1 });
+  await db.doc("categories/d").set({ name: "Facials", order: 2 });
+  await db.doc("treatments/facial").set({ categoryId: "d", title: "Deluxe facial", description: "", price: "€150" });
   await db.doc("treatments/eyebrow").set({ categoryId: "c", title: "Eyebrow design", description: "", price: "€25", duration: 30 });
   await db.doc("treatments/hwax").set({ categoryId: "c", title: "Hollywood wax", description: "", price: "€40", duration: 45 });
-  await db.doc("treatments/lift").set({ categoryId: "c", title: "Lifting facial", description: "", price: "From €120", duration: 60 });
+  await db.doc("treatments/lift").set({ categoryId: "d", title: "Lifting facial", description: "", price: "From €120", duration: 60 });
   await db.doc("giftCards/gxone000001").set({ code: "ABCD-2345", buyerClientId: "c1", amount: 100, balanceCents: 10000, status: "active", purchaseDate: "2026-12-20", expiresAt: "2031-12-20", uses: [], paidWith: "studio" });
   await go(`${base}/card`);
   await until(`!document.getElementById("gifts-section").hidden && document.querySelectorAll(".gift-item").length === 1`, "the gift card is on My card");
@@ -283,15 +285,22 @@ try {
   const pick = (index, id) => run(`(() => { const s = document.getElementById("gift-basket-item-${index}"); s.value = ${JSON.stringify(id)}; s.dispatchEvent(new Event("change", { bubbles: true })); })()`);
   const addAnother = () => run(`[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Add another treatment").click()`);
   const basketText = () => run(`document.querySelector("section[aria-labelledby=basket-title]").innerText`);
-  check("the choice lists the menu with price and time; a price that varies cannot be picked", (await run(`[...document.querySelectorAll("#gift-basket-item-0 option")].map((o) => o.textContent + (o.disabled ? " [no]" : "")).join("|")`)) === "Choose a treatment|Brow lamination (€45)|Deluxe facial (€150)|Eyebrow design (€25 · 30min)|Hollywood wax (€40 · 45min)|Lifting facial (price varies, ask Jessica) [no]");
+  check("the choice lists the menu with price and time; a price that varies cannot be picked", (await run(`[...document.querySelectorAll("#gift-basket-item-0 option")].map((o) => o.textContent + (o.disabled ? " [no]" : "")).join("|")`)) === "Choose a treatment|Brow lamination (€45)|Eyebrow design (€25 · 30min)|Hollywood wax (€40 · 45min)|Deluxe facial (€150)|Lifting facial (price varies, ask Jessica) [no]");
+  check("the list has headers: the menu categories, in the menu order", (await run(`[...document.querySelectorAll("#gift-basket-item-0 optgroup")].map((g) => g.label).join("|")`)) === "Eyes|Facials");
   check("her card shows the amount to spend, and where to choose", /€100/.test(await run(`document.querySelector(".gift-page--left").innerText`)) && /Choose your treatments/.test(await basketText()));
   check("popular choices are offered when they are on the menu and fit the card", /Popular with this amount/.test(await basketText()) && /Eyebrow design \+ Hollywood wax · €65/.test(await basketText()));
+  check("the Book button is in the same section as the choice, not down in the how-to, and the how-to has no booking button", (await run(`!!document.querySelector("section[aria-labelledby=basket-title] a.btn-primary")`)) === true && (await run(`document.querySelectorAll("#gift-how-to a.btn-primary, #gift-how-to ~ * a.btn-primary").length`)) === 0 && /^Book/.test(await run(`document.querySelector("section[aria-labelledby=basket-title] a.btn-primary").textContent.trim()`)));
+  check("the Book button goes to WhatsApp", /^https:\/\/wa\.me\//.test(await run(`document.querySelector("section[aria-labelledby=basket-title] a.btn-primary").href`)));
+  await run(`document.querySelector(".gift-textlink").click()`);
+  await new Promise((r) => setTimeout(r, 900));
+  check("'How to use your gift card' takes her down to the how-to", (await run(`document.activeElement.id`)) === "gift-how-to" && (await run(`document.getElementById("gift-how-to").getBoundingClientRect().top < innerHeight`)) === true);
   check("the full treatment menu opens from a button", /index\.html#services$/.test(await run(`[...document.querySelectorAll("section[aria-labelledby=basket-title] a")].find((a) => /full treatment menu/.test(a.textContent)).href`)));
   await pick(0, "eyebrow"); await waitWish(1);
   check("one treatment is saved with its price and time from the menu", (await wishOf())?.items?.[0]?.treatmentId === "eyebrow" && (await wishOf()).items[0].priceCents === 2500 && (await wishOf()).items[0].minutes === 30);
   check("her WhatsApp message to Jessica lists it", /I'd like to book: Eyebrow design \(30min\)\. That is 30min in total\. The total is €25, covered by my gift card\./.test(await waLinks()));
   await addAnother(); await pick(1, "hwax"); await waitWish(2);
   check("two treatments: the total, the time, and what stays on the card", /Total €65 · 1h 15min/.test(await basketText()) && /€35 stays on your card/.test(await basketText()));
+  check("with money left she is told how far she can add", /Want to add more\? Anything over €35 you pay at the studio\./.test(await basketText()));
   check("the message lists both with the total time", /Eyebrow design \(30min\) \+ Hollywood wax \(45min\)\. That is 1h 15min in total\./.test(await waLinks()));
   await addAnother(); await pick(2, "facial"); await waitWish(3);
   check("more than the card: she pays the difference at the studio, shown in orange", /Total €215/.test(await basketText()) && /Your gift card covers €100\. You pay €115 at the studio\./.test(await basketText()) && (await run(`document.querySelectorAll("section[aria-labelledby=basket-title] .gift-over").length`)) >= 2);

@@ -23,7 +23,7 @@ export function basketOptions(treatments, today) {
     .filter((treatment) => !isServiceHidden(treatment, today) && String(treatment.title ?? "").trim())
     .map((treatment) => {
       const priceCents = exactPriceCents(treatment.price);
-      return { id: treatment.id, title: String(treatment.title).trim(), priceCents, minutes: minutesOf(treatment.duration), varies: priceCents === null };
+      return { id: treatment.id, title: String(treatment.title).trim(), priceCents, minutes: minutesOf(treatment.duration), varies: priceCents === null, categoryId: treatment.categoryId ?? "", order: Number.isFinite(treatment.order) ? treatment.order : 0 };
     })
     .sort((a, b) => a.title.localeCompare(b.title, "en"));
 }
@@ -79,4 +79,24 @@ export function youPayLine(summary) {
 export function overNote(line) {
   if (!(line.overCents > 0)) return "";
   return line.overCents === line.priceCents ? `You pay for this one at the studio (${fmtEuro(line.priceCents)}).` : `You pay ${fmtEuro(line.overCents)} of this one at the studio.`;
+}
+
+/** Under the total, when the card has money left and she can still add a treatment: how far she can go before she pays extra. "" otherwise. */
+export function moreLine(summary, count) {
+  return summary.leftCents > 0 && count < MAX_ITEMS ? `Want to add more? Anything over ${fmtEuro(summary.leftCents)} you pay at the studio.` : "";
+}
+
+/**
+ * The options in the menu's own order, under the menu's category names (the same way the admin groups services).
+ *   [{ label: "Eyes", options: [...] }, ...]   Categories with nothing to offer are left out; treatments of an unknown category go last.
+ * Without categories (they could not be read) everything is one group with no label.
+ */
+export function groupOptions(options, categories = []) {
+  const inMenuOrder = (list) => [...list].sort((a, b) => a.order - b.order || a.title.localeCompare(b.title, "en"));
+  if (!categories.length) return [{ label: "", options: inMenuOrder(options) }];
+  const known = new Set(categories.map((category) => category.id));
+  const groups = [...categories].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+    .map((category) => ({ label: String(category.name ?? "").trim(), options: inMenuOrder(options.filter((option) => option.categoryId === category.id)) }));
+  groups.push({ label: "Other treatments", options: inMenuOrder(options.filter((option) => !known.has(option.categoryId))) });
+  return groups.filter((group) => group.options.length);
 }

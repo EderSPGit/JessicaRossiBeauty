@@ -38,8 +38,11 @@ export const EXACT_GIFT = {
   "About Jessica Rossi Beauty": "Sobre a Jessica Rossi Beauty",
   "Jessica is a beauty therapist in the heart of Temple Bar, Dublin. Brows, waxing, facials and more.": "A Jessica é esteticista no coração de Temple Bar, em Dublin. Sobrancelhas, depilação, limpeza de pele e muito mais.",
   "How to use your gift card": "Como usar o seu vale-presente",
-  "Message Jessica on WhatsApp and agree a day and time with her. You can choose one treatment, or more than one. They are taken off the gift card, and anything you do not use stays on it until the end date. If the total is more than the card, you pay the difference at the studio.": "Mande uma mensagem para a Jessica no WhatsApp e combinem um dia e um horário. Você pode escolher um tratamento, ou mais de um. Eles são descontados do vale-presente, e o que você não usar fica nele até a data final. Se o total for maior que o vale, você paga a diferença no estúdio.",
-  "Message Jessica to book": "Agendar com a Jessica no WhatsApp",
+  "Press Book and WhatsApp opens with your message to Jessica already written, so you do not need to write anything. Jessica replies to agree a day and time with you. The treatment is taken off the gift card, and anything you do not use stays on it until the end date.": "Toque em Agendar e o WhatsApp abre com a sua mensagem para a Jessica já escrita, então você não precisa escrever nada. A Jessica responde para combinar um dia e um horário com você. O tratamento é descontado do vale-presente, e o que você não usar fica nele até a data final.",
+  "Choose your treatments and press Book. WhatsApp opens with your message to Jessica already written, so you do not need to write anything. Jessica replies to agree a day and time with you. You can choose one treatment, or more than one. They are taken off the gift card, and anything you do not use stays on it until the end date. If the total is more than the card, you pay the difference at the studio.": "Escolha os seus tratamentos e toque em Agendar. O WhatsApp abre com a sua mensagem para a Jessica já escrita, então você não precisa escrever nada. A Jessica responde para combinar um dia e um horário com você. Você pode escolher um tratamento, ou mais de um. Eles são descontados do vale-presente, e o que você não usar fica nele até a data final. Se o total for maior que o vale, você paga a diferença no estúdio.",
+  "This opens WhatsApp with your message to Jessica already written, so you do not need to write anything. Jessica replies to agree a day and time with you.": "Isto abre o WhatsApp com a sua mensagem para a Jessica já escrita, então você não precisa escrever nada. A Jessica responde para combinar um dia e um horário com você.",
+  "Ready to book?": "Quer agendar?",
+  "Other treatments": "Outros tratamentos",
   "Your code:": "O seu código:",
   "Visit our website": "Visitar o nosso site",
   "Details": "Detalhes",
@@ -131,6 +134,7 @@ export const EXACT_GIFT = {
 };
 
 export const PATTERNS_GIFT = [
+  [/^Want to add more\? Anything over (€[\d.,]+) you pay at the studio\.$/, ([left]) => `Quer adicionar mais? O que passar de ${left} você paga no estúdio.`],
   [/^Treatment (\d)$/, ([n]) => `Tratamento ${n}`],
   [/^Remove treatment (\d)$/, ([n]) => `Remover tratamento ${n}`],
   [/^(.+) \(price varies, ask Jessica\)$/, ([title], tr) => `${tr(title)} (preço varia, pergunte à Jessica)`],

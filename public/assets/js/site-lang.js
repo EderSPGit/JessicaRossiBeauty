@@ -7,4 +7,4 @@ import { setupLanguageSwitch } from "./components/language-switch.js";
 import { translate } from "./lib/site-translate.js";
 
 export const SITE_LANG_KEY = "jrbLang";
-export const language = setupLanguageSwitch({ translate, key: SITE_LANG_KEY, attributes: ["href"] });
+export const language = setupLanguageSwitch({ translate, key: SITE_LANG_KEY, attributes: ["href", "label"] });

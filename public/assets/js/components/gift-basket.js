@@ -2,19 +2,21 @@
 // what she would pay at the studio if the total is more than the card. It is only a wish: nothing is locked in, and what she chooses is
 // saved by itself a moment after she stops (Jessica sees it in the admin card view and in the WhatsApp message).
 //
-//   const basket = createGiftBasket({ options, balanceCents, initialIds, suggestions, menuHref, onSave: async (ids) => {} });
+//   const basket = createGiftBasket({ options, categories, balanceCents, initialIds, suggestions, menuHref, footer, onSave: async (ids) => {} });
 //   basket.el          basket.ids()  -> the chosen treatment ids
 //   options:     basketOptions() of the menu         suggestions: popularFor() for this card (may be empty)
+//   categories:  the menu categories (the list is grouped under their names)       footer: what comes last in the section (the Book button)
 import { h } from "../utils.js";
 import { formatDuration } from "../lib/duration.js";
 import { fmtEuro } from "../lib/gift-cards.js";
-import { MAX_ITEMS, summarize, totalLine, youPayLine, overNote } from "../lib/gift-basket.js";
+import { MAX_ITEMS, summarize, totalLine, youPayLine, overNote, moreLine, groupOptions } from "../lib/gift-basket.js";
 import { suggestionLabel } from "../lib/gift-popular.js";
 
 const SAVE_DELAY = 700;
 
-export function createGiftBasket({ options, balanceCents, initialIds = [], suggestions = [], menuHref, onSave }) {
+export function createGiftBasket({ options, categories = [], balanceCents, initialIds = [], suggestions = [], menuHref, footer = null, onSave }) {
   const byId = new Map(options.map((option) => [option.id, option]));
+  const groups = groupOptions(options, categories);
   let ids = initialIds.filter((id) => byId.has(id)).slice(0, MAX_ITEMS);
   if (!ids.length) ids = [""];
   let saved = JSON.stringify(ids.filter(Boolean));
@@ -49,10 +51,11 @@ export function createGiftBasket({ options, balanceCents, initialIds = [], sugge
   function row(id, index, summary) {
     const select = h("select", { id: `gift-basket-item-${index}`, class: "field", "aria-label": `Treatment ${index + 1}` });
     select.append(h("option", { value: "" }, "Choose a treatment"));
-    for (const option of options) {
+    const optionFor = (option) => {
       const takenElsewhere = ids.some((other, at) => other === option.id && at !== index);
-      select.append(h("option", { value: option.id, disabled: option.varies || takenElsewhere }, optionText(option)));
-    }
+      return h("option", { value: option.id, disabled: option.varies || takenElsewhere }, optionText(option));
+    };
+    for (const group of groups) select.append(...(group.label ? [h("optgroup", { label: group.label }, group.options.map(optionFor))] : group.options.map(optionFor)));
     select.value = id;
     select.addEventListener("change", () => { ids[index] = select.value; render({ focusIndex: index }); changed(); });
     const line = id ? summary.lines[chosen().indexOf(id)] : null;
@@ -72,7 +75,8 @@ export function createGiftBasket({ options, balanceCents, initialIds = [], sugge
     addButton.hidden = ids.length >= MAX_ITEMS || ids[ids.length - 1] === "";
     summaryBox.replaceChildren(...(chosen().length ? [h("div", { class: `gift-basket-summary${summary.extraCents > 0 ? " gift-over" : ""}` },
       h("p", { class: "font-medium" }, totalLine(summary)),
-      h("p", { class: "mt-1 text-sm" }, youPayLine(summary)))] : []));
+      h("p", { class: "mt-1 text-sm" }, youPayLine(summary)),
+      moreLine(summary, chosen().length) ? h("p", { class: "mt-1 text-sm" }, moreLine(summary, chosen().length)) : null)] : []));
     if (focusLast) rowsBox.querySelector("select:last-of-type")?.focus();
     else if (focusIndex >= 0) rowsBox.querySelectorAll("select")[focusIndex]?.focus();
     else if (focusAdd) (addButton.hidden ? rowsBox.querySelector("select") : addButton)?.focus();
@@ -89,7 +93,8 @@ export function createGiftBasket({ options, balanceCents, initialIds = [], sugge
     h("p", { class: "mt-2 text-sm text-plum-800" }, "Choose the treatments you would like, or leave it and decide when you book. You can change them any time, and nothing is locked in. Jessica sees your choice, never the message."),
     h("p", { class: "mt-2 text-sm text-plum-800" }, "If the total is more than your gift card, you pay the difference at the studio."),
     chips, rowsBox, addButton, summaryBox, status,
-    h("div", { class: "mt-4" }, h("a", { href: menuHref, class: "btn btn-ghost w-full sm:w-auto", target: "_blank", rel: "noopener noreferrer" }, "See the full treatment menu", h("span", { class: "sr-only" }, " (opens in a new tab)"))));
+    h("div", { class: "mt-4" }, h("a", { href: menuHref, class: "btn btn-ghost w-full sm:w-auto", target: "_blank", rel: "noopener noreferrer" }, "See the full treatment menu", h("span", { class: "sr-only" }, " (opens in a new tab)"))),
+    footer);
   render();
   return { el, ids: chosen };
 }

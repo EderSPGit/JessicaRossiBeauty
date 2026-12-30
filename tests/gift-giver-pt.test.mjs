@@ -36,7 +36,7 @@ test("the ideas, the states, the checks and the card.html texts all have Portugu
 });
 
 test("every text the components and the receiver's page draw is in the dictionary", () => {
-  const code = ["components/gift-card-book.js", "components/gift-book-shell.js", "components/gift-receiver-book.js", "components/gift-basket.js", "gift-page.js"]
+  const code = ["components/gift-card-book.js", "components/gift-book-shell.js", "components/gift-receiver-book.js", "components/gift-basket.js", "components/gift-book-actions.js", "gift-page.js"]
     .map((file) => fs.readFileSync(new URL(`../public/assets/js/${file}`, import.meta.url), "utf8")).join("\n");
   const strings = [...code.matchAll(/(?:"|`)([A-Z‹][^"`$\n]{3,}?)(?:"|`)/g)].map((m) => m[1]).filter((text) => /\s/.test(text) && !/[{}()=<>\/]/.test(text) && !/^(Gift card|Gift)\s?$/.test(text));
   const missing = strings.filter((text) => !hasTranslation(text.trim()));
@@ -60,7 +60,7 @@ test("the WhatsApp messages the receiver sends Jessica are written in Portuguese
   assert.match(translate("Hi Jessica! I have a gift card (code ABCD-2345) for Chin wax. I'd like to book it. Which days and times do you have available this week?"), /^Oi, Jessica! Tenho um vale-presente/);
   assert.match(translate("Hi Jessica! I'm Maria, and I have a gift card (code ABCD-2345) with €60.50 to spend. I'd like to choose my treatment and book a day and time. Which days do you have available this week?"), /com €60.50 para usar\. Gostaria de escolher o meu tratamento/);
   assert.match(translate("Hi Jessica! I received a gift card (code ABCD-2345) with a message I would like to report."), /^Oi, Jessica! Recebi um vale-presente/);
-  for (const text of ["Message Jessica to book", "Something wrong with this message?", "Let Jessica know.", "This message was written by the person who sent you this gift card. Only they and you can read it; Jessica Rossi Beauty cannot see it."]) assert.ok(hasTranslation(text), text);
+  for (const text of ["Book", "Ready to book?", "Other treatments", "Want to add more? Anything over €11 you pay at the studio.", "Something wrong with this message?", "Let Jessica know.", "This message was written by the person who sent you this gift card. Only they and you can read it; Jessica Rossi Beauty cannot see it."]) assert.ok(hasTranslation(text), text);
   assert.equal(translate("This message was written by Ana. Only Ana and you can read it; Jessica Rossi Beauty cannot see it."), "Esta mensagem foi escrita por Ana. Só Ana e você podem lê-la; a Jessica Rossi Beauty não consegue vê-la.");
 });
 

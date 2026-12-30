@@ -1,7 +1,7 @@
 // The receiver's treatment list rules (public/assets/js/lib/gift-basket.js) and that they agree with the server's (functions/lib/gift-basket.js).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { exactPriceCents, minutesOf, basketOptions, wishItems, summarize, itemLine, totalLine, coverLine, youPayLine, overNote, MAX_ITEMS } from "../public/assets/js/lib/gift-basket.js";
+import { exactPriceCents, minutesOf, basketOptions, wishItems, summarize, itemLine, totalLine, coverLine, youPayLine, overNote, moreLine, groupOptions, MAX_ITEMS } from "../public/assets/js/lib/gift-basket.js";
 import * as server from "../functions/lib/gift-basket.js";
 
 const today = { y: 2026, m: 12, d: 30 };
@@ -77,4 +77,27 @@ test("the card pays the first treatments; the one that crosses the limit, and wh
   assert.equal(overNote(sum.lines[2]), "You pay for this one at the studio (€14).");
   const none = summarize([], 5000);
   assert.deepEqual([none.totalCents, none.totalMinutes, none.extraCents], [0, null, 0]);
+});
+
+test("when money is left she is told how far she can add before paying extra, until the list is full", () => {
+  const covered = summarize([brows, wax], 7600); // 65 of 76
+  assert.equal(moreLine(covered, 2), "Want to add more? Anything over €11 you pay at the studio.");
+  assert.equal(moreLine(covered, MAX_ITEMS), "", "nothing more can be added");
+  assert.equal(moreLine(summarize([brows], 2500), 1), "", "nothing is left on the card");
+  assert.equal(moreLine(summarize([wax, brows], 5000), 2), "", "she already pays extra");
+});
+
+test("the options are grouped under the menu's categories in the menu's order; unknown categories go last", () => {
+  const options = basketOptions([
+    { id: "a", title: "Zeta tint", price: "€10", categoryId: "eyes", order: 2 },
+    { id: "b", title: "Alpha tint", price: "€12", categoryId: "eyes", order: 1 },
+    { id: "c", title: "Glow", price: "€50", categoryId: "facials", order: 1 },
+    { id: "d", title: "Lost", price: "€5", categoryId: "gone", order: 1 },
+    { id: "e", title: "Same order B", price: "€9", categoryId: "eyes", order: 2 },
+  ], today);
+  const categories = [{ id: "facials", name: "Facials", order: 2 }, { id: "eyes", name: "Eyes", order: 1 }, { id: "empty", name: "Empty", order: 3 }];
+  const groups = groupOptions(options, categories);
+  assert.deepEqual(groups.map((g) => g.label), ["Eyes", "Facials", "Other treatments"]);
+  assert.deepEqual(groups[0].options.map((o) => o.id), ["b", "e", "a"], "by order, then by name");
+  assert.deepEqual(groupOptions(options, []).map((g) => [g.label, g.options.length]), [["", 5]], "no categories: one plain list");
 });
