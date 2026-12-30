@@ -324,7 +324,31 @@ try {
   await run(`[...document.querySelectorAll("section[aria-labelledby=basket-title] .gift-chip")].find((b) => /Eyebrow design [+] Hollywood wax/.test(b.textContent)).click()`);
   await waitWish(2);
   check("a popular choice fills the list", (await wishOf()).items.map((i) => i.treatmentId).join() === "eyebrow,hwax");
-  const monday = nextOn(1);
+  // the calendar: the days Jessica is closed are greyed out and cannot be chosen
+  const sunday = nextOn(0, 3), monday = nextOn(1);
+  const freshCalendar = async () => {
+    await run(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))`);
+    await run(`document.querySelector('button[aria-label="Open the calendar: Day, first choice"]').click()`);
+    await until(`!document.querySelector(".day-picker").hidden`, "the calendar opens");
+  };
+  const dayState = (iso) => run(`(() => { const b = document.querySelector('.day-picker [data-day="${iso}"]'); return b ? b.getAttribute("aria-disabled") === "true" : null; })()`);
+  const showMonthOf = async (iso) => { for (let i = 0; i < 3 && (await dayState(iso)) === null; i++) await run(`document.querySelector('.day-picker button[aria-label="Next month"]').click()`); };
+  await freshCalendar(); await showMonthOf(sunday);
+  check("Sunday is greyed out in the calendar", (await dayState(sunday)) === true);
+  await freshCalendar(); await showMonthOf(monday);
+  check("Monday is greyed out in the calendar", (await dayState(monday)) === true);
+  check("days before today are greyed out", (await run(`[...document.querySelectorAll('.day-picker [data-day]')].filter((b) => b.dataset.day < new Date().toISOString().slice(0, 10)).every((b) => b.getAttribute("aria-disabled") === "true")`)) === true);
+  await run(`document.querySelector('.day-picker [data-day="${monday}"]').click()`);
+  check("pressing a greyed-out day does nothing", (await run(`document.querySelector('input[aria-label="Day, first choice"]').value`)) === "" && (await run(`!document.querySelector(".day-picker").hidden`)) === true);
+  await freshCalendar(); await showMonthOf(tuesday);
+  await shot("receiver-calendar");
+  check("Tuesday can be chosen", (await dayState(tuesday)) === false);
+  await run(`document.querySelector('.day-picker [data-day="${tuesday}"]').click()`);
+  check("choosing an open day fills the field and closes the calendar", (await run(`document.querySelector('input[aria-label="Day, first choice"]').value`)) === dmyOf(tuesday) && (await run(`document.querySelector(".day-picker").hidden`)) === true);
+  await waitWhen(1);
+  await typeDay("Day, first choice", "");
+  await waitWhen(0);
+  // typing a closed day still tells her why
   await typeDay("Day, first choice", monday);
   check("a day Jessica is closed is refused with the reason, and no time is offered", /Jessica is closed on Mondays\./.test(await basketText()) && (await timeOptions("Time, first choice")) === "");
   await typeDay("Day, first choice", tuesday);
@@ -352,6 +376,28 @@ try {
   await go(newLink); await answered();
   check("a cancelled card says so and shows nothing else", /was cancelled|foi cancelado/.test(await rootText()) && !/Maria|Ana/.test(await rootText()));
   await db.doc("giftCards/gxone000001").update({ status: "active" });
+
+  // 4d. Cards that are over go in their own tab; the newest card she can use comes first
+  await db.doc("giftCards/gxtwo000002").set({ code: "WXYZ-1111", buyerClientId: "c1", amount: 50, balanceCents: 5000, status: "void", purchaseDate: "2026-12-21", expiresAt: "2031-12-21", uses: [], paidWith: "studio" });
+  await db.doc("giftCards/gxthree00003").set({ code: "MNOP-2222", buyerClientId: "c1", amount: 60, balanceCents: 6000, status: "active", purchaseDate: "2026-12-28", expiresAt: "2031-12-28", uses: [], paidWith: "studio" });
+  await go(`${base}/card`);
+  await until(`document.querySelector(".gift-tab")`, "the gift tabs");
+  const tabsText = () => run(`[...document.querySelectorAll(".gift-tab")].map((t) => t.textContent).join("|")`);
+  check("the gift cards have two tabs with their counts", (await tabsText()) === "Active (2)|Cancelled and ended (1)");
+  check("the newest active card comes first", /MNOP-2222/.test(await run(`document.querySelector("#gift-panel-current .gift-item").innerText`)) && /ABCD-2345/.test(await run(`document.querySelectorAll("#gift-panel-current .gift-item")[1].innerText`)));
+  check("the cancelled card is not on show", (await run(`document.getElementById("gift-panel-past").hidden`)) === true && (await run(`document.getElementById("gift-tab-current").getAttribute("aria-selected")`)) === "true");
+  await run(`document.getElementById("gift-tab-past").click()`);
+  check("its own tab shows the cancelled card", (await run(`document.getElementById("gift-panel-past").hidden`)) === false && (await run(`document.getElementById("gift-panel-current").hidden`)) === true && /WXYZ-1111/.test(await run(`document.getElementById("gift-panel-past").innerText`)) && /cancelled/.test(await run(`document.getElementById("gift-panel-past").innerText`)));
+  await shot("gift-tabs");
+  await db.doc("giftCards/gxthree00003").update({ status: "void" });
+  await db.doc("giftCards/gxone000001").update({ status: "void" });
+  await go(`${base}/card`);
+  await until(`document.querySelector(".gift-tab")`, "the gift tabs again");
+  check("with no active card the other tab opens by itself", (await run(`document.getElementById("gift-panel-past").hidden`)) === false && (await tabsText()) === "Active (0)|Cancelled and ended (3)");
+  await run(`document.getElementById("gift-tab-current").click()`);
+  check("the Active tab then says there is none", /no active gift card/.test(await run(`document.getElementById("gift-panel-current").innerText`)));
+  await db.doc("giftCards/gxone000001").update({ status: "active" });
+  await db.doc("giftCards/gxtwo000002").delete(); await db.doc("giftCards/gxthree00003").delete();
 
   // 5. Jessica switches the access off: My card closes at the next visit.
   await callable("switchAccessOff", { clientId: "c1" }, adminUser.idToken);

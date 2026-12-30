@@ -17,6 +17,8 @@ import { createGiftBook } from "./components/gift-card-book.js";
 import { clinicToday } from "./lib/clinic-date.js";
 import { CLINIC } from "./site-config.js";
 import { CARD_KINDS } from "./lib/loyalty-card.js";
+import { splitGifts, defaultTab } from "./lib/gift-list.js";
+import { createGiftTabs } from "./components/gift-tabs.js";
 import { phoneToEmail, phoneProblem, cardsFromResult, SIGN_IN_FAILED, FUNCTIONS_REGION, HIDDEN_DOMAIN, ASK_ACCESS_MESSAGE, ASK_RESET_MESSAGE } from "./lib/client-login.js";
 
 const $ = (id) => document.getElementById(id);
@@ -112,6 +114,7 @@ const giftError = (error) => Object.assign(new Error("gift"), {
   userMessage: error?.code === "functions/invalid-argument" || error?.code === "functions/failed-precondition" || error?.code === "functions/resource-exhausted" ? error.message : "",
 });
 
+let giftTab = null; // the tab she chose (null: the page picks: Active, unless she only has cards that are over)
 async function showGifts({ silent = false } = {}) {
   if (loadingGifts) return;
   if (silent && giftBooks.some((book) => book.isOpen() || book.isDirty())) return;
@@ -128,7 +131,13 @@ async function showGifts({ silent = false } = {}) {
       onSave: async (form) => { try { return (await saveGift(form)).data.gift; } catch (error) { throw Object.assign(error, giftError(error)); } },
       onNewLink: async (current) => { try { return (await newGiftLink({ giftId: current.id })).data.token; } catch (error) { throw Object.assign(error, giftError(error)); } },
     }));
-    $("gift-list").replaceChildren(...giftBooks.map((book) => book.el));
+    const { current, past } = splitGifts(data.gifts);
+    const elOf = new Map(giftBooks.map((book, index) => [data.gifts[index].id, book.el]));
+    const tabs = createGiftTabs({
+      current: current.map((gift) => elOf.get(gift.id)), past: past.map((gift) => elOf.get(gift.id)),
+      selected: giftTab ?? defaultTab({ current, past }), onSelect: (name) => { giftTab = name; },
+    });
+    $("gift-list").replaceChildren(tabs.el);
   } catch (error) {
     console.warn("Gift cards could not be loaded:", error?.code ?? error);
     if (!silent) $("gifts-section").hidden = true; // her loyalty card matters more: it is shown without the gift cards
@@ -237,6 +246,6 @@ $("sign-out").addEventListener("click", async () => {
 
 // Someone else may be signed in on this browser (Jessica's admin session): that is not a client, so show the sign-in form and leave it alone.
 onAuthStateChanged(auth, (user) => {
-  if (user?.email?.endsWith(`@${HIDDEN_DOMAIN}`)) { shownTotal = null; giftsShown = ""; giftBooks = []; listen(user).catch(() => {}); showCard(); }
+  if (user?.email?.endsWith(`@${HIDDEN_DOMAIN}`)) { shownTotal = null; giftsShown = ""; giftBooks = []; giftTab = null; listen(user).catch(() => {}); showCard(); }
   else { stopListening(); giftsShown = ""; giftBooks = []; $("gift-list").replaceChildren(); $("gifts-section").hidden = true; show("sign-in"); }
 });

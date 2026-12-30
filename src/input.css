@@ -449,6 +449,29 @@
   .gift-private { margin-top: 0.6rem; font-size: 0.82rem; line-height: 1.35; color: #4b0a38; }
   .gift-ideas { margin-top: 0.4rem; font-size: 0.9rem; }
   .gift-ideas summary { cursor: pointer; color: #660f4a; font-weight: 500; padding-block: 0.2rem; }
+  .gift-tab { min-height: 2.75rem; border-radius: 999px; border: 1px solid #d090b2; background: #fff; padding: 0 1rem; font-size: 0.9rem; font-weight: 500; color: #4b0a38; }
+  .gift-tab--on { background: #660f4a; border-color: #660f4a; color: #fff; }
+  [data-theme="dark"] .gift-tab { background: #2c1424; border-color: #7a3d63; color: #f3dce8; }
+  [data-theme="dark"] .gift-tab--on { background: #f0c6dd; border-color: #f0c6dd; color: #2b0a20; }
+  /* the calendar of components/day-picker.js: days that cannot be chosen are grey and cannot be pressed */
+  .day-picker { position: absolute; left: 0; top: calc(100% + 0.25rem); z-index: 30; width: 100%; min-width: 17.5rem; max-width: 20rem; border: 1px solid #d090b2; border-radius: 16px; background: #fff; padding: 0.75rem; box-shadow: 0 12px 32px rgba(75, 10, 56, 0.18); }
+  .day-picker[hidden] { display: none; }
+  .day-picker__grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; }
+  .day-picker__nav { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: 999px; color: #660f4a; }
+  .day-picker__nav:disabled { opacity: 0.3; }
+  .day-picker__nav svg { width: 1.1rem; height: 1.1rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .day-picker__day { height: 2.5rem; border-radius: 10px; font-size: 0.95rem; color: #2b2a29; }
+  .day-picker__day:hover:not(.day-picker__day--off) { background: #fbf1f6; }
+  .day-picker__day--today { box-shadow: inset 0 0 0 1px #a0007f; }
+  .day-picker__day--on { background: #660f4a !important; color: #fff; }
+  .day-picker__day--off { color: #b9b3b6; background: #f4f1f2; text-decoration: line-through; cursor: not-allowed; }
+  .day-picker__day:focus-visible { outline: 2px solid #660f4a; outline-offset: 1px; }
+  [data-theme="dark"] .day-picker { background: #2c1424; border-color: #7a3d63; }
+  [data-theme="dark"] .day-picker__day { color: #f3dce8; }
+  [data-theme="dark"] .day-picker__day:hover:not(.day-picker__day--off) { background: #3d1c33; }
+  [data-theme="dark"] .day-picker__day--off { color: #7d6a75; background: #251020; }
+  [data-theme="dark"] .day-picker__nav { color: #f0c6dd; }
+  [data-theme="dark"] .day-picker__day--on { background: #f0c6dd !important; color: #2b0a20; }
   .gift-chip { border: 1px solid #d090b2; border-radius: 999px; background: #fbf1f6; padding: 0.3rem 0.75rem; font-size: 0.85rem; color: #4b0a38; min-height: 2rem; }
   .gift-chip:active { background: #f5dfea; }
   .gift-leaf {

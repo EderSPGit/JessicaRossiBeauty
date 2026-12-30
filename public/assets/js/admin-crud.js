@@ -27,6 +27,7 @@ import { translate as translateAdmin } from "./lib/admin-translate.js";
 import { createFirestoreStore } from "./admin/loyalty-firestore.js";
 import { normalizePhone } from "./lib/loyalty-clients.js";
 import { FUNCTIONS_REGION } from "./lib/client-login.js";
+import { isClientSession } from "./lib/admin-session.js";
 import { clinicToday } from "./lib/clinic-date.js";
 import { initServiceVisibility } from "./admin/service-visibility-field.js";
 import { availabilityStatus, withoutHide } from "./lib/service-visibility.js";
@@ -194,6 +195,7 @@ function boot() {
   onAuthStateChanged(auth, async (user) => {
     stopListening();
     if (!user) { showLogin(); return; }
+    if (isClientSession(user)) { showLogin(); return; } // a client is signed in on this browser (My card, another tab): leave it alone
 
     try {
       const adminDoc = await getDoc(doc(db, "admins", user.uid));

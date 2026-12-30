@@ -1,4 +1,4 @@
-// "Day and time you would like" on the receiver's page (gift.html): up to two choices, each a day (dd/mm/yyyy, with a calendar) and a
+// "Day and time you would like" on the receiver's page (gift.html): up to two choices, each a day (dd/mm/yyyy, with a calendar that greys out the days she cannot book) and a
 // start time. Only a request: Jessica answers in the chat. Days she is closed (opening hours, holiday) are refused with the reason, and
 // the start times leave room for the whole visit before she closes (lib/gift-when.js). What is chosen is saved a moment after she stops.
 //
@@ -6,7 +6,7 @@
 //   when.el          when.setMinutes(minutes)    when.value() -> [{ date: "2027-01-12", time: "14:00" | "" }]
 //   today: clinicToday() { y, m, d, minutes }     minutes: how long the chosen treatments take (null when not known)
 import { h } from "../utils.js";
-import { createDateField } from "./date-field.js";
+import { createDayField } from "./day-picker.js";
 import { parseISODate } from "../lib/relative-time.js";
 import { MAX_WHEN, isoOf, lastDay, dayProblem, slotsFor, noTimesNote } from "../lib/gift-when.js";
 
@@ -65,8 +65,9 @@ export function createGiftWhen({ hours, vacation = null, today, minutes = null, 
   function addRow(initialEntry = null) {
     const index = rows.length;
     const row = { date: initialEntry?.date ?? "", time: initialEntry?.time ?? "", problem: "", typed: "" };
-    row.field = createDateField({
+    row.field = createDayField({
       label: index === 0 ? "Day, first choice" : "Day, second choice", value: row.date, min: isoOf(today), max: lastDay(today),
+      isDisabled: (iso) => Boolean(dayProblem(iso, { hours, vacation, today })), // closed days, holidays: greyed out in the calendar
       onChange: (text) => {
         const iso = parseISODate(text) ? text : "";
         row.date = iso;

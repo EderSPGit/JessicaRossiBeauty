@@ -1,6 +1,6 @@
 // Portuguese (BR) for My card > Gift cards (the giver's side): the section in card.html, components/gift-card-book.js and the
 // words the gift functions send back. Merged in site-translate.js. English is the source; a text with no entry stays English.
-import { ON_WEEKDAY_PT, EVERY_WEEKDAY_PT } from "./weekdays-pt.js";
+import { ON_WEEKDAY_PT, EVERY_WEEKDAY_PT, WEEKDAY_PT } from "./weekdays-pt.js";
 
 export const EXACT_GIFT = {
   "After you have paid, Jessica gives you access to My card on this website: she sends you a one-time code on WhatsApp and you choose your own password. There you open your gift card, write a private message and send the link to the person you are giving it to.": "Depois que você pagar, a Jessica te dá acesso ao Meu cartão neste site: ela envia um código de uso único pelo WhatsApp e você escolhe a sua própria senha. Lá você abre o seu vale-presente, escreve uma mensagem privada e envia o link para a pessoa que vai ganhar.",
@@ -133,6 +133,13 @@ export const EXACT_GIFT = {
   "Your gift card covers all of it.": "O seu vale-presente cobre tudo.",
   "The price of that treatment varies, so please ask Jessica about it.": "O preço desse tratamento varia, então pergunte à Jessica.",
   "You can choose up to 4 treatments.": "Você pode escolher até 4 tratamentos.",
+  "Your gift cards": "Os seus vales-presente",
+  "You have no active gift card. Your other gift cards are under Cancelled and ended.": "Você não tem nenhum vale-presente ativo. Os outros estão em Cancelados e encerrados.",
+  "Choose a day": "Escolha um dia",
+  "Previous month": "Mês anterior",
+  "Next month": "Próximo mês",
+  "Open the calendar": "Abrir o calendário",
+  "Mon": "Seg", "Tue": "Ter", "Wed": "Qua", "Thu": "Qui", "Fri": "Sex", "Sat": "Sáb", "Sun": "Dom",
   "Day and time you would like": "Dia e horário que você gostaria",
   "Optional. Choose the day and time you would like to come. This is only a request: Jessica replies to confirm it or to suggest another time.": "Opcional. Escolha o dia e o horário em que você gostaria de vir. É só um pedido: a Jessica responde para confirmar ou para sugerir outro horário.",
   "First choice": "Primeira opção",
@@ -159,7 +166,14 @@ const whenPt = (list) => list.split(", or ").map((entry) => {
 }).join(" ou ");
 const askPt = (when) => (when ? `Gostaria de vir ${whenPt(when)}. Isso funciona para você?` : "Quais dias e horários você tem disponíveis esta semana?");
 
+const MONTHS_PT = { January: "janeiro", February: "fevereiro", March: "março", April: "abril", May: "maio", June: "junho", July: "julho", August: "agosto", September: "setembro", October: "outubro", November: "novembro", December: "dezembro" };
+
 export const PATTERNS_GIFT = [
+  [/^(January|February|March|April|May|June|July|August|September|October|November|December) (\d{4})$/, ([month, year]) => `${MONTHS_PT[month]} de ${year}`],
+  [/^(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday) (\d{2}\/\d{2}\/\d{4})(, not available)?$/, ([day, date, off]) => `${WEEKDAY_PT[day]} ${date}${off ? ", indisponível" : ""}`],
+  [/^Open the calendar: (.+)$/, ([what], tr) => `Abrir o calendário: ${tr(what)}`],
+  [/^Active \((\d+)\)$/, ([n]) => `Ativos (${n})`],
+  [/^Cancelled and ended \((\d+)\)$/, ([n]) => `Cancelados e encerrados (${n})`],
   [/^Jessica is closed on (\w+)s\.$/, ([day]) => `A Jessica não abre ${EVERY_WEEKDAY_PT[day] ?? day}.`],
   [/^Your treatments take ([\dhmin ]+), which is longer than Jessica is open in one stretch that day\.$/, ([time]) => `Os seus tratamentos levam ${time}, mais do que a Jessica fica aberta de uma vez nesse dia.`],
   [/^Want to add more\? Anything over (€[\d.,]+) you pay at the studio\.$/, ([left]) => `Quer adicionar mais? O que passar de ${left} você paga no estúdio.`],
