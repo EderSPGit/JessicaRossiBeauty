@@ -1,7 +1,8 @@
 // The page the gift link opens (gift.html): `?c=<id>.<version>.<signature>`. No sign-in: the link is the key. The page asks the Cloud
 // Function `openGift`, which says the same thing for any link that does not work. The first day she opens the card is remembered
 // (`markGiftOpened`, only when she taps "Open your gift card", never when the page loads: phones fetch links to make previews).
-import { app } from "./firebase-config.js";
+import { app, APP_CHECK_SITE_KEY } from "./firebase-config.js";
+import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, connectAuthEmulator } from "https://www.gstatic.com/firebasejs/12.14.0/firebase-auth.js";
 import { getFunctions, httpsCallable, connectFunctionsEmulator } from "https://www.gstatic.com/firebasejs/12.14.0/firebase-functions.js";
 import { initializeFirestore, connectFirestoreEmulator, collection, getDocs, doc, getDoc } from "https://www.gstatic.com/firebasejs/12.14.0/firebase-firestore.js";
 import { h } from "./utils.js";
@@ -11,7 +12,11 @@ import { SITE, CLINIC, HOURS, whatsappLink } from "./site-config.js";
 import { clinicToday } from "./lib/clinic-date.js";
 import { isoToDmy } from "./lib/date-format.js";
 import { formatCode } from "./lib/gift-cards.js";
-import { FUNCTIONS_REGION } from "./lib/client-login.js";
+import { FUNCTIONS_REGION, HIDDEN_DOMAIN, phoneToEmail, SIGN_IN_FAILED } from "./lib/client-login.js";
+import { normalizePhone } from "./lib/loyalty-clients.js";
+import { startAppCheck } from "./lib/app-check.js";
+import { signUpOpen, linkMessage } from "./lib/gift-account.js";
+import { createGiftKeep } from "./components/gift-keep.js";
 import { tokenFromSearch, receiverStatusLine, reportMessage, bookMessage, treatmentWanted } from "./lib/gift-receiver.js";
 import { basketOptions, wishItems, summarize, minutesOf } from "./lib/gift-basket.js";
 import { wishWhen } from "./lib/gift-when.js";
@@ -28,6 +33,12 @@ if (emulatorsAsked()) connectFunctionsEmulator(functions, "127.0.0.1", 5001);
 const openGift = httpsCallable(functions, "openGift");
 const markGiftOpened = httpsCallable(functions, "markGiftOpened");
 const saveGiftWish = httpsCallable(functions, "saveGiftWish");
+const createGiftAccount = httpsCallable(functions, "createGiftAccount");
+const keepGift = httpsCallable(functions, "keepGift");
+const auth = getAuth(app);
+if (emulatorsAsked()) connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true });
+const appCheckOn = startAppCheck(app, APP_CHECK_SITE_KEY); // the sign-up function refuses a browser that cannot show it
+const isClient = (user) => Boolean(user?.email) && user.email.toLowerCase().endsWith(`@${HIDDEN_DOMAIN}`);
 
 const root = document.getElementById("gift-root");
 const say = (text) => root.replaceChildren(h("p", { class: "mx-auto max-w-md text-center text-plum-800", role: "status" }, text));
@@ -62,6 +73,33 @@ async function opening() {
 // What clients often book (aggregate names and counts only, made by scripts/gift-popular.mjs). Missing or broken: no suggestions.
 async function popularData() {
   try { const response = await fetch("assets/data/gift-popular.json"); return response.ok ? await response.json() : null; } catch { return null; }
+}
+
+/** "Keep this gift in my account": the three things the section can do, and the words when one is refused. */
+function keepSection(gift, token) {
+  const failure = (error) => Object.assign(new Error("keep"), {
+    userMessage: userMessage(error), needsHelp: /needs Jessica's help/.test(error?.message ?? "") && error?.code === "functions/failed-precondition",
+  });
+  const keep = async () => { try { await keepGift({ token }); } catch (error) { throw failure(error); } };
+  const section = createGiftKeep({
+    canSignUp: signUpOpen({ siteKey: APP_CHECK_SITE_KEY, emulators: emulatorsAsked() }), signedIn: isClient(auth.currentUser), kept: gift.kept,
+    myCardHref: "card.html", privacyHref: "privacy.html?from=gift", helpHref: whatsappLink(linkMessage(formatCode(gift.code))),
+    actions: {
+      keep,
+      async signUp({ name, phone, password }) {
+        await appCheckOn;
+        try { await createGiftAccount({ token, name, phone: normalizePhone(phone).e164, password }); } catch (error) { throw failure(error); }
+        try { await signInWithEmailAndPassword(auth, phoneToEmail(phone), password); } catch { throw Object.assign(new Error("keep"), { userMessage: "Your account was made. Please sign in to My card with your number and password." }); }
+      },
+      async signIn(phone, password) {
+        try { await signInWithEmailAndPassword(auth, phoneToEmail(phone), password); }
+        catch (error) { throw Object.assign(new Error("keep"), { userMessage: error?.code === "auth/too-many-requests" ? "Too many tries. Please wait a few minutes, or ask Jessica on WhatsApp." : SIGN_IN_FAILED }); }
+        await keep();
+      },
+    },
+  });
+  onAuthStateChanged(auth, (user) => section.setSignedIn(isClient(user)));
+  return section.el;
 }
 
 // The way to use the card is a chat with Jessica (a booking on Fresha would ask for a deposit, which a gift card does not need). The
@@ -136,12 +174,14 @@ async function start() {
     onOpened: () => { markGiftOpened({ token }).catch(() => {}); },
     reportLink: whatsappLink(reportMessage(formatCode(gift.code))),
   });
+  await auth.authStateReady(); // so the keep section knows at once whether she is signed in
   const choose = gift.status === "active" ? await buildChoice(gift, token) : null;
   root.replaceChildren(
     h("p", { class: "mx-auto mt-8 max-w-md text-center text-plum-800 sm:mt-0" }, gift.toName ? `A gift for ${gift.toName}. Tap the card to open it.` : "A gift for you. Tap the card to open it."),
     h("div", { class: "mx-auto mt-6 w-full max-w-[28rem] sm:max-w-3xl" }, book.el),
     h("p", { class: "mx-auto mt-4 max-w-md text-center text-sm text-plum-700" }, receiverStatusLine(gift, isoToDmy)),
     choose ?? "",
+    gift.status === "active" ? keepSection(gift, token) : "",
     aboutJessica(gift));
 }
 

@@ -4,6 +4,9 @@ import { WEEKDAY_PT } from "./weekdays-pt.js";
 const one = (n, singular, plural) => (Number(n) === 1 ? singular : plural);
 
 export const EXACT_GIFTS = {
+  "Kept in the account of": "Guardado na conta de",
+  "An account that no longer exists": "Uma conta que não existe mais",
+  "(number not verified)": "(número não verificado)",
   "Gift cards": "Vales-presente",
   "Gift card": "Vale-presente",
   "Search by code or name": "Busque pelo código ou nome",

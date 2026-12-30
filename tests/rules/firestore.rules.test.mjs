@@ -66,6 +66,19 @@ test("clients: a valid record is accepted; bad fields are refused", async () => 
   await assertSucceeds(deleteDoc(doc(db, "clients", "c1")));
 });
 
+test("clients made from a gift link: the unverified number sits in its own field, and nothing else can be added", async () => {
+  const db = admin();
+  const linked = { source: "gift-link", numberUnverified: true, claimedPhone: "+353851234567", phones: [] };
+  await assertSucceeds(setDoc(doc(db, "clients", "g1"), client(linked)));
+  await assertSucceeds(updateDoc(doc(db, "clients", "g1"), { note: "met her in the studio", updatedAt: serverTimestamp() }));
+  await assertFails(setDoc(doc(db, "clients", "g2"), client({ ...linked, source: "somewhere" })));
+  await assertFails(setDoc(doc(db, "clients", "g2"), client({ ...linked, numberUnverified: false })));
+  await assertFails(setDoc(doc(db, "clients", "g2"), client({ ...linked, claimedPhone: "0851234567" })));
+  const stranger = env.authenticatedContext("someone", { clientId: "g1" }).firestore();
+  await assertFails(getDoc(doc(stranger, "clients", "g1")));
+  await assertFails(updateDoc(doc(stranger, "clients", "g1"), { name: "Changed" }));
+});
+
 test("visits: the id is the visit, so one card and day can have only one stamp", async () => {
   const db = admin();
   await assertSucceeds(setDoc(doc(db, "visits", VISIT_ID), visit()));

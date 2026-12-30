@@ -93,6 +93,7 @@ const receiverView = (card, message, day) => {
     display: card.display ?? { kind: "amount" }, message: message ?? "",
     wish: wishItems(card.wish).length || wishWhen(card.wish).length ? { items: wishItems(card.wish), when: wishWhen(card.wish) } : null,
     opened: Boolean(card.openedOn),
+    kept: Boolean(card.receiverClientId), // already in somebody's My card (the page offers "Keep" only when it is not)
   };
 };
 
@@ -116,6 +117,15 @@ export function createGiftHandlers({ db, getKey, today = () => new Date().toISOS
   };
 
   return {
+    receiverCard: async (snap, day) => {
+      const card = snap.data();
+      const message = card.messageWritten && card.status !== "void" ? (await db.doc(`giftMessages/${snap.id}`).get()).data()?.text ?? "" : "";
+      const gift = receiverView(card, message, day);
+      return { ...gift, id: snap.id, token: signToken(getKey(), snap.id, card.linkVersion ?? 1) };
+    },
+
+    byLink, // the account side (gift-account.js) opens a card by its link in the same way
+
     async receive(token, who) {
       const snap = await byLink(token, who, "open");
       const card = snap.data();

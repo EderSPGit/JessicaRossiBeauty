@@ -13,6 +13,10 @@ export const firebaseConfig = {
   measurementId: "G-QL1KXB8CKJ",
 };
 
+// The reCAPTCHA v3 site key of App Check (a public identifier, not a secret): Firebase Console > App Check > Apps > register the web app with
+// reCAPTCHA. Empty = App Check is off, and the gift page does not offer to make an account (docs/gift-cards.md, step 4).
+export const APP_CHECK_SITE_KEY = "";
+
 // While any value is still a "PASTE_HERE" placeholder the public page runs in demo mode
 // (starter menu, no network calls) and the admin panel explains what is missing.
 export const isFirebaseConfigured = !Object.values(firebaseConfig).some((v) => String(v).startsWith("PASTE_HERE"));

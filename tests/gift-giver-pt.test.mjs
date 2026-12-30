@@ -8,6 +8,8 @@ import { EXACT_MENU } from "../public/assets/js/lib/site-pt-menu.js";
 import { SUGGESTIONS } from "../public/assets/js/lib/gift-giver.js";
 import { statusLine, giftFormProblem } from "../public/assets/js/lib/gift-giver.js";
 import { addYears } from "../public/assets/js/lib/gift-cards.js";
+import { signUpProblem, NAME_MAX } from "../public/assets/js/lib/gift-account.js";
+import { TAKEN, ALREADY_KEPT, NOT_USABLE } from "../functions/lib/gift-account.js";
 import fs from "node:fs";
 
 test("no key of the gift dictionary is also in the pages or menu dictionaries (a later one would silently win)", () => {
@@ -27,8 +29,14 @@ test("the ideas, the states, the checks and the card.html texts all have Portugu
     "Gift card ABCD-2345", "250 of 500 characters", "Let them choose (up to €100)", "They can choose one treatment or several, up to €100. They can change it, and nothing is locked in. Jessica sees what they choose, the names and the amount, never your message.", "They get Brow lamination. If it costs less than €100, the rest stays on the card for their next visit. Jessica sees this choice, the names and the amount, never your message.", "They get Brow lamination. Jessica sees this choice, the names and the amount, never your message.", "€100 · valid until 20/12/2031 · Waiting to be used",
   ];
   const html = fs.readFileSync(new URL("../public/card.html", import.meta.url), "utf8");
-  const section = /<section id="gifts-section"[\s\S]*?<\/section>/.exec(html)[0];
-  for (const match of section.matchAll(/>([^<>]{3,})</g)) texts.push(match[1].replace(/\s+/g, " ").trim());
+  for (const id of ["gifts-section", "received-section"]) {
+    const section = new RegExp(`<section id="${id}"[\\s\\S]*?</section>`).exec(html)[0];
+    for (const match of section.matchAll(/>([^<>]{3,})</g)) texts.push(match[1].replace(/\s+/g, " ").trim());
+  }
+  // what the account functions and the form checks say (lib/gift-account.js, functions/lib/gift-account.js)
+  texts.push(...["Please type your name.", `Your name can have up to ${NAME_MAX} characters.`, signUpProblem({ name: "Ana", phone: "", password: "x", again: "x" }), TAKEN, ALREADY_KEPT, NOT_USABLE,
+    "Please type your name (up to 60 characters).", "Please type your mobile number, the one on WhatsApp. For example 085 123 4567.", "This gift card was cancelled. If you think that is a mistake, please message Jessica on WhatsApp.",
+    "Gift card (cancelled)", "A gift for you", "A gift from Ana"]);
   const missing = texts.filter((text) => text && !hasTranslation(text));
   assert.deepEqual(missing, []);
   assert.equal(translate("€100 · valid until 20/12/2031 · €60.50 left to use"), "€100 · válido até 20/12/2031 · €60.50 para usar");
@@ -36,7 +44,7 @@ test("the ideas, the states, the checks and the card.html texts all have Portugu
 });
 
 test("every text the components and the receiver's page draw is in the dictionary", () => {
-  const code = ["components/gift-card-book.js", "components/gift-book-shell.js", "components/gift-receiver-book.js", "components/gift-basket.js", "components/gift-book-actions.js", "components/gift-when.js", "components/gift-tabs.js", "components/day-picker.js", "gift-page.js"]
+  const code = ["components/gift-card-book.js", "components/gift-book-shell.js", "components/gift-receiver-book.js", "components/gift-basket.js", "components/gift-book-actions.js", "components/gift-when.js", "components/gift-tabs.js", "components/gift-keep.js", "components/gift-received-list.js", "components/day-picker.js", "gift-page.js"]
     .map((file) => fs.readFileSync(new URL(`../public/assets/js/${file}`, import.meta.url), "utf8")).join("\n");
   const strings = [...code.matchAll(/(?:"|`)([A-Z‹][^"`$\n]{3,}?)(?:"|`)/g)].map((m) => m[1]).filter((text) => /\s/.test(text) && !/[{}()=<>\/]/.test(text) && !/^(Gift card|Gift)\s?$/.test(text));
   const missing = strings.filter((text) => !hasTranslation(text.trim()));

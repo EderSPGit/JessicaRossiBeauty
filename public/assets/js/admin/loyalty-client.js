@@ -182,6 +182,27 @@ export function createClientView(ctx, clientId) {
       issued ? renderIssued(c) : null].filter(Boolean));
   }
 
+  /* ---------------- a client made from a gift link: her number is not verified ---------------- */
+  // She typed the number herself, and nobody proved it is hers, so it waits in `claimedPhone` and no Fresha upload can match it. When
+  // Jessica has checked it with her, this button moves it into her record (Cloud Function confirmClientNumber).
+  async function confirmNumber(event) {
+    const button = event.currentTarget;
+    const c = client();
+    const sure = await ctx.confirmDialog({ title: `Is ${formatPhone(c.claimedPhone)} ${c.name}'s number?`, message: "Press yes only when you have checked it with her. It becomes her number: the next Fresha upload will match her stamps by it.", confirmLabel: "Yes, it is her number" });
+    if (!sure) return;
+    const ok = await ctx.busy(button, "Saving…", () => ctx.store.confirmClientNumber(clientId));
+    if (ok) ctx.toast("The number is now in her record.");
+  }
+  function unverifiedPanel(c) {
+    if (!c.numberUnverified || !c.claimedPhone) return null;
+    return h("div", { class: "mt-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900", "data-unverified": "" },
+      h("p", { class: "font-medium" }, "Created from a gift link. Her number is not verified."),
+      h("p", { class: "mt-1" }, `She typed ${formatPhone(c.claimedPhone)} herself. Nobody has checked it, so it is not in her record yet, and the Fresha upload cannot match anyone to this client. She sees her gift and the stamps you add now, nothing else.`),
+      h("div", { class: "mt-3 flex flex-wrap gap-2" },
+        h("a", { class: "btn btn-ghost", href: whatsappChatLink(c.claimedPhone), target: "_blank", rel: "noopener noreferrer" }, "Open in WhatsApp", h("span", { class: "sr-only" }, " (opens in a new tab)")),
+        h("button", { type: "button", class: "btn btn-primary", "data-confirm-number": "", onClick: confirmNumber }, "I checked this number")));
+  }
+
   /* ---------------- delete ---------------- */
   const deleteButton = h("button", { type: "button", class: "btn border border-red-300 px-2 text-[0.8rem] leading-tight tracking-normal text-red-800 hover:bg-red-50 sm:px-6 sm:text-sm sm:tracking-wide", onClick: async () => {
     const c = client();
@@ -202,9 +223,10 @@ export function createClientView(ctx, clientId) {
       h("div", { class: "flex flex-wrap items-start justify-between gap-3" },
         h("div", { class: "min-w-0" },
           h("h2", { class: "text-fluid-h3 break-words" }, c.name),
-          h("div", { class: "mt-2 flex flex-wrap gap-1.5" }, chip(STATUS_LABEL[c.status], c.status === "client" ? "good" : "muted"), problemChips(problems))),
+          h("div", { class: "mt-2 flex flex-wrap gap-1.5" }, chip(STATUS_LABEL[c.status], c.status === "client" ? "good" : "muted"), c.numberUnverified ? chip("Number not verified", "warn") : null, problemChips(c.numberUnverified ? [] : problems))),
         detailsToggle),
-      phones.length ? h("ul", { class: "mt-3 space-y-1 text-plum-800" }, phones) : h("p", { class: "mt-3 text-sm text-plum-700" }, "No phone number yet. Add one with Edit details."),
+      unverifiedPanel(c),
+      phones.length ? h("ul", { class: "mt-3 space-y-1 text-plum-800" }, phones) : c.numberUnverified ? null : h("p", { class: "mt-3 text-sm text-plum-700" }, "No phone number yet. Add one with Edit details."),
       c.freshaNames?.length ? h("p", { class: "mt-3 text-sm text-plum-700" }, "In Fresha: ", c.freshaNames.join(" · ")) : null,
       c.note ? h("p", { class: "mt-2 whitespace-pre-line text-sm text-plum-700" }, `Note: ${c.note}`) : null,
       c.status === "contact" ? h("p", { class: "mt-3 rounded-xl bg-blush-100 px-4 py-3 text-sm text-plum-900" }, "A contact from Fresha's list. It becomes a client with its first stamp.") : null,

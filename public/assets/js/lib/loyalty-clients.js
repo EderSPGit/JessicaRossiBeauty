@@ -205,7 +205,8 @@ export function planClientImport(csvText, existing = [], { ownPhones = [] } = {}
  * instead of being reported as unknown names every week.
  */
 export function clientsForImport(clients) {
-  return clients.flatMap((client) => (client.freshaNames?.length ? client.freshaNames : [client.name]).map((name) => ({ id: client.id, name, ignored: client.status === "ignored" })));
+  // A client made from a gift link has the name she typed, which nobody checked: a Fresha appointment under the same name must not land on her
+  return clients.filter((client) => !client.numberUnverified).flatMap((client) => (client.freshaNames?.length ? client.freshaNames : [client.name]).map((name) => ({ id: client.id, name, ignored: client.status === "ignored" })));
 }
 
 const STATUS_RANK = { client: 0, contact: 1, ignored: 2 };

@@ -4,6 +4,7 @@ import "./site-lang.js"; // English / Portuguese (BR), see site-lang.js
 
 const WHERE = {
   card: { text: "Back to My card", href: "card.html" },
+  gift: { text: "Back to your gift", href: "index.html", history: true },
   activate: { text: "Back to choose your password", href: "activate.html", history: true },
 };
 const from = WHERE[new URLSearchParams(location.search).get("from")];

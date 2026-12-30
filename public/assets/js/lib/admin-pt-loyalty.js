@@ -33,6 +33,14 @@ const tail = (text) => String(text)
   .replace("Some stamps wait for your answer: upload the file again after deciding.", "Alguns carimbos esperam sua resposta: envie o arquivo de novo depois de decidir.");
 
 export const EXACT_LOYALTY = {
+  // A client made from a gift link (gift cards, step 4): her number is not verified yet
+  "Number not verified": "Número não verificado",
+  "Created from a gift link. Her number is not verified.": "Criada a partir de um link de presente. O número dela não foi verificado.",
+  "I checked this number": "Eu verifiquei este número",
+  "Yes, it is her number": "Sim, é o número dela",
+  "Press yes only when you have checked it with her. It becomes her number: the next Fresha upload will match her stamps by it.": "Responda sim só depois de verificar com ela. Ele passa a ser o número dela: o próximo envio do Fresha vai ligar os carimbos dela por ele.",
+  "The number is now in her record.": "O número agora está no registro dela.",
+  "Her number is not verified yet. She made this account herself from a gift link and already signs in with it. Check the number first (the box at the top).": "O número dela ainda não foi verificado. Ela criou esta conta sozinha a partir de um link de presente e já entra com ele. Verifique o número primeiro (o quadro no alto).",
   // the screens of the tab
   "Loyalty screens": "Telas da fidelidade",
   "Stamp now": "Carimbar agora",
@@ -342,6 +350,8 @@ export const EXACT_LOYALTY = {
 };
 
 export const PATTERNS_LOYALTY = [
+  [/^Is (\+[\d ]+?) (\D.*)'s number\?$/, "$1 é o número de $2?"],
+  [/^She typed (.+) herself\. Nobody has checked it, so it is not in her record yet, and the Fresha upload cannot match anyone to this client\. She sees her gift and the stamps you add now, nothing else\.$/, "Ela digitou $1 sozinha. Ninguém verificou, então ainda não está no registro dela, e o envio do Fresha não consegue ligar ninguém a esta cliente. Ela vê o presente dela e os carimbos que você adicionar agora, nada mais."],
   // access to "My card"
   [/^A code was made on (.+)\. It has not been used yet and works until (.+)\.$/, "Um código foi criado em $1. Ainda não foi usado e vale até $2."],
   [/^The code made on (.+) was not used and has expired\. Send a new one\.$/, "O código criado em $1 não foi usado e venceu. Envie um novo."],

@@ -19,6 +19,7 @@ import { CLINIC } from "./site-config.js";
 import { CARD_KINDS } from "./lib/loyalty-card.js";
 import { splitGifts, defaultTab } from "./lib/gift-list.js";
 import { createGiftTabs } from "./components/gift-tabs.js";
+import { createReceivedList } from "./components/gift-received-list.js";
 import { phoneToEmail, phoneProblem, cardsFromResult, SIGN_IN_FAILED, FUNCTIONS_REGION, HIDDEN_DOMAIN, ASK_ACCESS_MESSAGE, ASK_RESET_MESSAGE } from "./lib/client-login.js";
 
 const $ = (id) => document.getElementById(id);
@@ -33,6 +34,7 @@ const myCard = httpsCallable(functions, "myCard");
 const myGifts = httpsCallable(functions, "myGifts");
 const saveGift = httpsCallable(functions, "saveGift");
 const newGiftLink = httpsCallable(functions, "newGiftLink");
+const receivedGifts = httpsCallable(functions, "receivedGifts");
 
 const password = createPasswordField({ id: "password", label: "Password" });
 $("password-slot").append(password.el);
@@ -146,6 +148,22 @@ async function showGifts({ silent = false } = {}) {
   }
 }
 
+/* ---- Gifts she was given and kept in her account (components/gift-received-list.js) ---- */
+let receivedShown = "";
+async function showReceived() {
+  try {
+    const { data } = await receivedGifts({});
+    const signature = JSON.stringify(data.gifts);
+    if (signature === receivedShown) return;
+    receivedShown = signature;
+    $("received-section").hidden = !data.gifts.length;
+    $("received-list").replaceChildren(...(data.gifts.length ? [createReceivedList(data.gifts)] : []));
+  } catch (error) {
+    console.warn("Gifts for her could not be loaded:", error?.code ?? error);
+    $("received-section").hidden = true; // her loyalty card matters more
+  }
+}
+
 // Leaving with words that were not saved: the browser asks first.
 window.addEventListener("beforeunload", (event) => { if (giftBooks.some((book) => book.isDirty())) { event.preventDefault(); event.returnValue = ""; } });
 
@@ -180,6 +198,7 @@ async function showCard({ silent = false } = {}) {
     shownTotal = total;
     show("card");
     showGifts({ silent });
+    showReceived();
   } catch (error) {
     if (silent && error?.code !== "functions/permission-denied" && error?.code !== "functions/unauthenticated") return; // keep what she sees
     // The access was switched off, or something is wrong with the connection: sign out and say so plainly.
@@ -246,6 +265,6 @@ $("sign-out").addEventListener("click", async () => {
 
 // Someone else may be signed in on this browser (Jessica's admin session): that is not a client, so show the sign-in form and leave it alone.
 onAuthStateChanged(auth, (user) => {
-  if (user?.email?.endsWith(`@${HIDDEN_DOMAIN}`)) { shownTotal = null; giftsShown = ""; giftBooks = []; giftTab = null; listen(user).catch(() => {}); showCard(); }
-  else { stopListening(); giftsShown = ""; giftBooks = []; $("gift-list").replaceChildren(); $("gifts-section").hidden = true; show("sign-in"); }
+  if (user?.email?.endsWith(`@${HIDDEN_DOMAIN}`)) { shownTotal = null; giftsShown = ""; receivedShown = ""; giftBooks = []; giftTab = null; listen(user).catch(() => {}); showCard(); }
+  else { stopListening(); giftsShown = ""; receivedShown = ""; giftBooks = []; $("gift-list").replaceChildren(); $("received-list").replaceChildren(); $("received-section").hidden = true; $("gifts-section").hidden = true; show("sign-in"); }
 });

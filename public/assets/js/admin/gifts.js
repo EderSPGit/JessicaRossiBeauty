@@ -412,6 +412,13 @@ function createCardView(ctx, cardId, { fresh = false } = {}) {
     ].filter(Boolean));
   }
 
+  // The receiver kept the gift in her My card account (step 4): her name, and whether her number was ever checked.
+  function receiverValue(c) {
+    const receiver = state.clientById.get(c.receiverClientId);
+    if (!receiver) return "An account that no longer exists";
+    return h("span", {}, h("span", { "data-no-translate": "" }, receiver.name), receiver.numberUnverified ? h("span", { class: "ml-1 text-amber-900" }, "(number not verified)") : null);
+  }
+
   function renderFacts(c) {
     const fact = (label, value) => h("div", {}, h("dt", { class: "text-plum-700" }, label), h("dd", { class: "font-medium text-plum-900" }, value));
     const buyer = state.clientById.get(c.buyerClientId);
@@ -430,6 +437,7 @@ function createCardView(ctx, cardId, { fresh = false } = {}) {
       // time, the total, and what she would pay at the studio on top of the card.
       wishValue(c) ? fact("The receiver would like", wishValue(c)) : null,
       wishWhen(c.wish).length ? fact("Preferred day and time", h("span", { class: "block" }, wishWhen(c.wish).map((entry) => h("span", { class: "block" }, whenText(entry))))) : null,
+      c.receiverClientId ? fact("Kept in the account of", receiverValue(c)) : null,
       fact("Private message", c.messageWritten ? "Written (only the giver and the receiver can read it)" : "Not written"),
       h("div", {}, h("dt", { class: "text-plum-700" }, "Note"), h("dd", { class: "font-medium text-plum-900" },
         editingNote ? noteEditor(c) : [h("span", { class: "whitespace-pre-line", "data-no-translate": "" }, c.note || "No note"), " ", smallButton(c.note ? "Edit" : "Add a note", () => { editingNote = true; update(); })])),

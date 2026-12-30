@@ -587,6 +587,16 @@ setTimeout(async () => {
       await check("access: a landline cannot get a code, and the page says why", () => (/landline/.test(accessText()) && btn("Send access code")?.disabled), () => accessText().slice(0, 600));
       loyalty.ctx.go("client", "k8"); await wait(120);
       await check("access: an ignored client cannot get a code", () => (/ignored client cannot have access/i.test(accessText()) && btn("Send access code")?.disabled), () => accessText().slice(0, 600));
+      // a client made from a gift link: her number waits, unverified, until Jessica has checked it
+      const gid = await store.addClient({ name: "Gift Maria", phones: [], status: "client", freshaNames: [] });
+      await store.saveClient(gid, { numberUnverified: true, claimedPhone: "+353877654321", source: "gift-link" }); await wait(100);
+      loyalty.ctx.go("client", gid); await wait(150);
+      await check("gift account: the page says the number is not verified and shows the number she typed", () => (/Number not verified/.test(document.body.textContent) && /Created from a gift link/.test(document.body.textContent) && /087 765 4321|\+353 87 765 4321/.test($("[data-unverified]")?.textContent ?? "")), () => ($("[data-unverified]")?.textContent ?? "none"));
+      await check("gift account: no access code can be sent before the number is verified", () => (/not verified yet/.test(accessText()) && btn("Send access code")?.disabled), () => accessText().slice(0, 500));
+      clickText("I checked this number"); await wait(150);
+      await check("gift account: confirming asks first", () => (/number\?/.test(document.querySelector("dialog")?.textContent ?? "")), () => document.body.textContent.slice(-300));
+      for (let i = 0; i < 10 && $("dialog"); i += 1) { clickText("Yes, it is her number", $("dialog")); await wait(150); }
+      await check("gift account: after confirming the number is hers and the box is gone", () => (store.data.clients.find((client) => client.id === gid).phones[0] === "+353877654321" && !$("[data-unverified]") && !/Number not verified/.test(document.querySelector("h2.break-words")?.parentElement?.textContent ?? "")), () => JSON.stringify({ box: !!$("[data-unverified]"), chip: /Number not verified/.test(document.body.textContent), dialog: !!$("dialog") }));
       // deleting a client who has access removes the sign-in account first
       loyalty.ctx.go("client", "k1"); await wait(100);
       clickText("Send access code"); await wait(200);

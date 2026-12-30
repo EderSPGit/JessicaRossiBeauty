@@ -20,6 +20,7 @@ import { onSchedule } from "firebase-functions/v2/scheduler";
 import { onDocumentWritten, onDocumentDeleted } from "firebase-functions/v2/firestore";
 import { runRetention } from "./lib/retention.js";
 import { createGiftHandlers } from "./lib/gifts.js";
+import { createAccountHandlers } from "./lib/gift-account.js";
 import {
   normalizePhone, phoneToEmail, makeCode, newSalt, hashCode, codeMatches, firstName, passwordProblem, keyOf, NEUTRAL, CODE_DAYS, MAX_TRIES,
 } from "./lib/access-core.js";
@@ -238,6 +239,20 @@ const linkCaller = (request) => keyOf("ip", request.rawRequest?.ip ?? "unknown")
 export const openGift = onCall(giftOptions, (request) => giftCall(async () => ({ gift: await gifts.receive(request.data?.token, linkCaller(request)) })));
 export const markGiftOpened = onCall(giftOptions, (request) => giftCall(async () => gifts.markOpened(request.data?.token, linkCaller(request))));
 export const saveGiftWish = onCall(giftOptions, (request) => giftCall(async () => gifts.wish(request.data?.token, linkCaller(request), request.data?.treatmentIds ?? request.data?.treatmentId, request.data?.when)));
+
+// The receiver's account (step 4, docs/gift-cards.md section 6): "Keep this gift in my account".
+//   createGiftAccount  (anyone with the link)  name + mobile + password -> a new client with the gift in it; the number is NOT verified
+//   keepGift           (client)                a signed-in client attaches the gift she opened to her account
+//   receivedGifts      (client)                the gifts kept in her account
+//   confirmClientNumber (admin)                Jessica has checked the number: it becomes the client's number
+// Anyone can open a gift link, so the sign-up asks for App Check (reCAPTCHA) in production: the page shows the form only once the site's
+// key is set (public/assets/js/firebase-config.js, APP_CHECK_SITE_KEY). The emulator does not check it.
+const accounts = createAccountHandlers({ db, auth, gifts, remove: () => FieldValue.delete(), allow, stamp: () => FieldValue.serverTimestamp() });
+const signUpOptions = { ...giftOptions, enforceAppCheck: !process.env.FUNCTIONS_EMULATOR };
+export const createGiftAccount = onCall(signUpOptions, (request) => giftCall(async () => accounts.create(request.data?.token, linkCaller(request), request.data)));
+export const keepGift = onCall(giftOptions, (request) => giftCall(async () => accounts.keep(await requireClient(request), request.data?.token, linkCaller(request))));
+export const receivedGifts = onCall(giftOptions, (request) => giftCall(async () => ({ gifts: await accounts.received(await requireClient(request)) })));
+export const confirmClientNumber = onCall((request) => giftCall(async () => { await requireAdmin(request); return accounts.confirmNumber(clientIdOf(request.data)); }));
 
 /* ------------------------------------------------------------------ */
 /* Live card: tell an open "My card" page that its stamps changed       */

@@ -8,7 +8,7 @@ import path from "node:path";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { initializeApp } from "firebase-admin/app";
-import { getFirestore } from "firebase-admin/firestore";
+import { getFirestore, FieldValue } from "firebase-admin/firestore";
 
 // The pages carry the real project id (public/assets/js/firebase-config.js), so the emulators run under it; they are separate from
 // the real project. This guard makes sure nothing below can ever reach the real database.
@@ -398,6 +398,45 @@ try {
   check("the Active tab then says there is none", /no active gift card/.test(await run(`document.getElementById("gift-panel-current").innerText`)));
   await db.doc("giftCards/gxone000001").update({ status: "active" });
   await db.doc("giftCards/gxtwo000002").delete(); await db.doc("giftCards/gxthree00003").delete();
+
+  // 4e. A receiver keeps the gift in her own account, made on the gift page (no code: her number waits, unverified)
+  await go(`${base}/card`);
+  await until(`!document.getElementById("card-view").hidden`, "Ana's card");
+  await run(`document.getElementById("sign-out").click()`);
+  await until(`!document.getElementById("sign-in").hidden`, "signed out");
+  await db.doc("giftCards/gxone000001").update({ status: "active", receiverClientId: FieldValue.delete() });
+  await go(newLink); await answered();
+  await until(`document.querySelector("[data-keep-form=create]")`, "the sign-up form");
+  check("signed out, the gift page offers to make an account", /Keep this gift in my account|Guardar este presente/.test(await run(`document.querySelector("[data-gift-keep]").innerText`)));
+  await shot("receiver-keep");
+  await type("keep-name", "Maria Silva"); await type("keep-phone", "085 123 4567");
+  await type("keep-password", "maria-password-1"); await type("keep-again", "another-password-2");
+  await run(`document.querySelector("[data-keep-form=create] button[type=submit]").click()`);
+  await until(`!document.querySelector("[data-gift-keep] [role=alert]").hidden`, "the passwords message");
+  check("different passwords are refused on the page", /not the same|não são iguais/.test(await run(`document.querySelector("[data-gift-keep] [role=alert]").textContent`)));
+  await type("keep-phone", "085 123 4567"); // Ana's number: a client has it already
+  await type("keep-again", "maria-password-1");
+  await run(`document.querySelector("[data-keep-form=create] button[type=submit]").click()`);
+  await until(`/needs Jessica|precisa da ajuda/.test(document.querySelector("[data-gift-keep] [role=alert]").textContent)`, "the number that needs help");
+  check("a number that already belongs to a client only says to ask Jessica, with a WhatsApp link", /^https:\/\/wa\.me\//.test(await run(`document.querySelector("[data-gift-keep] [role=alert] a")?.href ?? ""`)) && (await db.collection("clients").where("source", "==", "gift-link").get()).empty);
+  await type("keep-phone", "087 765 4321");
+  await run(`document.querySelector("[data-keep-form=create] button[type=submit]").click()`);
+  await until(`/in your account|na sua conta/.test(document.querySelector("[data-gift-keep]").innerText)`, "the account is made");
+  const made = (await db.collection("clients").where("source", "==", "gift-link").get()).docs;
+  check("an account is made with her name and the number kept apart, unverified", made.length === 1 && made[0].data().name === "Maria Silva" && made[0].data().claimedPhone === "+353877654321" && made[0].data().phones.length === 0 && made[0].data().numberUnverified === true);
+  check("the gift is attached to it", (await db.doc("giftCards/gxone000001").get()).data().receiverClientId === made[0].id);
+  await go(`${base}/card`);
+  await until(`!document.getElementById("card-view").hidden`, "Maria's card");
+  await until(`!document.getElementById("received-section").hidden`, "Gifts for you");
+  check("My card greets her and lists the gift under Gifts for you", /Maria/.test(await run(`document.getElementById("hello").textContent`)) && /ABCD-2345/.test(await run(`document.getElementById("received-list").innerText`)));
+  check("her gift links back to the gift page", /gift\.html\?c=gxone000001\.2\./.test(await run(`document.querySelector("#received-list a")?.getAttribute("href") ?? ""`)));
+  check("she has no stamps from anybody else's history", (await run(`document.querySelectorAll('[data-circle]').length`)) === 0 || (await run(`document.querySelector("#cards").innerText`)).includes("No stamps yet"));
+  await shot("my-card-received");
+  await run(`document.getElementById("sign-out").click()`);
+  await until(`!document.getElementById("sign-in").hidden`, "signed out again");
+  await go(newLink); await answered();
+  check("a gift that is kept says so, and offers no form", /kept in an account|guardado numa conta/.test(await run(`document.querySelector("[data-gift-keep]").innerText`)) && (await run(`document.querySelectorAll("[data-keep-form]").length`)) === 0);
+  await db.doc("giftCards/gxone000001").update({ receiverClientId: FieldValue.delete() });
 
   // 5. Jessica switches the access off: My card closes at the next visit.
   await callable("switchAccessOff", { clientId: "c1" }, adminUser.idToken);

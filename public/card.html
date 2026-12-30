@@ -77,6 +77,13 @@
       <p id="card-error" class="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-800" role="alert" hidden></p>
       <div id="cards" class="mt-6 grid gap-8"></div>
 
+      <!-- Gifts that were given to her and she kept in her account (shown only when she has some): see components/gift-received-list.js -->
+      <section id="received-section" class="mt-14" aria-labelledby="received-title" hidden>
+        <h2 id="received-title" class="font-display text-2xl font-semibold text-plum-900">Gifts for you</h2>
+        <p class="mt-2 text-sm text-plum-700">Gift cards you kept in your account. Open one to choose your treatments and book with Jessica.</p>
+        <div id="received-list" class="mt-6"></div>
+      </section>
+
       <!-- Gift cards the client has bought (shown only when she has some): see components/gift-card-book.js -->
       <section id="gifts-section" class="mt-14" aria-labelledby="gifts-title" hidden>
         <h2 id="gifts-title" class="font-display text-2xl font-semibold text-plum-900">Gift cards</h2>

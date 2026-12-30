@@ -64,6 +64,11 @@ export function createFirestoreStore({ db, functions }) {
       return (await httpsCallable(functions, "issueAccessCode")({ clientId })).data;
     },
 
+    /** Step 4 of the gift cards: Jessica checked the number a receiver typed; it moves from `claimedPhone` into the client's numbers. */
+    async confirmClientNumber(clientId) {
+      return (await httpsCallable(functions, "confirmClientNumber")({ clientId })).data;
+    },
+
     /** Phase 2: switches the client's access off (`remove`: deletes her account too, for a deleted or merged client). */
     async switchAccessOff(clientId, remove = false) {
       await httpsCallable(functions, "switchAccessOff")({ clientId, remove });

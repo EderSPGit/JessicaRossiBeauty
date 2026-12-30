@@ -168,13 +168,18 @@ service cloud.firestore {
     // clients/{clientId}: the id is an internal one (auto id), never the phone number. "contact" = a record of Fresha's client
     // list; it becomes "client" at its first stamp; "ignored" = a test record or someone who asked to be left out.
     function validClient(data) {
-      return data.keys().hasOnly(["name", "freshaNames", "freshaId", "phones", "status", "note", "createdAt", "updatedAt"])
+      return data.keys().hasOnly(["name", "freshaNames", "freshaId", "phones", "status", "note", "source", "numberUnverified", "claimedPhone", "createdAt", "updatedAt"])
         && isText(data.name, 1, 120)
         && validNames(data.freshaNames)
         && (!("freshaId" in data) || (data.freshaId is string && data.freshaId.size() <= 40))
         && validPhones(data.phones)
         && data.status in ["contact", "client", "ignored"]
-        && (!("note" in data) || isText(data.note, 0, 500));
+        && (!("note" in data) || isText(data.note, 0, 500))
+        // made by the Cloud Function when a receiver keeps a gift in an account: the number she typed is not verified, so it waits in
+        // `claimedPhone` (not in `phones`) until Jessica has checked it (docs/gift-cards.md, step 4)
+        && (!("source" in data) || data.source == "gift-link")
+        && (!("numberUnverified" in data) || data.numberUnverified == true)
+        && (!("claimedPhone" in data) || validPhone(data.claimedPhone));
     }
 
     // At most ten Fresha appointment references per stamp (a visit has one line per service).

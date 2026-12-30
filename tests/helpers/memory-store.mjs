@@ -43,6 +43,15 @@ export function createMemoryStore({ clients = [], visits = [], dismissals = [], 
       emit();
       return id;
     },
+    /** Like the Cloud Function confirmClientNumber: the number she typed moves into her numbers. */
+    async confirmClientNumber(id) {
+      const client = find(id);
+      client.phones = [client.claimedPhone];
+      delete client.numberUnverified;
+      delete client.claimedPhone;
+      emit();
+      return { ok: true };
+    },
     async saveClient(id, changes) { Object.assign(find(id), changes); emit(); },
     async deleteClient(id) {
       data.clients = data.clients.filter((client) => client.id !== id);

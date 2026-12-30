@@ -7,6 +7,7 @@ import { normalizePhone } from "./loyalty-clients.js";
 export function accessProblem(client) {
   if (!client) return "";
   if (client.status === "ignored") return "An ignored client cannot have access. Change the status first.";
+  if (client.numberUnverified) return "Her number is not verified yet. She made this account herself from a gift link and already signs in with it. Check the number first (the box at the top).";
   const phone = normalizePhone(client.phones?.[0]);
   if (!phone) return "Add a mobile number first (Edit details).";
   if (phone.landline) return "The main number is a landline, and WhatsApp cannot reach it. Put a mobile number first (Edit details).";
