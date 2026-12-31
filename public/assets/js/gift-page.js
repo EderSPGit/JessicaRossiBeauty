@@ -193,7 +193,11 @@ async function start() {
     reportLink: whatsappLink(reportMessage(formatCode(gift.code))),
   });
   const choose = gift.status === "active" ? await buildChoice(gift, token) : null;
+  // The gift is in her account (a kept gift opens for its owner only): the way back to My card is at the top, not only at the bottom.
+  const back = gift.kept ? h("div", { class: "mx-auto w-full max-w-[28rem] sm:max-w-3xl" },
+    h("a", { href: "card.html", "data-back-to-card": "", class: "inline-flex items-center gap-2 rounded-full border border-plum-300 px-4 py-2 text-sm font-medium text-plum-800 transition hover:bg-plum-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-plum-600" }, h("span", { "aria-hidden": "true" }, "‹"), "Back to My card")) : "";
   root.replaceChildren(
+    back,
     h("p", { class: "mx-auto mt-8 max-w-md text-center text-plum-800 sm:mt-0" }, gift.toName ? `A gift for ${gift.toName}. Tap the card to open it.` : "A gift for you. Tap the card to open it."),
     h("div", { class: "mx-auto mt-6 w-full max-w-[28rem] sm:max-w-3xl" }, book.el),
     h("p", { class: "mx-auto mt-4 max-w-md text-center text-sm text-plum-700" }, receiverStatusLine(gift, isoToDmy)),

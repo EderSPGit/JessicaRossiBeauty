@@ -447,6 +447,7 @@ try {
   await run(`document.querySelector("[data-locked-form] button[type=submit]").click()`);
   await until(`document.querySelector("[data-keep-mycard]")`, "her own gift page");
   check("signed in as the owner the gift opens, and says it is in her account with a way back to My card", (await run(`document.querySelectorAll(".gift-cover-button").length`)) === 1 && /in your account|na sua conta/.test(await run(`document.querySelector("[data-gift-keep]").innerText`)) && (await run(`document.querySelector("[data-keep-mycard]").getAttribute("href")`)) === "card.html" && (await run(`document.querySelectorAll("[data-keep-button], [data-keep-form]").length`)) === 0);
+  check("the owner has a way back to My card at the top of the page too", (await run(`document.querySelector("[data-back-to-card]")?.getAttribute("href") ?? ""`)) === "card.html" && (await run(`document.querySelector("[data-back-to-card]").getBoundingClientRect().top < 140`)));
   await shot("receiver-owner");
   await db.doc("giftCards/gxone000001").update({ receiverClientId: FieldValue.delete() });
   await go(`${base}/card`); // Maria signs out again, so step 5 starts from a signed-out browser as before
