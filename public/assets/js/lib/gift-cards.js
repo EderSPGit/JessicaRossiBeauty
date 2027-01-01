@@ -180,7 +180,12 @@ export function planRedeem(card, { cents, date, note, items }, today) {
 // again from the lines (ledgerBalance), so it can never drift. A card that was paid back is closed: its lines can no longer change.
 // `expected` is the line as she saw it: if somebody changed it meanwhile (another phone), nothing is saved and she is told.
 
-const sameLine = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+// The same line whatever the order of its fields: the database may hand the fields back in another order (the list on screen and
+// the copy read inside the transaction do not always agree), and a different order is not a different line.
+const inOrder = (value) => (Array.isArray(value) ? value.map(inOrder)
+  : value && typeof value === "object" ? Object.fromEntries(Object.keys(value).sort().filter((key) => value[key] !== undefined).map((key) => [key, inOrder(value[key])]))
+  : value);
+export const sameLine = (a, b) => JSON.stringify(inOrder(a)) === JSON.stringify(inOrder(b));
 
 function checkLineEditable(card, index, expected) {
   if (card.status === "void") return "This gift card has been cancelled. Make it active again to change what was used.";

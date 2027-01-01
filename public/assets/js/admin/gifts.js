@@ -18,7 +18,7 @@ import { wishWhen, whenText } from "../lib/gift-when.js";
 import { planNewPerson, prefillFromSearch } from "../lib/gift-buyer.js";
 import {
   MIN_AMOUNT, PAID_WITH, EXPIRY_YEARS, REFUND_THRESHOLD_CENTS, cardStatus, spentCents, refundedCents, checkNewCard, expiryFor, fmtEuro, matchesCard,
-  canRefund, mustRefund, validCode, formatCode, itemsTotalCents,
+  canRefund, mustRefund, validCode, formatCode, itemsTotalCents, sameLine,
 } from "../lib/gift-cards.js";
 import { fmtDate, chip, panel, heading, note, errorBox, showError, smallButton } from "./loyalty-ui.js";
 
@@ -510,7 +510,7 @@ function createCardView(ctx, cardId, { fresh = false } = {}) {
 
   function renderUses(c) {
     const changeable = canChangeLines(c);
-    if (editing && (!changeable || JSON.stringify(c.uses?.[editing.index]) !== JSON.stringify(editing.line))) editing = null; // it was changed elsewhere
+    if (editing && (!changeable || !sameLine(c.uses?.[editing.index], editing.line))) editing = null; // it was changed elsewhere
     editing?.form.setMenu(basketOptions(state.treatments, ctx.todayIso()), state.categories);
     const rows = (c.uses ?? []).map((use, index) => ({ use, index })).reverse();
     usesBox.replaceChildren(...[

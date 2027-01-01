@@ -174,6 +174,14 @@ test("correcting a line: another treatment and amount, and the balance follows",
   assert.equal(c.uses[0].cents, 3500, "the stored card itself was not touched");
 });
 
+test("the database may give the fields of a line in another order: that is still the same line", () => {
+  const c = card({ amount: 100, balanceCents: 2500, uses: [{ kind: "use", cents: 7500, date: "2027-01-05", note: "" }] });
+  const reordered = { note: "", date: "2027-01-05", cents: 7500, kind: "use" }; // what the screen may hold, as opposed to the stored copy
+  assert.equal(planEditUse(c, { index: 0, expected: reordered, cents: 7500, date: "2027-01-05", items: [FOOT, WAX] }, TODAY).problem, undefined);
+  assert.equal(planRemoveUse(c, { index: 0, expected: reordered }).problem, undefined);
+  assert.match(planRemoveUse(c, { index: 0, expected: { ...reordered, cents: 7400 } }).problem, /changed in the meantime/, "a real change is still noticed");
+});
+
 test("correcting a line cannot make the card hold less than nothing, nor use a bad day", () => {
   const c = used();
   const edit = (over) => planEditUse(c, { index: 0, expected: c.uses[0], cents: 3500, date: "2027-01-05", items: [FOOT], ...over }, TODAY);
