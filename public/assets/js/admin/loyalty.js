@@ -29,6 +29,7 @@ export function initLoyaltyAdmin({ root, store, todayIso, toast, busy, confirmDi
   let current = null; // { name, arg, view: { el, update } }
   let origin = null;  // "stamp" while Jessica is on a client's card or History that she opened from Stamp now: a way back is offered
   const stampMemory = { query: "" }; // what was typed in Stamp now, kept while she looks at a card and comes back
+  const clientsMemory = { query: "", filter: "clients", sortKey: "name" }; // the search, the filter and the sort of the client list, kept the same way
 
   // go(name, arg, from): `from` = "stamp" when the screen is opened from Stamp now (the client page and History then show "Back to Stamp now")
   const ctx = { state, store: withHistory(store, state), toast, busy, confirmDialog, todayIso, ownPhones, go: (name, arg, from) => { if (from) origin = from; show(name, arg); }, cameFromStamp: () => origin === "stamp" };
@@ -53,7 +54,7 @@ export function initLoyaltyAdmin({ root, store, todayIso, toast, busy, confirmDi
   function show(name, arg) {
     if (name !== "client" && name !== "history") origin = null;
     const returning = name === "stamp" && (current?.name === "client" || current?.name === "history");
-    const view = name === "stamp" ? createStampView(ctx, stampMemory) : name === "client" ? createClientView(ctx, arg) : name === "import" ? createImportView(ctx) : name === "pending" ? createPendingView(ctx) : name === "history" ? createHistoryView(ctx, arg) : createClientsView(ctx);
+    const view = name === "stamp" ? createStampView(ctx, stampMemory) : name === "client" ? createClientView(ctx, arg) : name === "import" ? createImportView(ctx) : name === "pending" ? createPendingView(ctx) : name === "history" ? createHistoryView(ctx, arg) : createClientsView(ctx, clientsMemory);
     current = { name, arg, view };
     body.replaceChildren(view.el);
     renderNav();
@@ -97,7 +98,7 @@ export function initLoyaltyAdmin({ root, store, todayIso, toast, busy, confirmDi
       stop?.();
       stop = null;
       current = null;
-      origin = null; stampMemory.query = "";
+      origin = null; stampMemory.query = ""; Object.assign(clientsMemory, { query: "", filter: "clients", sortKey: "name" });
       state.clients = []; state.visits = []; state.dismissals = []; state.pending = []; state.activity = []; state.access = []; state.accessById = new Map(); decisions = 0; state.byClient = new Map(); state.clientById = new Map(); state.ready = false;
       body.replaceChildren();
     },
@@ -116,20 +117,21 @@ const FILTERS = [
   ["ignored", "Ignored"],
 ];
 
-function createClientsView(ctx) {
+function createClientsView(ctx, memory = { query: "", filter: "clients", sortKey: "name" }) {
   const { state } = ctx;
-  let query = "";
-  let filter = "clients";
-  let sortKey = "name";
+  let query = memory.query; // what she last typed, chose and sorted by comes back when she returns from a client's page
+  let filter = memory.filter;
+  let sortKey = memory.sortKey;
   let facts = new Map(); // id -> what the stamps say about the client, worked out in update()
 
   const search = h("input", {
-    class: "field", type: "search", autocomplete: "off", placeholder: "Search by name or phone number", "aria-label": "Search clients",
-    onInput: (event) => { query = event.target.value; update(); },
+    class: "field", type: "search", autocomplete: "off", placeholder: "Search by name or phone number", "aria-label": "Search clients", value: query,
+    onInput: (event) => { query = event.target.value; memory.query = query; update(); },
   });
   const filters = h("div", { class: "mt-4 flex flex-wrap gap-1.5", role: "group", "aria-label": "Which records to show" });
-  const sortSelect = h("select", { class: "field !w-auto min-w-[14rem]", id: "ly-sort", onChange: (event) => { sortKey = event.target.value; update(); } },
+  const sortSelect = h("select", { class: "field !w-auto min-w-[14rem]", id: "ly-sort", onChange: (event) => { sortKey = event.target.value; memory.sortKey = sortKey; update(); } },
     SORTS.map(([key, label]) => h("option", { value: key }, label)));
+  sortSelect.value = sortKey;
   const sortRow = h("div", { class: "mt-3 flex flex-wrap items-center gap-2 text-sm text-plum-800" }, h("label", { for: "ly-sort" }, "Sort by"), sortSelect);
   const list = h("div", { class: "mt-4 divide-y divide-blush-200 overflow-hidden rounded-2xl border border-blush-300" });
   const more = h("p", { class: "mt-3 text-sm text-plum-700", hidden: true });
@@ -217,7 +219,7 @@ function createClientsView(ctx) {
     filters.replaceChildren(...FILTERS.map(([key, label]) => h("button", {
       type: "button", "aria-pressed": String(filter === key),
       class: "grow rounded-full border border-plum-300 px-3 py-1.5 text-center text-sm text-plum-800 transition hover:bg-plum-100 aria-pressed:border-plum-700 aria-pressed:bg-plum-700 aria-pressed:text-blush-50",
-      onClick: () => { filter = key; update(); },
+      onClick: () => { filter = key; memory.filter = filter; update(); },
     }, `${label} (${counts[key]})`)));
 
     const words = searchWords(query);

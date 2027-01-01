@@ -13,7 +13,7 @@ export function csvCell(value) {
 const csv = (header, rows) => `\uFEFF${[header, ...rows].map((row) => row.map(csvCell).join(",")).join("\r\n")}\r\n`; // the BOM lets Excel read accents
 
 const KIND = { eyebrow: "Eyebrow", waxing: "Waxing" };
-const SOURCE = { import: "Fresha upload", manual: "Added by hand", paper: "Paper card", qr: "QR scan" };
+const SOURCE = { import: "Fresha upload", manual: "Added by hand", paper: "Paper card", qr: "QR scan", gift: "From a gift card visit" };
 
 export function clientsCsv(clients, visits) {
   const counts = new Map();

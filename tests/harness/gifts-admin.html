@@ -278,11 +278,24 @@ if (hash === "selftest") {
     await check("it says where the stamp would land", () => /circle 1 of 10/.test(offers()[0].textContent), () => offers()[0].textContent);
     await check("a treatment that earns nothing, or that no card knows, has no offer", () => document.querySelectorAll("[data-use-line]").length === 3 && offers().length === 1);
     clickText("Add to Waxing card"); await wait(250);
-    await check("the stamp is added to the receiver on the day of the visit, with the gift card in its note", () => store.data.visits.length === 1 && store.data.visits[0].clientId === "k1" && store.data.visits[0].kind === "waxing" && store.data.visits[0].date === "2026-12-28" && store.data.visits[0].source === "manual" && /GGGG-7777/.test(store.data.visits[0].note), () => JSON.stringify(store.data.visits));
+    await check("the stamp is added to the receiver on the day of the visit, with the gift card in its note", () => store.data.visits.length === 1 && store.data.visits[0].clientId === "k1" && store.data.visits[0].kind === "waxing" && store.data.visits[0].date === "2026-12-28" && store.data.visits[0].source === "gift" && /GGGG-7777/.test(store.data.visits[0].note), () => JSON.stringify(store.data.visits));
     await check("the line then says it is stamped, and the button is gone", () => !!$("[data-stamp-done=waxing]") && !/Add to Waxing card/.test(text()) && /Waxing card: stamped/.test(text()), () => offers()[0]?.textContent);
-    await check("the toast and the History say it, in the words of the Loyalty tab", () => /stamp added for Ana Alpha/.test($("#toast").textContent) && store.data.activity.some((a) => a.type === "stamp" && /^Stamp added \(added by hand\): Ana Alpha, waxing card, 28\/12\/2026\.$/.test(a.text)), () => JSON.stringify(store.data.activity.slice(0, 2)));
+    await check("the toast and the History say it, in the words of the Loyalty tab", () => /stamp added for Ana Alpha/.test($("#toast").textContent) && store.data.activity.some((a) => a.type === "stamp" && /^Stamp added \(from a gift card visit\): Ana Alpha, waxing card, 28\/12\/2026\.$/.test(a.text)), () => JSON.stringify(store.data.activity.slice(0, 2)));
     const twice = await store.addStamp({ client: { id: "k1", name: "Ana Alpha" }, kind: "waxing", date: "2026-12-28" }).then(() => "added", (error) => error.message);
     await check("the same visit cannot be stamped twice", () => /Already stamped/.test(twice) && store.data.visits.length === 1, () => twice);
+    // the stamp belongs to the visit: changing the visit so that it no longer fits, or removing it, takes the stamp away too
+    const g7 = () => store.data.cards.find((c) => c.id === "g7");
+    const moved = await gifts.ctx.store.editUse(g7(), { index: 0, expected: g7().uses[0], cents: 4000, date: "2026-12-24", items: g7().uses[0].items }, TODAY);
+    await wait(150);
+    await check("moving the visit to another day takes its stamp away, and the line offers one again", () => store.data.visits.length === 0 && moved.stampsRemoved.length === 1 && /Add to Waxing card/.test(text()) && store.data.activity.some((a) => a.type === "stamp" && /^Stamp removed: Ana Alpha, waxing card, 28\/12\/2026 \(it was from a gift card visit\)\.$/.test(a.text)), () => JSON.stringify([store.data.visits, moved, store.data.activity.slice(0, 2)]));
+    store.data.visits.push({ id: "k1_eyebrow_2026-12-24", clientId: "k1", kind: "eyebrow", date: "2026-12-24", source: "manual", note: "on paper first", createdAt: new Date() });
+    clickText("Add to Waxing card"); await wait(250);
+    await check("a stamp made by hand for something else is not touched by any of this", () => store.data.visits.length === 2 && store.data.visits.some((v) => v.id === "k1_eyebrow_2026-12-24") && store.data.visits.some((v) => v.id === "k1_waxing_2026-12-24" && v.source === "gift"));
+    [...document.querySelectorAll("[data-use-line]")].find((li) => /Full face wax/.test(li.textContent)).querySelectorAll("button")[1].click();
+    for (let i = 0; i < 10 && !$("dialog[open]"); i += 1) await wait(50);
+    await check("the question before removing the visit says its stamp goes too", () => /The Waxing card stamp of 24\/12\/2026 will be removed too\./.test($("dialog[open]")?.textContent ?? ""), () => $("dialog[open]")?.textContent);
+    await confirmDialogYes("Remove the line"); await wait(250);
+    await check("removing the visit takes its stamp away and says so", () => store.data.visits.length === 1 && store.data.visits[0].id === "k1_eyebrow_2026-12-24" && /The Waxing card stamp of 24\/12\/2026 was removed too\./.test($("#toast").textContent) && g7().uses.length === 2, () => JSON.stringify([store.data.visits, $("#toast").textContent]));
     gifts.ctx.go("card", "g1"); await wait(100);
     await check("a gift that is not kept in an account offers no stamp", () => offers().length === 0);
 

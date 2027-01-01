@@ -142,6 +142,9 @@ export const EXACT_GIFTS = {
 const eur = "(€\\d+(?:\\.\\d{2})?)";
 const day = "(\\d{2}\\/\\d{2}\\/\\d{4})";
 const rx = (source) => new RegExp(`^${source}$`);
+// a run of " The Eyebrow card stamp of 30/12/2026 was removed too." sentences (what the admin says when a stamp goes with a visit)
+const STAMP_TAIL = (verb) => `(?: The (?:Eyebrow card|Waxing card) stamp of \\d{2}\\/\\d{2}\\/\\d{4} ${verb}\\.)*`;
+const stampSentences = (tail, verb, tr) => [...tail.matchAll(/ The (Eyebrow card|Waxing card) stamp of (\d{2}\/\d{2}\/\d{4})/g)].map(([, kind, date]) => ` O carimbo do ${tr(kind).toLowerCase()} de ${date} ${verb}.`).join("");
 
 export const PATTERNS_GIFTS = [
   [rx(`(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday) ${day} at (\\d{2}:\\d{2})`), ([name, date, time]) => `${WEEKDAY_PT[name]} ${date} às ${time}`],
@@ -162,7 +165,8 @@ export const PATTERNS_GIFTS = [
   [rx(`Total ${eur}\\. This uses all of the gift card\\.`), "Total $1. Isto usa todo o vale-presente."],
   [rx(`Write the price of (.+), for example 35 or 37,50\\.`), "Escreva o preço de $1, por exemplo 35 ou 37,50."],
   [rx(`That is more than the gift card holds\\. Only ${eur} is available for this line\\.`), "Isso é mais do que o vale-presente tem. Só $1 estão disponíveis para esta linha."],
-  [rx(`${day}: ${eur} used\\. The money goes back on the gift card, so ${eur} will be left\\. The client will no longer see this line on her gift page\\.`), "$1: $2 usados. O dinheiro volta para o vale-presente, então ficarão $3. A cliente não verá mais esta linha na página do vale-presente dela."],
+  [rx(`${day}: ${eur} used\\. The money goes back on the gift card, so ${eur} will be left\\. The client will no longer see this line on her gift page\\.(${STAMP_TAIL("will be removed too")})`), ([date, used, left, tail], tr) => `${date}: ${used} usados. O dinheiro volta para o vale-presente, então ficarão ${left}. A cliente não verá mais esta linha na página do vale-presente dela.${stampSentences(tail, "vai ser removido também", tr)}`],
+  [rx(`The line was (changed|removed)\\.( The receiver's choice \\(.+?\\) was cleared because it was done\\.)?(${STAMP_TAIL("was removed too")})`), ([what, wish, tail], tr) => `A linha foi ${what === "changed" ? "mudada" : "removida"}.${wish ? ` A escolha da pessoa (${wish.match(/\((.+)\)/)[1]}) foi apagada porque já foi feita.` : ""}${stampSentences(tail, "foi removido também", tr)}`],
   [rx(`Gift card ([A-Z0-9-]{9}) \\((.+)\\): the use of ${eur} on ${day} was changed to ${eur} on ${day}, ${eur} left\\.`), "Vale-presente $1 ($2): o uso de $3 em $4 foi mudado para $5 em $6, restam $7."],
   [rx(`Gift card ([A-Z0-9-]{9}) \\((.+)\\): the use of ${eur} on ${day} was removed, ${eur} left\\.`), "Vale-presente $1 ($2): o uso de $3 em $4 foi removido, restam $5."],
   [rx("Add to (Eyebrow card|Waxing card)"), ([kind], tr) => `Adicionar ao ${tr(kind)}`],

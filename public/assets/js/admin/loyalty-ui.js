@@ -6,7 +6,7 @@ import { isoToDmy, formatMoment } from "../lib/date-format.js";
 
 export const KIND_LABEL = { eyebrow: "Eyebrow card", waxing: "Waxing card" };
 export const KIND_SHORT = { eyebrow: "Eyebrow", waxing: "Waxing" };
-export const SOURCE_LABEL = { import: "Fresha upload", manual: "Added by hand", paper: "Paper card", qr: "QR scan" };
+export const SOURCE_LABEL = { import: "Fresha upload", manual: "Added by hand", paper: "Paper card", qr: "QR scan", gift: "From a gift card visit" };
 export const STATUS_LABEL = { client: "Client", contact: "Contact", ignored: "Ignored" };
 
 /** "2026-12-23" -> "23/12/2026". Empty or invalid input gives "no date". Every date of the admin is dd/mm/yyyy. */

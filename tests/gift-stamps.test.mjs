@@ -39,3 +39,35 @@ test("a visit that already has its stamp says so; other people's stamps and othe
   assert.equal(eyebrow.circle, 5, "the fifth stamp");
   assert.equal(eyebrow.free, true, "the fifth eyebrow visit is the free one");
 });
+
+/* ---------- taking the stamp away with the visit ---------- */
+import { isGiftStamp, giftStampNote, giftStampId, stampsToDrop } from "../public/assets/js/lib/gift-stamps.js";
+
+const kept = (uses) => ({ code: "ZXVV65BW", receiverClientId: "k1", uses });
+const WAX = { title: "Full face wax", priceCents: 4000, treatmentId: "wax" };
+const BROW = { title: "Eyebrow design", priceCents: 2500, treatmentId: "brow" };
+
+test("only a stamp made from a visit of this very gift card may go with it", () => {
+  const card = kept([]);
+  assert.equal(giftStampNote(card), "Gift card ZXVV-65BW");
+  assert.equal(giftStampId(card, "waxing", "2026-12-28"), "k1_waxing_2026-12-28");
+  assert.equal(isGiftStamp({ source: "gift", note: "Gift card ZXVV-65BW" }, card), true);
+  assert.equal(isGiftStamp({ source: "manual", note: "Gift card ZXVV-65BW" }, card), true, "made before the gift source existed");
+  assert.equal(isGiftStamp({ source: "manual", note: "on paper first" }, card), false);
+  assert.equal(isGiftStamp({ source: "import", note: "Gift card ZXVV-65BW" }, card), false, "a Fresha stamp is never taken away");
+  assert.equal(isGiftStamp({ source: "gift", note: "Gift card AAAA-2222" }, card), false, "another gift card's stamp");
+  assert.equal(isGiftStamp(undefined, card), false);
+});
+
+test("a removed visit takes the stamps it earned; a changed one only when they no longer fit; another visit the same day keeps them", () => {
+  const card = kept([{ kind: "use", cents: 4000, date: "2026-12-28", items: [WAX] }, { kind: "use", cents: 2500, date: "2026-12-28", items: [BROW] }]);
+  assert.deepEqual(stampsToDrop({ card, index: 0 }), [{ kind: "waxing", date: "2026-12-28" }]);
+  assert.deepEqual(stampsToDrop({ card, index: 1 }), [{ kind: "eyebrow", date: "2026-12-28" }]);
+  assert.deepEqual(stampsToDrop({ card, index: 0, replacement: { kind: "use", cents: 4000, date: "2026-12-28", items: [WAX] } }), [], "the same visit corrected: the stamp stays");
+  assert.deepEqual(stampsToDrop({ card, index: 0, replacement: { kind: "use", cents: 4000, date: "2026-12-27", items: [WAX] } }), [{ kind: "waxing", date: "2026-12-28" }], "another day");
+  assert.deepEqual(stampsToDrop({ card, index: 0, replacement: { kind: "use", cents: 4000, date: "2026-12-28", items: [{ title: "Foot spa", priceCents: 3500 }] } }), [{ kind: "waxing", date: "2026-12-28" }], "no longer counts");
+  const twice = kept([{ kind: "use", cents: 4000, date: "2026-12-28", items: [WAX] }, { kind: "use", cents: 1400, date: "2026-12-28", items: [{ title: "Lip wax", priceCents: 1400 }, { title: "Underarm wax", priceCents: 1000 }] }]);
+  assert.deepEqual(stampsToDrop({ card: twice, index: 0 }), [], "another waxing visit the same day still earns that day's stamp");
+  assert.deepEqual(stampsToDrop({ card: { ...card, receiverClientId: undefined }, index: 0 }), [], "not kept in an account: no stamp was made");
+  assert.deepEqual(stampsToDrop({ card: kept([{ kind: "refund", cents: 100, date: "2026-12-28" }]), index: 0 }), []);
+});

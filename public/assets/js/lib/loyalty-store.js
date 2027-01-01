@@ -8,7 +8,7 @@
 import { CIRCLE_COUNT, CARD_KINDS, isFreeCircle } from "./loyalty-card.js";
 
 export const KINDS = Object.keys(CARD_KINDS); // ["eyebrow", "waxing"]
-export const SOURCES = ["import", "manual", "paper", "qr"];
+export const SOURCES = ["import", "manual", "paper", "qr", "gift"];
 
 /**
  * The stored id of a stamp. It is the visit itself (client + card + day), so the database cannot hold two stamps for the same

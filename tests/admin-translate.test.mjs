@@ -69,3 +69,13 @@ test("gift cards: the loyalty stamp under a visit has Portuguese", () => {
   assert.equal(translate("a FREE visit", "pt"), "uma visita GRÁTIS");
 });
 
+test("gift cards: a stamp that goes with its visit, and the new source of a stamp, have Portuguese", () => {
+  assert.equal(translate("From a gift card visit", "pt"), "De uma visita com vale-presente");
+  assert.equal(translate("Stamp added (from a gift card visit): Ana Alpha, waxing card, 28/12/2026.", "pt"), "Carimbo adicionado (visita com vale-presente): Ana Alpha, cartão de depilação, 28/12/2026.");
+  assert.equal(translate("Stamp removed: Ana Alpha, eyebrow card, 30/12/2026 (it was from a gift card visit).", "pt"), "Carimbo removido: Ana Alpha, cartão de sobrancelha, 30/12/2026 (era visita com vale-presente).");
+  assert.equal(translate("The line was removed. The Eyebrow card stamp of 30/12/2026 was removed too.", "pt"), "A linha foi removida. O carimbo do cartão de sobrancelha de 30/12/2026 foi removido também.");
+  assert.equal(translate("The line was changed. The receiver's choice (Foot spa) was cleared because it was done. The Waxing card stamp of 30/12/2026 was removed too.", "pt"), "A linha foi mudada. A escolha da pessoa (Foot spa) foi apagada porque já foi feita. O carimbo do cartão de depilação de 30/12/2026 foi removido também.");
+  assert.equal(translate("05/01/2027: €25 used. The money goes back on the gift card, so €100 will be left. The client will no longer see this line on her gift page. The Eyebrow card stamp of 05/01/2027 will be removed too.", "pt"), "05/01/2027: €25 usados. O dinheiro volta para o vale-presente, então ficarão €100. A cliente não verá mais esta linha na página do vale-presente dela. O carimbo do cartão de sobrancelha de 05/01/2027 vai ser removido também.");
+  assert.equal(translate("05/01/2027: €25 used. The money goes back on the gift card, so €100 will be left. The client will no longer see this line on her gift page.", "pt"), "05/01/2027: €25 usados. O dinheiro volta para o vale-presente, então ficarão €100. A cliente não verá mais esta linha na página do vale-presente dela.");
+});
+

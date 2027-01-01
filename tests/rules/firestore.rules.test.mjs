@@ -88,6 +88,7 @@ test("visits: the id is the visit, so one card and day can have only one stamp",
   await assertSucceeds(setDoc(doc(db, "visits", "c1_waxing_2026-12-20"), visit({ kind: "waxing", source: "import", refs: ["A1", "A2"], note: "ok" })));
   await assertFails(setDoc(doc(db, "visits", "c1_eyebrow_2026-12-25"), visit({ date: "2026-12-25", kind: "massage" })));
   await assertFails(setDoc(doc(db, "visits", "c1_eyebrow_2026-12-26"), visit({ date: "2026-12-26", source: "magic" })));
+  await assertSucceeds(setDoc(doc(db, "visits", "c1_eyebrow_2026-12-29"), visit({ date: "2026-12-29", source: "gift", note: "Gift card ZXVV-65BW" })), "a stamp made from a gift card visit");
   await assertFails(setDoc(doc(db, "visits", "c1_eyebrow_2026-13-01"), visit({ date: "2026-13-01" })), "not a date");
   await assertFails(setDoc(doc(db, "visits", "c1_eyebrow_2026-12-27"), visit({ date: "2026-12-27", circle: 3 })), "the circle is never stored");
 });

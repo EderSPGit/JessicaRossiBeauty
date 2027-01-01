@@ -199,7 +199,7 @@ service cloud.firestore {
       return data.keys().hasOnly(["clientId", "kind", "date", "source", "refs", "note", "createdAt"])
         && isText(data.clientId, 1, 128)
         && data.kind in ["eyebrow", "waxing"]
-        && data.source in ["import", "manual", "paper", "qr"]
+        && data.source in ["import", "manual", "paper", "qr", "gift"]
         && ((data.source == "paper" && data.date == "")
           || (validIsoDate(data.date) && (data.source == "paper" || visitId == data.clientId + "_" + data.kind + "_" + data.date)))
         && (!("refs" in data) || validRefs(data.refs))

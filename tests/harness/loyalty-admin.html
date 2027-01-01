@@ -510,6 +510,15 @@ setTimeout(async () => {
       loyalty.ctx.go("clients"); await wait(100);
       loyalty.ctx.go("client", "k1"); await wait(100);
       await check("a card opened from Clients still goes back to All clients", () => (!!btn("‹ All clients") && !btn("‹ Back to Stamp now")));
+      // the client list remembers how it was sorted, filtered and searched while she looks at a card
+      const filterButton = (label) => [...document.querySelectorAll('[aria-label="Which records to show"] button')].find((b) => b.textContent.startsWith(label));
+      loyalty.ctx.go("clients"); await wait(100);
+      { const s = $("#ly-sort"); s.value = "recent"; s.dispatchEvent(new Event("change", { bubbles: true })); }
+      typeInto($('input[aria-label="Search clients"]'), "bia"); filterButton("Contacts").click(); await wait(100);
+      loyalty.ctx.go("client", "k1"); await wait(100);
+      clickText("‹ All clients"); await wait(150);
+      await check("back on the list, the sort, the filter and the search are as she left them", () => ($("#ly-sort").value === "recent" && $('input[aria-label="Search clients"]').value === "bia" && [...document.querySelectorAll('[aria-label="Which records to show"] button')].find((b) => b.getAttribute("aria-pressed") === "true")?.textContent.startsWith("Contacts")), () => `${$("#ly-sort").value} | ${$('input[aria-label="Search clients"]').value}`);
+      { const s = $("#ly-sort"); s.value = "name"; s.dispatchEvent(new Event("change", { bubbles: true })); typeInto($('input[aria-label="Search clients"]'), ""); filterButton("Clients").click(); await wait(60); }
       loyalty.ctx.go("history"); await wait(100);
       await check("History from its own tab has no way back to Stamp now", () => (!btn("‹ Back to Stamp now")));
 

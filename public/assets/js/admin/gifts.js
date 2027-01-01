@@ -22,7 +22,7 @@ import {
   MIN_AMOUNT, PAID_WITH, EXPIRY_YEARS, REFUND_THRESHOLD_CENTS, cardStatus, spentCents, refundedCents, checkNewCard, expiryFor, fmtEuro, matchesCard,
   canRefund, mustRefund, validCode, formatCode, itemsTotalCents, sameLine,
 } from "../lib/gift-cards.js";
-import { fmtDate, chip, panel, heading, note, errorBox, showError, smallButton, KIND_LABEL } from "./loyalty-ui.js";
+import { fmtDate, chip, panel, heading, note, errorBox, showError, smallButton, KIND_LABEL, SOURCE_LABEL } from "./loyalty-ui.js";
 
 const STATUS = {
   active: ["Active", "good"],
@@ -36,10 +36,15 @@ const PRESETS = [50, 60, 80, 100, 150];
 const MAX_ROWS = 200;
 
 /** The store, with a line in the History for every change (the screens do not know about it). */
-function withLog(store) {
+function withLog(store, state) {
   const log = async (text, type = "gift") => { try { await store.logActivity(type, text); } catch (error) { console.error("History line not written", error); } };
   const who = (card) => `${formatCode(card.code)} (${card.buyerName})`;
   // the treatments that were done are taken out of what the receiver chose: say so in the History, in case a line was a mistake
+  // stamps that were made from a line go with it: say so in the History too, in the words of the Loyalty tab
+  const logStamps = async (card, done) => {
+    const name = state.clientById.get(card.receiverClientId)?.name ?? "the receiver";
+    for (const stamp of done?.stampsRemoved ?? []) await log(`Stamp removed: ${name}, ${KIND_LABEL[stamp.kind].toLowerCase()}, ${fmtDate(stamp.date)} (it was ${(SOURCE_LABEL[stamp.source] ?? stamp.source).toLowerCase()}).`, "stamp");
+  };
   const logWish = async (card, done) => { if (done?.wishDone?.length) await log(`Gift card ${who(card)}: the receiver's choice (${done.wishDone.join(", ")}) was cleared because it was done.`); };
   return {
     ...store,
@@ -66,17 +71,20 @@ function withLog(store) {
       const done = await store.editUse(card, args, today);
       await log(text);
       await logWish(card, done);
+      await logStamps(card, done);
       return done;
     },
     async addStamp(args) {
       await store.addStamp(args);
-      await log(`Stamp added (added by hand): ${args.client.name}, ${KIND_LABEL[args.kind].toLowerCase()}, ${fmtDate(args.date)}.`, "stamp"); // the same line and type as in the Loyalty tab
+      await log(`Stamp added (from a gift card visit): ${args.client.name}, ${KIND_LABEL[args.kind].toLowerCase()}, ${fmtDate(args.date)}.`, "stamp"); // the same line and type as in the Loyalty tab
     },
     async removeUse(card, args) {
       const before = card.uses?.[args.index];
       const text = `Gift card ${who(card)}: the use of ${fmtEuro(before?.cents ?? 0)} on ${fmtDate(before?.date)} was removed, ${fmtEuro(card.balanceCents + (before?.cents ?? 0))} left.`;
-      await store.removeUse(card, args);
+      const done = await store.removeUse(card, args);
       await log(text);
+      await logStamps(card, done);
+      return done;
     },
     async refund(card, args, today) {
       const text = `Gift card ${who(card)}: the balance of ${fmtEuro(card.balanceCents)} was paid back on ${fmtDate(args.date)}.`;
@@ -99,7 +107,7 @@ export function initGiftsAdmin({ root, store, todayIso, toast, busy, confirmDial
   let current = null; // { name, arg, view }
   const listMemory = { query: "", filter: "active" }; // kept while she looks at a card and comes back
 
-  const ctx = { state, store: withLog(store), toast, busy, confirmDialog, todayIso, go: (name, arg, extra) => show(name, arg, extra) };
+  const ctx = { state, store: withLog(store, state), toast, busy, confirmDialog, todayIso, go: (name, arg, extra) => show(name, arg, extra) };
   const body = h("div", {});
   root.replaceChildren(body);
 
@@ -368,6 +376,8 @@ function createCardView(ctx, cardId, { fresh = false } = {}) {
 
   // said after saving a use: the treatments that were done are no longer in what the receiver chose (she can choose them again)
   const clearedNote = (done) => (done?.wishDone?.length ? ` The receiver's choice (${done.wishDone.join(", ")}) was cleared because it was done.` : "");
+  // the stamp that came from a line goes with it (removed or changed): say so
+  const stampNote = (done) => (done?.stampsRemoved ?? []).map((stamp) => ` The ${KIND_LABEL[stamp.kind]} stamp of ${fmtDate(stamp.date)} was removed too.`).join("");
 
   /* --- use some of it (built once, shown while the card can be used) --- */
   // What was done (treatments from the menu), how much of the card it was, the day and a note. The client sees the line on her gift page.
@@ -519,7 +529,7 @@ function createCardView(ctx, cardId, { fresh = false } = {}) {
       async submit(args, button) {
         let done;
         const ok = await ctx.busy(button, "Saving…", async () => { done = await ctx.store.editUse(card(), { index, expected: line, ...args }, ctx.todayIso()); });
-        if (ok) { editing = null; ctx.toast(`The line was changed.${clearedNote(done)}`); update(); }
+        if (ok) { editing = null; ctx.toast(`The line was changed.${clearedNote(done)}${stampNote(done)}`); update(); }
         return ok;
       },
       cancel: () => { editing = null; update(); },
@@ -533,12 +543,13 @@ function createCardView(ctx, cardId, { fresh = false } = {}) {
     const line = c.uses[index];
     const sure = await ctx.confirmDialog({
       title: "Remove this line?",
-      message: `${fmtDate(line.date)}: ${fmtEuro(line.cents)} used. The money goes back on the gift card, so ${fmtEuro(c.balanceCents + line.cents)} will be left. The client will no longer see this line on her gift page.`,
+      message: `${fmtDate(line.date)}: ${fmtEuro(line.cents)} used. The money goes back on the gift card, so ${fmtEuro(c.balanceCents + line.cents)} will be left. The client will no longer see this line on her gift page.${stamps.linkedStamps(c, index).map((stamp) => ` The ${KIND_LABEL[stamp.kind]} stamp of ${fmtDate(stamp.date)} will be removed too.`).join("")}`,
       confirmLabel: "Remove the line", danger: true,
     });
     if (!sure) return;
-    const ok = await ctx.busy(button, "Saving…", () => ctx.store.removeUse(card(), { index, expected: line }));
-    if (ok) ctx.toast("The line was removed.");
+    let done;
+    const ok = await ctx.busy(button, "Saving…", async () => { done = await ctx.store.removeUse(card(), { index, expected: line }); });
+    if (ok) ctx.toast(`The line was removed.${stampNote(done)}`);
   }
 
   function renderUses(c) {

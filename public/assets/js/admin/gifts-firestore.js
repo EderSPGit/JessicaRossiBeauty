@@ -8,7 +8,7 @@
 import {
   collection, doc, setDoc, getDoc, writeBatch, runTransaction, onSnapshot, serverTimestamp, query, orderBy, limit, where,
 } from "https://www.gstatic.com/firebasejs/12.14.0/firebase-firestore.js";
-import { visitId } from "../lib/loyalty-store.js";
+import { giftStampId, isGiftStamp, stampsToDrop } from "../lib/gift-stamps.js";
 import { makeCode, expiryFor, planRedeem, planRefund, planEditUse, planRemoveUse, planExtend, planVoid, planReactivate, planNote } from "../lib/gift-cards.js";
 
 export const CARD_LIMIT = 500;
@@ -17,17 +17,33 @@ export const CARD_LIMIT = 500;
 export const userError = (message) => Object.assign(new Error(message), { userFacing: true });
 
 export function createGiftStore({ db }) {
+  /** The services that count for each card (settings/loyalty), or nothing (the built-in rules) when it cannot be read. */
+  async function serviceCardsNow() {
+    try { const snap = await getDoc(doc(db, "settings", "loyalty")); return snap.exists() ? snap.data().serviceCards ?? {} : {}; } catch { return {}; }
+  }
+
   /** Runs `plan(card)` on the stored card inside a transaction and saves what it says. Throws an Error with the problem in words.
-   *  Returns { wishDone }: the treatments of the receiver's choice that this change took out of it (often none). */
-  async function change(card, plan) {
+   *  `dropStamps(fresh, result, serviceCards)` (optional) says which stamps made from a line of this card go with it: [{ kind, date }].
+   *  Returns { wishDone, stampsRemoved }: the treatments taken out of the receiver's choice, and the stamps taken away (often none). */
+  async function change(card, plan, dropStamps) {
+    const serviceCards = dropStamps ? await serviceCardsNow() : {};
     return runTransaction(db, async (transaction) => {
       const ref = doc(db, "giftCards", card.id);
       const snap = await transaction.get(ref);
       if (!snap.exists()) throw userError("This gift card no longer exists.");
-      const result = plan({ ...snap.data(), id: card.id });
+      const fresh = { ...snap.data(), id: card.id };
+      const result = plan(fresh);
       if (result.problem) throw userError(result.problem);
+      // the stamps that came from the line (only ones this card made: see isGiftStamp). All reads come before the writes.
+      const going = [];
+      for (const { kind, date } of dropStamps ? dropStamps(fresh, result, serviceCards) : []) {
+        const stampRef = doc(db, "visits", giftStampId(fresh, kind, date));
+        const stamp = await transaction.get(stampRef);
+        if (stamp.exists() && isGiftStamp(stamp.data(), fresh)) going.push({ ref: stampRef, kind, date, source: stamp.data().source });
+      }
       transaction.update(ref, { ...result.changes, updatedAt: serverTimestamp() });
-      return { wishDone: result.wishDone ?? [] };
+      for (const stamp of going) transaction.delete(stamp.ref);
+      return { wishDone: result.wishDone ?? [], stampsRemoved: going.map(({ kind, date, source }) => ({ kind, date, source })) };
     });
   }
 
@@ -55,15 +71,13 @@ export function createGiftStore({ db }) {
     },
 
     /** Which services count for which card (settings/loyalty, what Jessica chose in the Loyalty tab). Nothing (the built-in rules) if it cannot be read. */
-    async loadServiceCards() {
-      try { const snap = await getDoc(doc(db, "settings", "loyalty")); return snap.exists() ? snap.data().serviceCards ?? {} : {}; } catch { return {}; }
-    },
+    loadServiceCards: serviceCardsNow,
 
     /** One stamp on a loyalty card, dated as the visit (the same record as one added in the Loyalty tab: the Fresha upload never doubles it). */
     async addStamp({ client, kind, date, note = "" }) {
-      const ref = doc(db, "visits", visitId(client.id, kind, date));
+      const ref = doc(db, "visits", giftStampId({ receiverClientId: client.id }, kind, date));
       const batch = writeBatch(db);
-      batch.set(ref, { clientId: client.id, kind, date, source: "manual", ...(note ? { note } : {}), createdAt: serverTimestamp() });
+      batch.set(ref, { clientId: client.id, kind, date, source: "gift", ...(note ? { note } : {}), createdAt: serverTimestamp() });
       batch.delete(doc(db, "dismissals", ref.id)); // adding the stamp again undoes an earlier removal of that visit
       if (client.status === "contact") batch.update(doc(db, "clients", client.id), { status: "client", updatedAt: serverTimestamp() });
       await batch.commit();
@@ -105,8 +119,10 @@ export function createGiftStore({ db }) {
 
     redeem: (card, args, today) => change(card, (fresh) => planRedeem(fresh, args, today)),
     refund: (card, args, today) => change(card, (fresh) => planRefund(fresh, args, today)),
-    editUse: (card, args, today) => change(card, (fresh) => planEditUse(fresh, args, today)),
-    removeUse: (card, args) => change(card, (fresh) => planRemoveUse(fresh, args)),
+    editUse: (card, args, today) => change(card, (fresh) => planEditUse(fresh, args, today),
+      (fresh, result, serviceCards) => stampsToDrop({ card: fresh, index: args.index, replacement: result.changes.uses[args.index], serviceCards })),
+    removeUse: (card, args) => change(card, (fresh) => planRemoveUse(fresh, args),
+      (fresh, _result, serviceCards) => stampsToDrop({ card: fresh, index: args.index, serviceCards })),
     extend: (card, expiresAt) => change(card, (fresh) => planExtend(fresh, expiresAt)),
     cancel: (card) => change(card, (fresh) => planVoid(fresh)),
     reactivate: (card) => change(card, (fresh) => planReactivate(fresh)),

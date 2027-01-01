@@ -22,7 +22,7 @@ const unit = (phrase) => {
 const one = (n, a, b) => (Number(n) === 1 ? a : b);
 const KIND = { eyebrow: "sobrancelha", waxing: "depilação" };
 const kindWord = (text) => String(text).replace(/eyebrow card/gi, (m) => (m[0] === "E" ? "Cartão de sobrancelha" : "cartão de sobrancelha")).replace(/waxing card/gi, (m) => (m[0] === "W" ? "Cartão de depilação" : "cartão de depilação"));
-const SOURCE = { "Fresha upload": "envio do Fresha", "Added by hand": "feito à mão", "Paper card": "cartão de papel", "QR scan": "leitura do QR" };
+const SOURCE = { "Fresha upload": "envio do Fresha", "Added by hand": "feito à mão", "Paper card": "cartão de papel", "QR scan": "leitura do QR", "From a gift card visit": "visita com vale-presente" };
 const source = (text) => { const s = String(text).toLowerCase(); const key = Object.keys(SOURCE).find((k) => k.toLowerCase() === s); return key ? SOURCE[key] : text; };
 const STATUS = { client: "cliente", contact: "contato", ignored: "ignorado" };
 const status = (text) => STATUS[String(text).toLowerCase()] ?? text;
@@ -76,6 +76,7 @@ export const EXACT_LOYALTY = {
   "Waxing": "Depilação",
   "Fresha upload": "Envio do Fresha",
   "Added by hand": "Feito à mão",
+  "From a gift card visit": "De uma visita com vale-presente",
   "Paper card": "Cartão de papel",
   "QR scan": "Leitura do QR",
   "no date": "sem data",
