@@ -16,15 +16,17 @@ export const CARD_LIMIT = 500;
 export const userError = (message) => Object.assign(new Error(message), { userFacing: true });
 
 export function createGiftStore({ db }) {
-  /** Runs `plan(card)` on the stored card inside a transaction and saves what it says. Throws an Error with the problem in words. */
+  /** Runs `plan(card)` on the stored card inside a transaction and saves what it says. Throws an Error with the problem in words.
+   *  Returns { wishDone }: the treatments of the receiver's choice that this change took out of it (often none). */
   async function change(card, plan) {
-    await runTransaction(db, async (transaction) => {
+    return runTransaction(db, async (transaction) => {
       const ref = doc(db, "giftCards", card.id);
       const snap = await transaction.get(ref);
       if (!snap.exists()) throw userError("This gift card no longer exists.");
       const result = plan({ ...snap.data(), id: card.id });
       if (result.problem) throw userError(result.problem);
       transaction.update(ref, { ...result.changes, updatedAt: serverTimestamp() });
+      return { wishDone: result.wishDone ?? [] };
     });
   }
 

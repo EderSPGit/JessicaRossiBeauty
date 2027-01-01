@@ -16,10 +16,13 @@ export function createMemoryGiftStore({ cards = [], clients = [], access = [], t
     if (result.problem) throw userError(result.problem);
     Object.assign(fresh, result.changes, { updatedAt: new Date() });
     emit();
+    return { wishDone: result.wishDone ?? [] };
   };
   return {
     data,
     listen(onChange) { listeners.add(onChange); queueMicrotask(emit); return () => listeners.delete(onChange); },
+    /** A card that is already there (for tests that need one with a receiver's choice). */
+    addCard(card) { data.cards.unshift(structuredClone(card)); emit(); },
     async logActivity(type, text) { data.activity.unshift({ type, text, createdAt: new Date() }); },
     async addPerson({ name, phones, freshaNames }) {
       const person = { id: `p${String(++counter).padStart(3, "0")}`, name, freshaNames, phones, status: "contact", note: "Added when making a gift card.", createdAt: new Date(), updatedAt: new Date() };
@@ -36,9 +39,9 @@ export function createMemoryGiftStore({ cards = [], clients = [], access = [], t
       emit();
       return { id, code };
     },
-    async redeem(card, args, day = today) { apply(card, (fresh) => planRedeem(fresh, args, day)); },
+    async redeem(card, args, day = today) { return apply(card, (fresh) => planRedeem(fresh, args, day)); },
     async refund(card, args, day = today) { apply(card, (fresh) => planRefund(fresh, args, day)); },
-    async editUse(card, args, day = today) { apply(card, (fresh) => planEditUse(fresh, args, day)); },
+    async editUse(card, args, day = today) { return apply(card, (fresh) => planEditUse(fresh, args, day)); },
     async removeUse(card, args) { apply(card, (fresh) => planRemoveUse(fresh, args)); },
     async extend(card, expiresAt) { apply(card, (fresh) => planExtend(fresh, expiresAt)); },
     async cancel(card) { apply(card, (fresh) => planVoid(fresh)); },

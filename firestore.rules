@@ -269,8 +269,19 @@ service cloud.firestore {
         && validGiftCardCommon(data)
         && getAfter(/databases/$(database)/documents/giftCodes/$(data.code)).data.cardId == cardId; // the code was reserved for this card
     }
+    // The receiver's choice (`wish`, written by the Cloud Function): the admin may only take from it, never add or change it. When treatments
+    // were done (a use was saved) they are taken out: the whole choice goes (null or removed), or fewer treatments stay with the same day, time and save time.
+    function validWishChange(old, data) {
+      return !data.diff(old).affectedKeys().hasAny(["wish"])
+        || (data.uses != old.uses // only together with a use that was saved or corrected
+          && (data.get("wish", null) == null
+            || (old.get("wish", null) is map && data.wish is map && data.wish.keys().hasOnly(["items", "when", "at"])
+              && old.wish.items is list && data.wish.items is list && data.wish.items.size() < old.wish.items.size()
+              && data.wish.get("when", []) == old.wish.get("when", []) && data.wish.get("at", null) == old.wish.get("at", null))));
+    }
     function validGiftCardChange(old, data) {
-      return data.diff(old).affectedKeys().hasOnly(["status", "balanceCents", "uses", "expiresAt", "note", "updatedAt"])
+      return data.diff(old).affectedKeys().hasOnly(["status", "balanceCents", "uses", "expiresAt", "note", "updatedAt", "wish"])
+        && validWishChange(old, data)
         && validGiftCardCommon(data)
         && (data.balanceCents <= old.balanceCents || data.uses != old.uses) // the balance only goes down, unless a line of `uses` was corrected
         && validIsoDay(data.expiresAt) && data.expiresAt >= old.expiresAt; // the end day only moves later

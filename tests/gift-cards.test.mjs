@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   makeCode, codeKey, formatCode, validCode, CODE_ALPHABET, addYears, expiryFor, euroToCents, fmtEuro, checkNewCard, cardStatus,
   checkRedeem, applyUse, applyRefund, canRefund, mustRefund, checkExtend, matchesCard, spentCents,
-  planRedeem, planEditUse, planRemoveUse, ledgerBalance, cleanUseItems, useLine, itemsTotalCents,
+  planRedeem, planEditUse, planRemoveUse, ledgerBalance, cleanUseItems, useLine, itemsTotalCents, settleWish,
 } from "../public/assets/js/lib/gift-cards.js";
 
 const card = (extra = {}) => ({ code: "7KQM-X9D4", amount: 60, purchaseDate: "2026-12-29", expiresAt: "2031-12-29", status: "active", balanceCents: 6000, uses: [], buyerName: "Ana Alpha", ...extra });
@@ -222,3 +222,43 @@ test("a line cannot be changed on a cancelled card, after a payback, if it moved
   assert.match(planRemoveUse(c, { index: 0, expected: { ...c.uses[0], cents: 1 } }).problem, /changed in the meantime/);
   assert.match(planRemoveUse(c, { index: 7 }).problem, /no longer exists/);
 });
+
+/* ---------- treatments that were done leave the receiver's choice ---------- */
+
+const WISH = { items: [{ treatmentId: "foot", title: "Foot spa", priceCents: 3500, minutes: 30 }, { treatmentId: "wax", title: "Full face wax", priceCents: 4000, minutes: 40 }], when: [{ date: "2027-01-12", time: "14:00" }], at: 123 };
+const fresh = (extra = {}) => card({ amount: 100, balanceCents: 10000, wish: WISH, ...extra });
+
+test("when everything she chose was done, her choice and its day are cleared, and it says what was done", () => {
+  const plan = planRedeem(fresh(), { cents: 7500, date: "2027-01-09", items: [FOOT, WAX] }, TODAY);
+  assert.equal(plan.problem, undefined);
+  assert.equal(plan.changes.wish, null);
+  assert.deepEqual(plan.wishDone, ["Foot spa", "Full face wax"]);
+});
+
+test("when only some of what she chose was done, only those go and the rest (with its day) stays", () => {
+  const plan = planRedeem(fresh(), { cents: 3500, date: "2027-01-09", items: [FOOT] }, TODAY);
+  assert.deepEqual(plan.wishDone, ["Foot spa"]);
+  assert.deepEqual(plan.changes.wish, { ...WISH, items: [WISH.items[1]] });
+  assert.equal(WISH.items.length, 2, "the stored choice itself was not touched");
+});
+
+test("a treatment that was not chosen, a plain amount, or a card without a choice leaves everything as it is", () => {
+  const other = { title: "Lip wax", priceCents: 1400, treatmentId: "lip" };
+  for (const args of [{ cents: 1400, items: [other] }, { cents: 2000, items: [] }, { cents: 2000, note: "by hand" }]) {
+    const plan = planRedeem(fresh(), { date: "2027-01-09", ...args }, TODAY);
+    assert.ok(!("wish" in plan.changes), "the choice is not in the changes");
+    assert.deepEqual(plan.wishDone, []);
+  }
+  const none = planRedeem(card({ amount: 100, balanceCents: 10000 }), { cents: 3500, date: "2027-01-09", items: [FOOT] }, TODAY);
+  assert.ok(!("wish" in none.changes) && none.wishDone.length === 0);
+  assert.deepEqual(settleWish({ items: [], when: [{ date: "2027-01-12", time: "" }] }, [FOOT]), { done: [], change: {} }, "a day with no treatments is not touched");
+});
+
+test("adding the treatments to a line that was a plain amount also clears them from her choice (and removing a line does not bring them back)", () => {
+  const c = fresh({ balanceCents: 2500, uses: [{ kind: "use", cents: 7500, date: "2027-01-09" }] });
+  const edit = planEditUse(c, { index: 0, expected: c.uses[0], cents: 7500, date: "2027-01-09", items: [FOOT, WAX] }, TODAY);
+  assert.equal(edit.changes.wish, null);
+  assert.deepEqual(edit.wishDone, ["Foot spa", "Full face wax"]);
+  assert.ok(!("wish" in planRemoveUse(c, { index: 0, expected: c.uses[0] }).changes));
+});
+

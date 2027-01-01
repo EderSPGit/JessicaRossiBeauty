@@ -172,7 +172,24 @@ export function matchesCard(card, query) {
 
 export function planRedeem(card, { cents, date, note, items }, today) {
   const problem = checkRedeem(card, cents, date, today);
-  return problem ? { problem } : { changes: applyUse(card, { cents, date, note, items }) };
+  if (problem) return { problem };
+  const settled = settleWish(card.wish, items);
+  return { changes: { ...applyUse(card, { cents, date, note, items }), ...settled.change }, wishDone: settled.done };
+}
+
+/**
+ * The receiver's choice on her gift page (`wish`: { items, when, at }) once treatments were done: the ones that were done are taken out of
+ * it, and when none are left the day and time go too (they were for that visit). She can choose them again if she wants them again.
+ * Matching is by the treatment's menu id. Nothing matches (or a plain amount without treatments): nothing changes.
+ *   { done: ["Foot spa", ...], change: { wish: null | {...the rest} } }   (`change` is {} when nothing changes)
+ */
+export function settleWish(wish, items) {
+  const wished = Array.isArray(wish?.items) ? wish.items : wish?.treatmentId ? [wish] : [];
+  const taken = new Set(cleanUseItems(items).map((item) => item.treatmentId).filter(Boolean));
+  const done = wished.filter((item) => taken.has(item.treatmentId));
+  if (!done.length) return { done: [], change: {} };
+  const rest = wished.filter((item) => !taken.has(item.treatmentId));
+  return { done: done.map((item) => item.title), change: { wish: rest.length ? { ...wish, items: rest } : null } };
 }
 
 /* ---------- correcting a line of what was used ---------- */
@@ -213,7 +230,8 @@ export function planEditUse(card, { index, expected, cents, date, note, items },
   if (date > card.expiresAt) return { problem: `The gift card ended on ${isoToDmy(card.expiresAt)}.` };
   const uses = (card.uses ?? []).map((use, at) => (at === index ? useLine({ cents, date, note, items }) : use));
   if (ledgerBalance({ ...card, uses }) < 0) return { problem: `That is more than the gift card holds. Only ${fmtEuro(card.balanceCents + card.uses[index].cents)} is available for this line.` };
-  return { changes: withLines(card, uses) };
+  const settled = settleWish(card.wish, items); // treatments added to a line count as done too
+  return { changes: { ...withLines(card, uses), ...settled.change }, wishDone: settled.done };
 }
 
 export function planRemoveUse(card, { index, expected }) {

@@ -47,3 +47,15 @@ test("gift cards: what a use was spent on, the hint under it, and correcting a l
   assert.match(translate("Gift card 7KQM-X9D4 (Ana Alpha): the use of €35 on 05/01/2027 was removed, €60 left.", "pt"), /foi removido, restam €60\.$/);
   for (const text of ["Change this line", "Save the change", "Remove this line?", "Remove the line", "Choose a treatment", "This line was changed in the meantime. Please look at the card again."]) assert.ok(hasTranslation(text), text);
 });
+
+test("gift cards: the receiver's choice (when it was saved, new or not, cleared once done) has Portuguese", () => {
+  assert.equal(translate("What the receiver chose on her page", "pt"), "O que a pessoa escolheu na página dela");
+  assert.equal(translate("Saved on 30/12/2026 at 14:32", "pt"), "Salva em 30/12/2026 às 14:32");
+  assert.equal(translate("New choice: get the calendar ready.", "pt"), "Escolha nova: prepare a agenda.");
+  assert.equal(translate("Saved before the last visit (31/12/2026). These were not done then, so she may still want them.", "pt"), "Salva antes da última visita (31/12/2026). Isso não foi feito na ocasião, então ela ainda pode querer.");
+  assert.equal(translate("Saved on the day of the last visit (31/12/2026). Check if this is a new choice.", "pt"), "Salva no dia da última visita (31/12/2026). Confira se é uma escolha nova.");
+  assert.equal(translate("(this day has passed)", "pt"), "(este dia já passou)");
+  assert.equal(translate("€75 used. €25 left. The receiver's choice (Foot spa, Full face wax) was cleared because it was done.", "pt"), "€75 usado. Restam €25. A escolha da pessoa (Foot spa, Full face wax) foi apagada porque já foi feita.");
+  assert.equal(translate("The line was changed. The receiver's choice (Foot spa) was cleared because it was done.", "pt"), "A linha foi mudada. A escolha da pessoa (Foot spa) foi apagada porque já foi feita.");
+  assert.equal(translate("Gift card 7KQM-X9D4 (Ana Alpha): the receiver's choice (Foot spa) was cleared because it was done.", "pt"), "Vale-presente 7KQM-X9D4 (Ana Alpha): a escolha da pessoa (Foot spa) foi apagada porque já foi feita.");
+});

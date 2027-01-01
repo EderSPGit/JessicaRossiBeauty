@@ -319,6 +319,25 @@ test("gift cards: a line of what was used can be corrected, which puts money bac
   await assertSucceeds(updateDoc(ref, { balanceCents: 6000, uses: [], updatedAt: serverTimestamp() })); // everything removed: back to the whole amount
 });
 
+test("gift cards: what the receiver chose can only be taken out by the admin (when it was done), never added or changed", async () => {
+  const wish = { items: [{ treatmentId: "foot", title: "Foot spa", priceCents: 3500, minutes: 30 }, { treatmentId: "wax", title: "Full face wax", priceCents: 4000, minutes: 40 }], when: [{ date: "2027-01-09", time: "14:00" }], at: new Date("2026-12-30T14:32:00Z") };
+  const use = { kind: "use", cents: 3500, date: "2027-01-02", items: [{ title: "Foot spa", priceCents: 3500, treatmentId: "foot" }] };
+  const ref = () => doc(admin(), "giftCards", "g1");
+  await withGift({ wish });
+  await assertSucceeds(updateDoc(ref(), { balanceCents: 2500, uses: [use], wish: { ...wish, items: [wish.items[1]] }, updatedAt: serverTimestamp() })); // one of two was done: the other stays
+  await withGift({ wish });
+  await assertSucceeds(updateDoc(ref(), { balanceCents: 2500, uses: [use], wish: null, updatedAt: serverTimestamp() })); // all done: the choice is cleared
+  await withGift({ wish });
+  await assertFails(updateDoc(ref(), { balanceCents: 2500, uses: [use], wish: { ...wish, items: [...wish.items, { treatmentId: "lip", title: "Lip wax", priceCents: 1400 }] } })); // never added to
+  await assertFails(updateDoc(ref(), { balanceCents: 2500, uses: [use], wish: { ...wish, items: [wish.items[0]], when: [{ date: "2027-02-01", time: "" }] } })); // the day is not hers to change
+  await assertFails(updateDoc(ref(), { balanceCents: 2500, uses: [use], wish: { ...wish, items: [wish.items[0]], at: new Date() } })); // nor the time she saved it
+  await assertFails(updateDoc(ref(), { balanceCents: 2500, uses: [use], wish: { ...wish, items: [wish.items[0]], extra: 1 } }));
+  await assertFails(updateDoc(ref(), { wish: { ...wish, items: [wish.items[0]] } })); // only together with a use that was saved
+  await withGift();
+  await assertFails(updateDoc(ref(), { balanceCents: 2500, uses: [use], wish: { items: [wish.items[0]], when: [], at: new Date() } })); // a card with no choice cannot be given one
+  await assertSucceeds(updateDoc(ref(), { balanceCents: 2500, uses: [use], wish: null, updatedAt: serverTimestamp() }));
+});
+
 test("gift cards: other fields that a later version adds survive the admin's updates (the rules only look at what changes)", async () => {
   await withGift({ toName: "Maria", openedAt: new Date() });
   await assertSucceeds(updateDoc(doc(admin(), "giftCards", "g1"), { balanceCents: 5000, uses: [{ kind: "use", cents: 1000, date: "2027-01-02" }] }));

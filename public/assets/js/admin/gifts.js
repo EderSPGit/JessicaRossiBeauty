@@ -15,6 +15,7 @@ import { searchWords, matchesWords } from "../lib/search.js";
 import { formatPhone, whatsappChatLink } from "../lib/loyalty-clients.js";
 import { wishItems, summarize, itemLine, totalLine, coverLine, basketOptions } from "../lib/gift-basket.js";
 import { wishWhen, whenText } from "../lib/gift-when.js";
+import { savedLine, wishStatus, statusText, dayPassed } from "../lib/gift-wish-status.js";
 import { planNewPerson, prefillFromSearch } from "../lib/gift-buyer.js";
 import {
   MIN_AMOUNT, PAID_WITH, EXPIRY_YEARS, REFUND_THRESHOLD_CENTS, cardStatus, spentCents, refundedCents, checkNewCard, expiryFor, fmtEuro, matchesCard,
@@ -37,6 +38,8 @@ const MAX_ROWS = 200;
 function withLog(store) {
   const log = async (text) => { try { await store.logActivity("gift", text); } catch (error) { console.error("History line not written", error); } };
   const who = (card) => `${formatCode(card.code)} (${card.buyerName})`;
+  // the treatments that were done are taken out of what the receiver chose: say so in the History, in case a line was a mistake
+  const logWish = async (card, done) => { if (done?.wishDone?.length) await log(`Gift card ${who(card)}: the receiver's choice (${done.wishDone.join(", ")}) was cleared because it was done.`); };
   return {
     ...store,
     async addPerson(person) {
@@ -51,14 +54,18 @@ function withLog(store) {
     },
     async redeem(card, args, today) {
       const text = `Gift card ${who(card)}: ${fmtEuro(args.cents)} used on ${fmtDate(args.date)}, ${fmtEuro(card.balanceCents - args.cents)} left.`; // worked out before: the card may change under us
-      await store.redeem(card, args, today);
+      const done = await store.redeem(card, args, today);
       await log(text);
+      await logWish(card, done);
+      return done;
     },
     async editUse(card, args, today) {
       const before = card.uses?.[args.index];
       const text = `Gift card ${who(card)}: the use of ${fmtEuro(before?.cents ?? 0)} on ${fmtDate(before?.date)} was changed to ${fmtEuro(args.cents)} on ${fmtDate(args.date)}, ${fmtEuro(card.balanceCents + (before?.cents ?? 0) - args.cents)} left.`;
-      await store.editUse(card, args, today);
+      const done = await store.editUse(card, args, today);
       await log(text);
+      await logWish(card, done);
+      return done;
     },
     async removeUse(card, args) {
       const before = card.uses?.[args.index];
@@ -352,6 +359,9 @@ function createCardView(ctx, cardId, { fresh = false } = {}) {
   const usesBox = h("div", {});
   const actions = h("div", {});
 
+  // said after saving a use: the treatments that were done are no longer in what the receiver chose (she can choose them again)
+  const clearedNote = (done) => (done?.wishDone?.length ? ` The receiver's choice (${done.wishDone.join(", ")}) was cleared because it was done.` : "");
+
   /* --- use some of it (built once, shown while the card can be used) --- */
   // What was done (treatments from the menu), how much of the card it was, the day and a note. The client sees the line on her gift page.
   const useForm = createUseForm({
@@ -361,8 +371,9 @@ function createCardView(ctx, cardId, { fresh = false } = {}) {
     async submit(args, button) {
       const c = card();
       const left = c.balanceCents - args.cents;
-      const ok = await ctx.busy(button, "Saving…", () => ctx.store.redeem(c, args, ctx.todayIso()));
-      if (ok) { ctx.toast(`${fmtEuro(args.cents)} used. ${fmtEuro(left)} left.`); showFresh = false; }
+      let done;
+      const ok = await ctx.busy(button, "Saving…", async () => { done = await ctx.store.redeem(c, args, ctx.todayIso()); });
+      if (ok) { ctx.toast(`${fmtEuro(args.cents)} used. ${fmtEuro(left)} left.${clearedNote(done)}`); showFresh = false; }
       return ok;
     },
   });
@@ -437,13 +448,27 @@ function createCardView(ctx, cardId, { fresh = false } = {}) {
       c.display?.kind === "treatment" ? fact("Shown on the card as", h("span", { "data-no-translate": "" }, `${c.display.title} (${fmtEuro(c.display.priceCents)})`)) : null,
       // What the receiver chose (only a wish: Jessica decides nothing from it, the balance is what counts): the treatments with their
       // time, the total, and what she would pay at the studio on top of the card.
-      wishValue(c) ? fact("The receiver would like", wishValue(c)) : null,
-      wishWhen(c.wish).length ? fact("Preferred day and time", h("span", { class: "block" }, wishWhen(c.wish).map((entry) => h("span", { class: "block" }, whenText(entry))))) : null,
+      wishValue(c) || wishWhen(c.wish).length ? wishStamp(c) : null,
+      wishValue(c) ? fact("What the receiver chose on her page", wishValue(c)) : null,
+      wishWhen(c.wish).length ? fact("Preferred day and time", h("span", { class: "block" }, wishWhen(c.wish).map((entry) => h("span", { class: "block" }, whenText(entry), dayPassed(entry.date, ctx.todayIso()) ? h("span", { class: "ml-1 text-plum-700" }, "(this day has passed)") : null)))) : null,
       c.receiverClientId ? fact("Kept in the account of", receiverValue(c)) : null,
       fact("Private message", c.messageWritten ? "Written (only the giver and the receiver can read it)" : "Not written"),
       h("div", {}, h("dt", { class: "text-plum-700" }, "Note"), h("dd", { class: "font-medium text-plum-900" },
         editingNote ? noteEditor(c) : [h("span", { class: "whitespace-pre-line", "data-no-translate": "" }, c.note || "No note"), " ", smallButton(c.note ? "Edit" : "Add a note", () => { editingNote = true; update(); })])),
     ].filter(Boolean));
+  }
+
+  // When the receiver saved her choice, and whether it is new since the last visit (see lib/gift-wish-status.js).
+  function wishStamp(c) {
+    const status = wishStatus(c);
+    const saved = savedLine(c.wish);
+    if (!status && !saved) return null;
+    const tone = status?.kind === "new" ? "bg-emerald-50 text-emerald-900" : "bg-blush-100 text-plum-900";
+    return h("div", { "data-wish-status": status?.kind ?? "" },
+      h("dt", { class: "text-plum-700" }, "Choice saved by the receiver"),
+      h("dd", { class: "font-medium text-plum-900" },
+        saved ? h("span", { class: "block" }, `Saved on ${saved}`) : null,
+        status ? h("span", { class: `mt-1 block rounded-xl px-3 py-2 text-sm font-normal ${tone}` }, statusText(status)) : null));
   }
 
   function wishValue(c) {
@@ -485,8 +510,9 @@ function createCardView(ctx, cardId, { fresh = false } = {}) {
       intro: "Change what was done, the amount or the day. The balance of the gift card is worked out again.",
       available: () => (card()?.balanceCents ?? 0) + line.cents,
       async submit(args, button) {
-        const ok = await ctx.busy(button, "Saving…", () => ctx.store.editUse(card(), { index, expected: line, ...args }, ctx.todayIso()));
-        if (ok) { editing = null; ctx.toast("The line was changed."); update(); }
+        let done;
+        const ok = await ctx.busy(button, "Saving…", async () => { done = await ctx.store.editUse(card(), { index, expected: line, ...args }, ctx.todayIso()); });
+        if (ok) { editing = null; ctx.toast(`The line was changed.${clearedNote(done)}`); update(); }
         return ok;
       },
       cancel: () => { editing = null; update(); },

@@ -25,7 +25,7 @@ const clients = [
 const access = [{ id: "k1", state: "active" }];
 const card = (id, code, extra = {}) => ({ id, code, amount: 60, purchaseDate: "2026-11-10", expiresAt: "2031-11-10", status: "active", balanceCents: 6000, uses: [], buyerClientId: "k1", buyerName: "Ana Alpha", paidWith: "studio", createdAt: new Date(2026, 10, 10), ...extra });
 const cards = [
-  card("g1", "7KQM-X9D4", { balanceCents: 2500, uses: [{ kind: "use", cents: 3500, date: "2026-12-01", note: "Eyebrow design" }], note: "for her sister", wish: { items: [{ treatmentId: "brows", title: "Eyebrow design", priceCents: 2500, minutes: 30 }, { treatmentId: "wax", title: "Hollywood wax", priceCents: 4000, minutes: 45 }], when: [{ date: "2027-01-12", time: "14:00" }, { date: "2027-01-13", time: "" }], at: 1 } }),
+  card("g1", "7KQM-X9D4", { balanceCents: 2500, uses: [{ kind: "use", cents: 3500, date: "2026-12-01", note: "Eyebrow design" }], note: "for her sister", wish: { items: [{ treatmentId: "brows", title: "Eyebrow design", priceCents: 2500, minutes: 30 }, { treatmentId: "wax", title: "Hollywood wax", priceCents: 4000, minutes: 45 }], when: [{ date: "2027-01-12", time: "14:00" }, { date: "2027-01-13", time: "" }], at: new Date(2026, 11, 30, 14, 32) } }),
   card("g2", "AAAA-2222", { amount: 100, balanceCents: 0, status: "used", buyerClientId: "k2", buyerName: "Bia Beta Cliente", purchaseDate: "2026-09-01", expiresAt: "2031-09-01", uses: [{ kind: "use", cents: 10000, date: "2026-10-01" }], createdAt: new Date(2026, 8, 1) }),
   card("g3", "BBBB-3333", { purchaseDate: "2020-01-15", expiresAt: "2025-01-15", buyerClientId: "k2", buyerName: "Bia Beta Cliente", createdAt: new Date(2020, 0, 15) }),
   card("g4", "CCCC-4444", { status: "void", buyerClientId: "k3", buyerName: "Carol Gamma", createdAt: new Date(2026, 10, 20) }),
@@ -36,6 +36,8 @@ const treatments = [
   { id: "t-wax", title: "Full face wax", price: "€40", duration: 40, categoryId: "c1", order: 2 },
   { id: "t-tint", title: "Brow tint", price: "From €20", duration: 20, categoryId: "c1", order: 3 },
 ];
+// a card whose receiver chose two treatments of the menu (ids as on the menu) and a day that is over, before any visit
+const chosen = (at = new Date(2026, 11, 20, 9, 5)) => card("g5", "EEEE-5555", { amount: 100, balanceCents: 10000, wish: { items: [{ treatmentId: "t-foot", title: "Foot spa", priceCents: 3500, minutes: 30 }, { treatmentId: "t-wax", title: "Full face wax", priceCents: 4000, minutes: 40 }], when: [{ date: "2026-12-28", time: "14:00" }], at } });
 const store = createMemoryGiftStore({ cards, clients, access, treatments, categories, today: TODAY });
 const toast = (m) => { document.querySelector("#toast").replaceChildren(h("p", { class: "pointer-events-auto max-w-md rounded-2xl bg-plum-800 px-5 py-3 text-sm text-blush-50" }, m)); };
 const busy = async (button, label, task) => { const original = button.textContent; button.disabled = true; button.textContent = label; try { await task(); return true; } catch (error) { toast(error?.userFacing ? error.message : "Could not complete the action. Please try again."); return false; } finally { button.disabled = false; button.textContent = original; } };
@@ -102,6 +104,9 @@ if (hash === "i18n") {
   await step("card: ended", async () => { gifts.ctx.go("card", "g3"); });
   await step("card: cancelled", async () => { gifts.ctx.go("card", "g4"); });
   await step("card: fresh", async () => { gifts.ctx.go("card", "g1", { fresh: true }); });
+  await step("card: receiver's choice, new", async () => { store.addCard(chosen()); gifts.ctx.go("card", "g5"); });
+  await step("card: receiver's choice, done", async () => { const pickOne = (id) => { const s = $('select[aria-label="Treatment"]'); s.value = id; s.dispatchEvent(new Event("change")); }; clickText("Add a treatment"); pickOne("t-foot"); $("[data-use]").click(); await wait(200); });
+  await step("card: receiver's choice, before the visit", async () => { gifts.ctx.go("list"); gifts.ctx.go("card", "g5"); });
   document.body.append(Object.assign(document.createElement("pre"), { id: "out", textContent: [...missing].map(([t, w]) => `${w} | ${t}`).join("\n") || "(nothing missing)" }));
 }
 
@@ -176,7 +181,7 @@ if (hash === "selftest") {
     typeInto($("#gc-use"), "abc"); $("[data-use]").click(); await wait(80);
     await check("a wrong amount is explained", () => /Write how much was used/.test(text()));
     typeInto($("#gc-use"), "25,01"); $("[data-use]").click(); await wait(120);
-    await check("the card shows what the receiver chose, the total with its time, and what she pays at the studio", () => /The receiver would like/.test(text()) && /Eyebrow design €25 · 30min/.test(text()) && /Hollywood wax €40 · 45min/.test(text()) && /Total €65 · 1h 15min/.test(text()) && /The gift card covers €25\. She pays €40 at the studio\./.test(text()), () => text().slice(0, 900));
+    await check("the card shows what the receiver chose, the total with its time, and what she pays at the studio", () => /What the receiver chose on her page/.test(text()) && /Eyebrow design €25 · 30min/.test(text()) && /Hollywood wax €40 · 45min/.test(text()) && /Total €65 · 1h 15min/.test(text()) && /The gift card covers €25\. She pays €40 at the studio\./.test(text()), () => text().slice(0, 900));
     await check("the card shows the day and time she would like", () => /Preferred day and time/.test(text()) && /Tuesday 12\/01\/2027 at 14:00/.test(text()) && /Wednesday 13\/01\/2027 \(any time that day\)/.test(text()), () => text().slice(0, 1200));
     await check("more than is left is refused and nothing changes", () => /Only €25 is left/.test($("#toast").textContent) && store.data.cards.find((c) => c.id === "g1").balanceCents === 2500, () => $("#toast").textContent);
     typeInto($("#gc-use"), "10,50"); typeInto($("#gc-use-note"), "Brow tint");
@@ -236,6 +241,26 @@ if (hash === "selftest") {
     await check("'Use all of it' fills in the whole balance", () => $("#gc-use").value === "100");
     $("[data-use]").click(); await wait(150);
     await check("using it all makes it used up", () => { const c = store.data.cards.find((x) => x.id === made.id); return c.balanceCents === 0 && c.status === "used"; });
+
+    // --- what the receiver chose: when it was saved, whether it is new, and it leaves her choice once it was done
+    store.addCard(chosen()); clickText("‹ All gift cards"); await wait(80); gifts.ctx.go("card", "g5"); await wait(100);
+    const g5 = () => store.data.cards.find((c) => c.id === "g5");
+    await check("the card says when she saved her choice, and that it is new (no visit yet)", () => /Choice saved by the receiver/.test(text()) && /Saved on 20\/12\/2026 at 09:05/.test(text()) && /New choice: get the calendar ready\./.test(text()) && $("[data-wish-status]").dataset.wishStatus === "new", () => text().slice(0, 1300));
+    await check("a preferred day that is over says so", () => /Monday 28\/12\/2026 at 14:00\s*\(this day has passed\)/.test(text()) || /28\/12\/2026 at 14:00\(this day has passed\)/.test(text()), () => text().slice(0, 1300));
+    clickText("Add a treatment"); await wait(40); pick(0, "t-foot"); await wait(40);
+    $("[data-use]").click(); await wait(220);
+    await check("saving one of the two treatments takes only it out of her choice, and the day stays", () => g5().wish.items.length === 1 && g5().wish.items[0].treatmentId === "t-wax" && g5().wish.when.length === 1 && !/Foot spa €35 · 30min/.test($("[data-wish-status]")?.parentElement?.textContent ?? ""), () => JSON.stringify(g5().wish));
+    await check("Jessica is told what was cleared", () => /The receiver's choice \(Foot spa\) was cleared because it was done\./.test($("#toast").textContent), () => $("#toast").textContent);
+    await check("the History has it", () => store.data.activity.some((a) => /EEEE-5555.*the receiver's choice \(Foot spa\) was cleared because it was done\./.test(a.text)), () => JSON.stringify(store.data.activity.slice(0, 3)));
+    await check("a choice saved before the last visit says it was not done then", () => $("[data-wish-status]")?.dataset.wishStatus === "before" && /Saved before the last visit \(29\/12\/2026\)\. These were not done then, so she may still want them\./.test(text()), () => text().slice(0, 1300));
+    clickText("Add a treatment"); await wait(40); pick(0, "t-wax"); await wait(40);
+    $("[data-use]").click(); await wait(220);
+    await check("when everything she chose was done, her choice and her day are gone from the card", () => g5().wish === null && !/What the receiver chose on her page/.test(text()) && !/Preferred day and time/.test(text()) && !$("[data-wish-status]"), () => JSON.stringify(g5().wish));
+    await check("what was done is still on the card's list of uses", () => g5().uses.length === 2 && /Foot spa €35/.test($("[data-use-line]").parentElement.textContent) && /Full face wax €40/.test($("[data-use-line]").parentElement.textContent));
+    store.addCard({ ...chosen(new Date(2026, 11, 29, 8, 0)), id: "g6", code: "FFFF-6666" }); gifts.ctx.go("card", "g6"); await wait(100);
+    clickText("Add a treatment"); await wait(40); pick(0, "t-tint"); await wait(40); typeInto($('#gc-root input[aria-label="Price in euros"]'), "20"); await wait(30);
+    $("[data-use]").click(); await wait(220);
+    await check("a treatment she did not choose leaves her choice alone, and the same day asks Jessica to check", () => store.data.cards.find((c) => c.id === "g6").wish.items.length === 2 && $("[data-wish-status]")?.dataset.wishStatus === "same" && /Saved on the day of the last visit \(29\/12\/2026\)\. Check if this is a new choice\./.test(text()), () => text().slice(0, 1300));
 
     // --- end day: later only
     clickText("‹ All gift cards"); await wait(80);
