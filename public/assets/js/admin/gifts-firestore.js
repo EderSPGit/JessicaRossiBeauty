@@ -8,7 +8,7 @@
 import {
   collection, doc, setDoc, runTransaction, onSnapshot, serverTimestamp, query, orderBy, limit,
 } from "https://www.gstatic.com/firebasejs/12.14.0/firebase-firestore.js";
-import { makeCode, expiryFor, planRedeem, planRefund, planExtend, planVoid, planReactivate, planNote } from "../lib/gift-cards.js";
+import { makeCode, expiryFor, planRedeem, planRefund, planEditUse, planRemoveUse, planExtend, planVoid, planReactivate, planNote } from "../lib/gift-cards.js";
 
 export const CARD_LIMIT = 500;
 
@@ -29,9 +29,9 @@ export function createGiftStore({ db }) {
   }
 
   return {
-    /** onChange({ cards, clients, access, ready }) on every change. Returns the function that stops listening. */
+    /** onChange({ cards, clients, access, treatments, categories, ready }) on every change. Returns the function that stops listening. */
     listen(onChange, onError) {
-      const data = { cards: [], clients: [], access: [], ready: { cards: false, clients: false, access: false } };
+      const data = { cards: [], clients: [], access: [], treatments: [], categories: [], ready: { cards: false, clients: false, access: false } };
       const push = () => onChange({ ...data, ready: { ...data.ready } });
       const read = (snap) => snap.docs.map((d) => ({ ...d.data(), id: d.id }));
       const stops = [
@@ -39,6 +39,9 @@ export function createGiftStore({ db }) {
         onSnapshot(collection(db, "clients"), (snap) => { data.clients = read(snap); data.ready.clients = true; push(); }, onError),
         // whether a client has her My card account is only a hint: if it cannot be read, the tab still works
         onSnapshot(collection(db, "access"), (snap) => { data.access = read(snap); data.ready.access = true; push(); }, () => { data.ready.access = true; push(); }),
+        // the menu, to choose what a use was spent on: also only a hint (without it she types the amount and a note, as before)
+        onSnapshot(collection(db, "treatments"), (snap) => { data.treatments = read(snap); push(); }, () => {}),
+        onSnapshot(collection(db, "categories"), (snap) => { data.categories = read(snap); push(); }, () => {}),
       ];
       return () => stops.forEach((stop) => stop());
     },
@@ -78,6 +81,8 @@ export function createGiftStore({ db }) {
 
     redeem: (card, args, today) => change(card, (fresh) => planRedeem(fresh, args, today)),
     refund: (card, args, today) => change(card, (fresh) => planRefund(fresh, args, today)),
+    editUse: (card, args, today) => change(card, (fresh) => planEditUse(fresh, args, today)),
+    removeUse: (card, args) => change(card, (fresh) => planRemoveUse(fresh, args)),
     extend: (card, expiresAt) => change(card, (fresh) => planExtend(fresh, expiresAt)),
     cancel: (card) => change(card, (fresh) => planVoid(fresh)),
     reactivate: (card) => change(card, (fresh) => planReactivate(fresh)),

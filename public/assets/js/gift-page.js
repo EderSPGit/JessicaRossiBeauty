@@ -18,6 +18,8 @@ import { startAppCheck } from "./lib/app-check.js";
 import { signUpOpen, linkMessage, signInHelpMessage } from "./lib/gift-account.js";
 import { createGiftKeep } from "./components/gift-keep.js";
 import { createGiftLocked } from "./components/gift-locked.js";
+import { createGiftHistory } from "./components/gift-history.js";
+import { hasHistory } from "./lib/gift-history.js";
 import { tokenFromSearch, receiverStatusLine, reportMessage, bookMessage, treatmentWanted } from "./lib/gift-receiver.js";
 import { basketOptions, wishItems, summarize, minutesOf } from "./lib/gift-basket.js";
 import { wishWhen } from "./lib/gift-when.js";
@@ -201,6 +203,7 @@ async function start() {
     h("p", { class: "mx-auto mt-8 max-w-md text-center text-plum-800 sm:mt-0" }, gift.toName ? `A gift for ${gift.toName}. Tap the card to open it.` : "A gift for you. Tap the card to open it."),
     h("div", { class: "mx-auto mt-6 w-full max-w-[28rem] sm:max-w-3xl" }, book.el),
     h("p", { class: "mx-auto mt-4 max-w-md text-center text-sm text-plum-700" }, receiverStatusLine(gift, isoToDmy)),
+    hasHistory(gift) ? createGiftHistory({ gift }).el : "", // what was already used, line by line (Jessica writes it in the admin)
     choose ?? "",
     gift.status === "active" ? keepSection(gift, token) : "",
     aboutJessica(gift));

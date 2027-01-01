@@ -242,7 +242,9 @@ service cloud.firestore {
 
     // giftCards/{id} (admin tab "Gift cards", docs/gift-cards.md): one gift card. Admin only, also for reading (it holds a name).
     // The card is worth the whole euros paid (50 to 2000), is valid for AT LEAST 5 years from the purchase day (the law: the rules
-    // refuse a shorter one), and its balance (in cents) can only go down. `uses` is a short list of what was used or paid back.
+    // refuse a shorter one), and its balance (in cents) can only go down, except when Jessica
+    // corrects a line of `uses` (a wrong treatment or amount): the screens then work the balance out again from the lines.
+    // `uses` is a short list of what was used or paid back.
     function validIsoDay(value) {
       return value is string && value.matches("^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$");
     }
@@ -270,7 +272,7 @@ service cloud.firestore {
     function validGiftCardChange(old, data) {
       return data.diff(old).affectedKeys().hasOnly(["status", "balanceCents", "uses", "expiresAt", "note", "updatedAt"])
         && validGiftCardCommon(data)
-        && data.balanceCents <= old.balanceCents // the balance only goes down
+        && (data.balanceCents <= old.balanceCents || data.uses != old.uses) // the balance only goes down, unless a line of `uses` was corrected
         && validIsoDay(data.expiresAt) && data.expiresAt >= old.expiresAt; // the end day only moves later
     }
 

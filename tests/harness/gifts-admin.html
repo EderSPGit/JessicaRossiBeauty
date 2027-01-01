@@ -30,7 +30,13 @@ const cards = [
   card("g3", "BBBB-3333", { purchaseDate: "2020-01-15", expiresAt: "2025-01-15", buyerClientId: "k2", buyerName: "Bia Beta Cliente", createdAt: new Date(2020, 0, 15) }),
   card("g4", "CCCC-4444", { status: "void", buyerClientId: "k3", buyerName: "Carol Gamma", createdAt: new Date(2026, 10, 20) }),
 ];
-const store = createMemoryGiftStore({ cards, clients, access, today: TODAY });
+const categories = [{ id: "c1", name: "Face", order: 1 }];
+const treatments = [
+  { id: "t-foot", title: "Foot spa", price: 35, duration: 30, categoryId: "c1", order: 1 },
+  { id: "t-wax", title: "Full face wax", price: "€40", duration: 40, categoryId: "c1", order: 2 },
+  { id: "t-tint", title: "Brow tint", price: "From €20", duration: 20, categoryId: "c1", order: 3 },
+];
+const store = createMemoryGiftStore({ cards, clients, access, treatments, categories, today: TODAY });
 const toast = (m) => { document.querySelector("#toast").replaceChildren(h("p", { class: "pointer-events-auto max-w-md rounded-2xl bg-plum-800 px-5 py-3 text-sm text-blush-50" }, m)); };
 const busy = async (button, label, task) => { const original = button.textContent; button.disabled = true; button.textContent = label; try { await task(); return true; } catch (error) { toast(error?.userFacing ? error.message : "Could not complete the action. Please try again."); return false; } finally { button.disabled = false; button.textContent = original; } };
 const gifts = initGiftsAdmin({ root: document.querySelector("#gc-root"), store, todayIso: () => TODAY, toast, busy, confirmDialog });
@@ -76,6 +82,14 @@ if (hash === "i18n") {
   await step("card: partly used", async () => { gifts.ctx.go("card", "g1"); });
   await step("card: use too much", async () => { typeInto($("#gc-use"), "99"); $("[data-use]").click(); await wait(150); });
   await step("card: use", async () => { typeInto($("#gc-use"), "10"); typeInto($("#gc-use-note"), "x"); $("[data-use]").click(); await wait(150); });
+  await step("card: add a treatment", async () => { clickText("Add a treatment"); const select = $('select[aria-label="Treatment"]'); select.value = "t-foot"; select.dispatchEvent(new Event("change")); clickText("Add a treatment"); });
+  await step("card: treatment without a price", async () => { const selects = [...document.querySelectorAll('select[aria-label="Treatment"]')]; selects[1].value = "t-tint"; selects[1].dispatchEvent(new Event("change")); $("[data-use]").click(); });
+  await step("card: treatments over what is left", async () => { const selects = [...document.querySelectorAll('select[aria-label="Treatment"]')]; selects[1].value = "t-wax"; selects[1].dispatchEvent(new Event("change")); });
+  await step("card: edit a line", async () => { [...document.querySelectorAll("[data-use-line] button")].find((b) => b.textContent.trim() === "Edit").click(); });
+  await step("card: edit line, too much", async () => { typeInto($("#gc-edit"), "999"); $("[data-use-editing] [data-use]").click(); await wait(150); });
+  await step("card: edit line, cancel", async () => { clickText("Cancel", $("[data-use-editing]")); });
+  await step("card: remove a line", async () => { [...document.querySelectorAll("[data-use-line] button")].find((b) => b.textContent.trim() === "Remove").click(); await wait(150); });
+  await step("card: remove dialog cancel", async () => { await closeDialog(); });
   await step("card: change end day", async () => { clickText("Change"); });
   await step("card: end day earlier", async () => { clickText("Save the new end day"); await wait(150); });
   await step("card: close end day", async () => { clickText("Cancel", $("#gc-root")); });
@@ -186,6 +200,38 @@ if (hash === "selftest") {
     await check("the new card (made above) is in the list", () => rowsText().some((t) => t.includes(made.code)));
     document.querySelector(`button[data-card="${made.id}"]`).click(); await wait(100);
     await check("an unused card has no payback", () => !$("[data-refund]") && !!$("[data-use]"));
+    // --- what it was spent on: treatments from the menu
+    const pick = (at, id) => { const select = [...document.querySelectorAll('#gc-root select[aria-label="Treatment"]')][at]; select.value = id; select.dispatchEvent(new Event("change")); };
+    await check("the form offers the menu, grouped, with the price", () => !!$("#gc-root select") === false && /Add a treatment/.test(text()));
+    clickText("Add a treatment"); await wait(40);
+    await check("a treatment can be chosen from the menu, with its price", () => { const s = $('#gc-root select[aria-label="Treatment"]'); return !!s && /Face/.test(s.innerHTML) && /Foot spa \(€35\)/.test(s.textContent) && /Brow tint/.test(s.textContent) && !/Brow tint \(€/.test(s.textContent); }, () => $('#gc-root select[aria-label="Treatment"]')?.outerHTML.slice(0, 600));
+    pick(0, "t-foot"); await wait(40);
+    await check("choosing it fills in its price and the amount used", () => $('#gc-root input[aria-label="Price in euros"]').value === "35" && $("#gc-use").value === "35");
+    clickText("Add a treatment"); await wait(40);
+    pick(1, "t-tint"); await wait(40);
+    typeInto($("#gc-use"), ""); $("[data-use]").click(); await wait(80);
+    await check("a treatment without a price is asked for its price (it varies on the menu)", () => /Write how much was used/.test(text()) || /Write the price of Brow tint/.test(text()), () => text().slice(0, 700));
+    pick(1, "t-wax"); await wait(40);
+    await check("the amount follows the treatments, with a hint under them", () => $("#gc-use").value === "75" && /Total €75\. €25 stays on the gift card\./.test($("[data-use-hint]").textContent), () => `${$("#gc-use").value} | ${$("[data-use-hint]").textContent}`);
+    $("[data-use]").click(); await wait(200);
+    await check("the use keeps the treatments with their names and prices, and the balance follows", () => { const c = store.data.cards.find((x) => x.id === made.id); return c.balanceCents === 2500 && c.uses.length === 1 && c.uses[0].cents === 7500 && JSON.stringify(c.uses[0].items) === JSON.stringify([{ title: "Foot spa", priceCents: 3500, treatmentId: "t-foot" }, { title: "Full face wax", priceCents: 4000, treatmentId: "t-wax" }]); }, () => JSON.stringify(store.data.cards.find((x) => x.id === made.id)));
+    await check("the list of what was used shows the treatments and the form is empty again", () => /Foot spa €35 · Full face wax €40/.test($("[data-use-line]").textContent) && $("#gc-use").value === "" && !$("#gc-root select[aria-label='Treatment']"));
+    // correcting: the amount (a discount), then too much, then cancel
+    [...document.querySelectorAll("[data-use-line] button")].find((b) => b.textContent.trim() === "Edit").click(); await wait(80);
+    await check("Edit opens the line with its treatments and amount filled in", () => !!$("[data-use-editing]") && $("#gc-edit").value === "75" && document.querySelectorAll("[data-use-editing] select").length === 2 && $("[data-use-editing] select").value === "t-foot", () => $("[data-use-editing]")?.textContent);
+    typeInto($("#gc-edit"), "999"); $("[data-use-editing] [data-use]").click(); await wait(150);
+    await check("more than the card holds is refused and nothing changes", () => /more than the gift card holds/.test($("#toast").textContent) && store.data.cards.find((x) => x.id === made.id).balanceCents === 2500, () => $("#toast").textContent);
+    typeInto($("#gc-edit"), "70"); $("[data-use-editing] [data-use]").click(); await wait(200);
+    await check("a corrected amount puts the difference back on the card, and the treatments stay", () => { const c = store.data.cards.find((x) => x.id === made.id); return c.balanceCents === 3000 && c.uses[0].cents === 7000 && c.uses[0].items.length === 2 && !$("[data-use-editing]") && /\(total €75\)/.test($("[data-use-line]").textContent); }, () => JSON.stringify(store.data.cards.find((x) => x.id === made.id)));
+    await check("the History says what changed", () => store.data.activity.some((a) => new RegExp(`${made.code}.*the use of €75 on 29/12/2026 was changed to €70 on 29/12/2026, €30 left`).test(a.text)), () => JSON.stringify(store.data.activity.slice(0, 2)));
+    // removing: the money goes back, the line is gone
+    [...document.querySelectorAll("[data-use-line] button")].find((b) => b.textContent.trim() === "Remove").click(); await wait(100);
+    await confirmDialogYes("Cancel"); await wait(60);
+    await check("cancelling the question removes nothing", () => store.data.cards.find((x) => x.id === made.id).uses.length === 1);
+    [...document.querySelectorAll("[data-use-line] button")].find((b) => b.textContent.trim() === "Remove").click(); await wait(100);
+    await confirmDialogYes("Remove the line"); await wait(200);
+    await check("removing a line gives all its money back to the card", () => { const c = store.data.cards.find((x) => x.id === made.id); return c.uses.length === 0 && c.balanceCents === 10000 && /Nothing used yet/.test(text()); }, () => JSON.stringify(store.data.cards.find((x) => x.id === made.id)));
+    await check("the History says it was removed", () => store.data.activity.some((a) => /the use of €70 on 29\/12\/2026 was removed, €100 left/.test(a.text)), () => JSON.stringify(store.data.activity.slice(0, 2)));
     clickText("Use all of it"); await wait(40);
     await check("'Use all of it' fills in the whole balance", () => $("#gc-use").value === "100");
     $("[data-use]").click(); await wait(150);

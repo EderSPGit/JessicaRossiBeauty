@@ -6,7 +6,9 @@
 // in cents in `balanceCents` and in the lines of `uses`:
 //
 //   { id, code: "7KQM-X9D4", amount: 60, purchaseDate: "2026-12-29", expiresAt: "2031-12-29", status: "active" | "used" | "void",
-//     balanceCents: 6000, uses: [{ kind: "use" | "refund", cents, date, note? }], buyerClientId, buyerName, paidWith, note? }
+//     balanceCents: 6000, uses: [{ kind: "use" | "refund", cents, date, note?, items?: [{ title, priceCents, treatmentId? }] }],
+//     buyerClientId, buyerName, paidWith, note? }
+//   `items` (a use only) are the treatments the money was spent on, as they were named and priced that day: the receiver sees them.
 //
 // "expired" is never stored: it is worked out from the day (cardStatus).
 
@@ -103,10 +105,42 @@ export function checkRedeem(card, cents, date, today) {
 }
 
 /** The new fields after `cents` were used: { balanceCents, uses, status }. */
-export function applyUse(card, { cents, date, note }) {
+export function applyUse(card, { cents, date, note, items }) {
   const balanceCents = card.balanceCents - cents;
-  return { balanceCents, status: balanceCents === 0 ? "used" : "active", uses: [...(card.uses ?? []), { kind: "use", cents, date, ...(note ? { note } : {}) }] };
+  return { balanceCents, status: balanceCents === 0 ? "used" : "active", uses: [...(card.uses ?? []), useLine({ cents, date, note, items })] };
 }
+
+/* ---------- what a use was spent on (shown to the receiver on her gift page) ---------- */
+
+export const MAX_USE_ITEMS = 8;
+export const MAX_USE_NOTE = 120;
+const MAX_ITEM_TITLE = 80;
+const MAX_ITEM_CENTS = 200000;
+
+/** The treatments of a use, cleaned: [{ title, priceCents, treatmentId? }]. A line that is not a treatment with a price is dropped. */
+export function cleanUseItems(items) {
+  if (!Array.isArray(items)) return [];
+  return items.map((item) => {
+    const title = String(item?.title ?? "").trim().slice(0, MAX_ITEM_TITLE);
+    const priceCents = item?.priceCents;
+    if (!title || !Number.isInteger(priceCents) || priceCents < 0 || priceCents > MAX_ITEM_CENTS) return null;
+    const treatmentId = typeof item.treatmentId === "string" && item.treatmentId && item.treatmentId.length <= 128 ? item.treatmentId : "";
+    return { title, priceCents, ...(treatmentId ? { treatmentId } : {}) };
+  }).filter(Boolean).slice(0, MAX_USE_ITEMS);
+}
+
+/** One line of `uses` for money that was used. The note and the treatments are left out when empty. */
+export function useLine({ cents, date, note, items }) {
+  const clean = cleanUseItems(items);
+  const text = String(note ?? "").trim().slice(0, MAX_USE_NOTE);
+  return { kind: "use", cents, date, ...(text ? { note: text } : {}), ...(clean.length ? { items: clean } : {}) };
+}
+
+/** The total price of the treatments of a use (what they cost, which can be more than the card paid). */
+export const itemsTotalCents = (items) => cleanUseItems(items).reduce((sum, item) => sum + item.priceCents, 0);
+
+/** What the card should hold: the euros paid, less every use and every payback. The balance is always this number. */
+export const ledgerBalance = (card) => card.amount * 100 - spentCents(card) - refundedCents(card);
 
 /** A partly used card with more than €1 left must be paid back if the holder asks (the law). Offered whenever something is left after a use. */
 export const canRefund = (card, today) => cardStatus(card, today) !== "void" && card.balanceCents > 0 && spentCents(card) > 0;
@@ -136,9 +170,51 @@ export function matchesCard(card, query) {
 /* ---------- what each action does to the stored card: the same code for the database and for the tests ---------- */
 // Each plan takes the card AS IT IS NOW (read again inside the transaction) and returns { problem } or { changes }.
 
-export function planRedeem(card, { cents, date, note }, today) {
+export function planRedeem(card, { cents, date, note, items }, today) {
   const problem = checkRedeem(card, cents, date, today);
-  return problem ? { problem } : { changes: applyUse(card, { cents, date, note }) };
+  return problem ? { problem } : { changes: applyUse(card, { cents, date, note, items }) };
+}
+
+/* ---------- correcting a line of what was used ---------- */
+// Jessica can change a line she wrote by mistake (the treatments, the amount, the day) or take it away. The balance is then worked out
+// again from the lines (ledgerBalance), so it can never drift. A card that was paid back is closed: its lines can no longer change.
+// `expected` is the line as she saw it: if somebody changed it meanwhile (another phone), nothing is saved and she is told.
+
+const sameLine = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+function checkLineEditable(card, index, expected) {
+  if (card.status === "void") return "This gift card has been cancelled. Make it active again to change what was used.";
+  const uses = card.uses ?? [];
+  if (uses.some((use) => use.kind === "refund")) return "The rest of this gift card was paid back, so what was used can no longer be changed.";
+  const line = uses[index];
+  if (!line || line.kind !== "use") return "This line no longer exists. Please look at the card again.";
+  if (expected && !sameLine(line, expected)) return "This line was changed in the meantime. Please look at the card again.";
+  return "";
+}
+
+/** The card with line `index` of `uses` replaced by `line` (or taken away when `line` is null): { balanceCents, status, uses }. */
+function withLines(card, uses) {
+  const balanceCents = ledgerBalance({ ...card, uses });
+  return { balanceCents, status: balanceCents === 0 ? "used" : "active", uses };
+}
+
+export function planEditUse(card, { index, expected, cents, date, note, items }, today) {
+  const stop = checkLineEditable(card, index, expected);
+  if (stop) return { problem: stop };
+  if (!Number.isInteger(cents) || cents <= 0) return { problem: "Write how much was used, for example 35 or 37,50." };
+  if (!isIso(date)) return { problem: "That date is not valid. Use dd/mm/yyyy." };
+  if (date > today) return { problem: "The date cannot be in the future." };
+  if (date < card.purchaseDate) return { problem: "That date is before the gift card was bought." };
+  if (date > card.expiresAt) return { problem: `The gift card ended on ${isoToDmy(card.expiresAt)}.` };
+  const uses = (card.uses ?? []).map((use, at) => (at === index ? useLine({ cents, date, note, items }) : use));
+  if (ledgerBalance({ ...card, uses }) < 0) return { problem: `That is more than the gift card holds. Only ${fmtEuro(card.balanceCents + card.uses[index].cents)} is available for this line.` };
+  return { changes: withLines(card, uses) };
+}
+
+export function planRemoveUse(card, { index, expected }) {
+  const stop = checkLineEditable(card, index, expected);
+  if (stop) return { problem: stop };
+  return { changes: withLines(card, (card.uses ?? []).filter((_, at) => at !== index)) };
 }
 
 export function planRefund(card, { date, note }, today) {

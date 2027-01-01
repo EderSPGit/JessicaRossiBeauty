@@ -193,6 +193,9 @@ export const EXACT_GIFT = {
   "Time, second choice": "Horário, segunda opção",
   "Write the day as dd/mm/yyyy.": "Escreva o dia como dd/mm/aaaa.",
   "That day has passed.": "Esse dia já passou.",
+  "What you have used": "O que você já usou",
+  "The rest of your gift card was paid back to you.": "O restante do seu vale-presente foi devolvido a você.",
+  "Used at the studio": "Usado no estúdio",
   "Please choose a day within the next year.": "Escolha um dia dentro do próximo ano.",
   "Jessica is on holiday on that day.": "A Jessica está de férias nesse dia.",
   "That is the same day as your first choice.": "É o mesmo dia da sua primeira opção.",
@@ -244,6 +247,12 @@ export const PATTERNS_GIFT = [
   [/^They can choose one treatment or several, up to (€[\d.,]+)\. They can change it, and nothing is locked in\. Jessica sees what they choose, the names and the amount, never your message\.$/, ([amount]) => `A pessoa pode escolher um tratamento ou vários, até ${amount}. Ela pode mudar, e nada fica travado. A Jessica vê o que ela escolher, os nomes e o valor, nunca a sua mensagem.`],
   [/^They get (.+?)\.(?: If it costs less than (€[\d.,]+), the rest stays on the card for their next visit\.)? Jessica sees this choice, the names and the amount, never your message\.$/, ([title, amount], tr) => `A pessoa recebe ${tr(title)}.${amount ? ` Se custar menos do que ${amount}, o que sobrar fica no cartão para a próxima visita.` : ""} A Jessica vê esta escolha, os nomes e o valor, nunca a sua mensagem.`],
   [/^(€[\d.,]+) · valid until (\d{2}\/\d{2}\/\d{4}) · (.+)$/, ([amount, until, status], tr) => `${amount} · válido até ${until} · ${tr(status)}`],
+  [/^(€[\d.,]+) used of (€[\d.,]+)$/, ([used, total]) => `${used} usados de ${total}`],
+  [/^(€[\d.,]+) left$/, ([left]) => `Restam ${left}`],
+  [/^(€[\d.,]+) used$/, ([used]) => `${used} usados`],
+  [/^(€[\d.,]+) paid back to you$/, ([amount]) => `${amount} devolvidos a você`],
+  [/^(\d+)% used$/, ([n]) => `${n}% usado`],
+  [/^Treatments total (€[\d.,]+)\. Your gift card paid (€[\d.,]+)\.$/, ([total, paid]) => `Os tratamentos somam ${total}. O seu vale-presente pagou ${paid}.`],
   [/^(€[\d.,]+) left to use$/, ([left]) => `${left} para usar`],
   [/^(.+) \((€[\d.,]+)\)$/, ([title, price], tr) => `${tr(title)} (${price})`], // a treatment in the "Gift:" list; its title comes from the menu dictionary
 ];

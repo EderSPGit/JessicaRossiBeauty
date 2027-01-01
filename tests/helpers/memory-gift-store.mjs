@@ -1,14 +1,14 @@
 // An in-memory copy of public/assets/js/admin/gifts-firestore.js with the same methods, for tests/harness/gifts-admin.html.
 // It applies the same plans (lib/gift-cards.js) as the real one. Data passed to it is invented.
-import { makeCode, expiryFor, planRedeem, planRefund, planExtend, planVoid, planReactivate, planNote } from "../../public/assets/js/lib/gift-cards.js";
+import { makeCode, expiryFor, planRedeem, planRefund, planEditUse, planRemoveUse, planExtend, planVoid, planReactivate, planNote } from "../../public/assets/js/lib/gift-cards.js";
 
 const userError = (message) => Object.assign(new Error(message), { userFacing: true });
 
-export function createMemoryGiftStore({ cards = [], clients = [], access = [], today = "2026-12-29" } = {}) {
-  const data = { cards: structuredClone(cards), clients: structuredClone(clients), access: structuredClone(access), activity: [], codes: new Set(cards.map((card) => card.code)) };
+export function createMemoryGiftStore({ cards = [], clients = [], access = [], treatments = [], categories = [], today = "2026-12-29" } = {}) {
+  const data = { cards: structuredClone(cards), clients: structuredClone(clients), access: structuredClone(access), treatments: structuredClone(treatments), categories: structuredClone(categories), activity: [], codes: new Set(cards.map((card) => card.code)) };
   const listeners = new Set();
   let counter = 0;
-  const emit = () => listeners.forEach((fn) => fn({ cards: [...data.cards], clients: [...data.clients], access: [...data.access], ready: { cards: true, clients: true, access: true } }));
+  const emit = () => listeners.forEach((fn) => fn({ cards: [...data.cards], clients: [...data.clients], access: [...data.access], treatments: [...data.treatments], categories: [...data.categories], ready: { cards: true, clients: true, access: true } }));
   const apply = (card, plan) => {
     const fresh = data.cards.find((entry) => entry.id === card.id);
     if (!fresh) throw userError("This gift card no longer exists.");
@@ -38,6 +38,8 @@ export function createMemoryGiftStore({ cards = [], clients = [], access = [], t
     },
     async redeem(card, args, day = today) { apply(card, (fresh) => planRedeem(fresh, args, day)); },
     async refund(card, args, day = today) { apply(card, (fresh) => planRefund(fresh, args, day)); },
+    async editUse(card, args, day = today) { apply(card, (fresh) => planEditUse(fresh, args, day)); },
+    async removeUse(card, args) { apply(card, (fresh) => planRemoveUse(fresh, args)); },
     async extend(card, expiresAt) { apply(card, (fresh) => planExtend(fresh, expiresAt)); },
     async cancel(card) { apply(card, (fresh) => planVoid(fresh)); },
     async reactivate(card) { apply(card, (fresh) => planReactivate(fresh)); },

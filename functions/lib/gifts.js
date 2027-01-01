@@ -90,12 +90,32 @@ const dublinDay = (date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe
 const isOwner = (card, viewer) => !card.receiverClientId || card.receiverClientId === viewer;
 const LOCKED = { status: "kept", locked: true };
 
+/**
+ * What was spent so far, for the receiver's page: the lines of `uses` (what Jessica wrote in the admin), newest last. Only the day, the
+ * amount, the treatments (name and price) and the short note; a payback is a line of its own. Anything odd is dropped, not shown.
+ */
+export function usageView(uses) {
+  if (!Array.isArray(uses)) return [];
+  return uses.slice(0, 60).map((use) => {
+    if (!use || !["use", "refund"].includes(use.kind) || !Number.isInteger(use.cents) || use.cents <= 0 || !validIso(use.date)) return null;
+    const note = typeof use.note === "string" ? use.note.replace(/[\u0000-\u001F\u007F]/g, " ").trim().slice(0, 120) : "";
+    const items = use.kind === "use" && Array.isArray(use.items)
+      ? use.items.slice(0, 8).map((item) => {
+        const title = typeof item?.title === "string" ? item.title.replace(/[\u0000-\u001F\u007F]/g, " ").trim().slice(0, 80) : "";
+        return title && Number.isInteger(item.priceCents) && item.priceCents >= 0 ? { title, priceCents: item.priceCents } : null;
+      }).filter(Boolean)
+      : [];
+    return { kind: use.kind, cents: use.cents, date: use.date, ...(note ? { note } : {}), ...(items.length ? { items } : {}) };
+  }).filter(Boolean);
+}
+
 /** What the receiver is shown. A cancelled card shows nothing but that it was cancelled: no names, no message. */
 const receiverView = (card, message, day) => {
   const status = giftStatus({ ...card }, day);
   if (status === "void") return { status };
   return {
     status, code: card.code, amount: card.amount, balanceCents: card.balanceCents, expiresAt: card.expiresAt, purchaseDate: card.purchaseDate,
+    uses: usageView(card.uses),
     toName: card.toName ?? "", fromName: card.fromName ?? "", shownDate: card.shownDate ?? card.purchaseDate,
     display: card.display ?? { kind: "amount" }, message: message ?? "",
     wish: wishItems(card.wish).length || wishWhen(card.wish).length ? { items: wishItems(card.wish), when: wishWhen(card.wish) } : null,

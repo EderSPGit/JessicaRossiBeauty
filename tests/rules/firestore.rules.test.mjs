@@ -307,6 +307,18 @@ test("gift cards: the end day can only move later; void and note work; strange v
   await assertSucceeds(updateDoc(ref, { status: "active" }));
 });
 
+test("gift cards: a line of what was used can be corrected, which puts money back; the balance still never goes up on its own", async () => {
+  await withGift();
+  const ref = doc(admin(), "giftCards", "g1");
+  const two = [{ kind: "use", cents: 3500, date: "2027-02-01", items: [{ title: "Foot spa", priceCents: 3500 }] }, { kind: "use", cents: 2500, date: "2027-03-01" }];
+  await assertSucceeds(updateDoc(ref, { balanceCents: 0, status: "used", uses: two, updatedAt: serverTimestamp() }));
+  await assertFails(updateDoc(ref, { balanceCents: 2500 })); // more money with the lines unchanged: refused
+  await assertSucceeds(updateDoc(ref, { balanceCents: 2500, status: "active", uses: [two[0]], updatedAt: serverTimestamp() })); // the second line was removed
+  await assertSucceeds(updateDoc(ref, { balanceCents: 3000, uses: [{ ...two[0], cents: 3000 }], updatedAt: serverTimestamp() })); // the first one was corrected
+  await assertFails(updateDoc(ref, { balanceCents: 7000, uses: [{ ...two[0], cents: 3000 }] })); // never more than the card is worth
+  await assertSucceeds(updateDoc(ref, { balanceCents: 6000, uses: [], updatedAt: serverTimestamp() })); // everything removed: back to the whole amount
+});
+
 test("gift cards: other fields that a later version adds survive the admin's updates (the rules only look at what changes)", async () => {
   await withGift({ toName: "Maria", openedAt: new Date() });
   await assertSucceeds(updateDoc(doc(admin(), "giftCards", "g1"), { balanceCents: 5000, uses: [{ kind: "use", cents: 1000, date: "2027-01-02" }] }));

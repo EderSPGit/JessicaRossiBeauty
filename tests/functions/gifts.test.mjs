@@ -3,7 +3,7 @@ import test, { beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { initializeApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
-import { createGiftHandlers, signToken, verifyToken, priceCents } from "../../functions/lib/gifts.js";
+import { createGiftHandlers, signToken, verifyToken, priceCents, usageView } from "../../functions/lib/gifts.js";
 
 initializeApp({ projectId: "demo-jrb" });
 const db = getFirestore();
@@ -130,7 +130,31 @@ test("a genuine link shows the receiver the card and the message, and nothing el
   assert.equal(seen.status, "active");
   assert.equal(seen.balanceCents, 10000);
   assert.equal(seen.opened, false);
-  for (const secret of ["buyerClientId", "token", "id", "uses", "linkVersion"]) assert.ok(!(secret in seen), `${secret} is not shown to the receiver`);
+  for (const secret of ["buyerClientId", "token", "id", "linkVersion"]) assert.ok(!(secret in seen), `${secret} is not shown to the receiver`);
+});
+
+test("the receiver sees what was used: the day, the amount, the treatments and a short note, and nothing odd", async () => {
+  await db.doc("giftCards/card0000000001").set(card({ balanceCents: 2500, uses: [
+    { kind: "use", cents: 3500, date: "2026-12-22", items: [{ title: "Foot spa", priceCents: 3500, treatmentId: "foot" }] },
+    { kind: "use", cents: 4000, date: "2026-12-24", note: "with Jessica", items: [{ title: "Full face wax", priceCents: 4000 }, { title: "", priceCents: 5 }, { title: "No price" }] },
+    { kind: "use", cents: 100, date: "not a day" },
+    { kind: "bonus", cents: 100, date: "2026-12-25" },
+    { kind: "refund", cents: 2500, date: "2026-12-26", note: "paid back" },
+  ] }));
+  const seen = await gifts.receive(link(), "ip1");
+  assert.deepEqual(seen.uses, [
+    { kind: "use", cents: 3500, date: "2026-12-22", items: [{ title: "Foot spa", priceCents: 3500 }] },
+    { kind: "use", cents: 4000, date: "2026-12-24", note: "with Jessica", items: [{ title: "Full face wax", priceCents: 4000 }] },
+    { kind: "refund", cents: 2500, date: "2026-12-26", note: "paid back" },
+  ], "the treatment id is not sent; a line that is not a real use or payback is left out");
+  assert.deepEqual((await gifts.receive(link("card0000000002"), "ip1")).uses, [], "a card never used has no lines");
+});
+
+test("usageView never throws on rubbish and keeps at most 60 lines", () => {
+  assert.deepEqual(usageView(undefined), []);
+  assert.deepEqual(usageView("x"), []);
+  assert.deepEqual(usageView([null, 3, {}]), []);
+  assert.equal(usageView(Array.from({ length: 80 }, () => ({ kind: "use", cents: 100, date: "2026-12-22" }))).length, 60);
 });
 
 test("a wrong, tampered, replaced or unknown link all get the same answer", async () => {

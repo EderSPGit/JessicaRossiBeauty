@@ -377,6 +377,20 @@ try {
   check("a cancelled card says so and shows nothing else", /was cancelled|foi cancelado/.test(await rootText()) && !/Maria|Ana/.test(await rootText()));
   await db.doc("giftCards/gxone000001").update({ status: "active" });
 
+  // 4c2. What was already used shows on the gift page: the day, the treatments with their prices, the amount, and what is left
+  await db.doc("giftCards/gxone000001").update({ balanceCents: 2500, uses: [
+    { kind: "use", cents: 3500, date: "2026-12-22", items: [{ title: "Foot spa", priceCents: 3500, treatmentId: "foot" }] },
+    { kind: "use", cents: 4000, date: "2026-12-24", note: "Thank you!", items: [{ title: "Full face wax", priceCents: 4000 }] },
+  ] });
+  await go(newLink); await answered();
+  const usedText = await rootText();
+  check("a card that was used shows what you have used, the total and what is left", /What you have used|O que você já usou/.test(usedText) && /€75 used of €100|€75 usados de €100/.test(usedText) && /€25 left|Restam €25/.test(usedText), () => usedText);
+  check("each use is listed with its day, treatments and price, the newest first", await run(`(() => { const lines = [...document.querySelectorAll("[data-history-line]")].map((li) => li.textContent); return lines.length === 2 && /24\\/12\\/2026/.test(lines[0]) && /Full face wax/.test(lines[0]) && /€40/.test(lines[0]) && /Thank you!/.test(lines[0]) && /22\\/12\\/2026/.test(lines[1]) && /Foot spa/.test(lines[1]) && /€35/.test(lines[1]); })()`));
+  await shot("receiver-history");
+  await db.doc("giftCards/gxone000001").update({ balanceCents: 10000, uses: [] });
+  await go(newLink); await answered();
+  check("a card never used has no history section", (await run(`document.querySelectorAll("[data-gift-history]").length`)) === 0);
+
   // 4d. Cards that are over go in their own tab; the newest card she can use comes first
   await db.doc("giftCards/gxtwo000002").set({ code: "WXYZ-1111", buyerClientId: "c1", amount: 50, balanceCents: 5000, status: "void", purchaseDate: "2026-12-21", expiresAt: "2031-12-21", uses: [], paidWith: "studio" });
   await db.doc("giftCards/gxthree00003").set({ code: "MNOP-2222", buyerClientId: "c1", amount: 60, balanceCents: 6000, status: "active", purchaseDate: "2026-12-28", expiresAt: "2031-12-28", uses: [], paidWith: "studio" });

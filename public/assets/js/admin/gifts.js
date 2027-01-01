@@ -10,14 +10,15 @@
 import { h } from "../utils.js";
 import { createInfoTip } from "../components/info-tip.js";
 import { createDateField } from "../components/date-field.js";
+import { createUseForm } from "./gift-use-form.js";
 import { searchWords, matchesWords } from "../lib/search.js";
 import { formatPhone, whatsappChatLink } from "../lib/loyalty-clients.js";
-import { wishItems, summarize, itemLine, totalLine, coverLine } from "../lib/gift-basket.js";
+import { wishItems, summarize, itemLine, totalLine, coverLine, basketOptions } from "../lib/gift-basket.js";
 import { wishWhen, whenText } from "../lib/gift-when.js";
 import { planNewPerson, prefillFromSearch } from "../lib/gift-buyer.js";
 import {
-  MIN_AMOUNT, PAID_WITH, EXPIRY_YEARS, REFUND_THRESHOLD_CENTS, cardStatus, spentCents, refundedCents, checkNewCard, expiryFor, euroToCents, fmtEuro, matchesCard,
-  canRefund, mustRefund, validCode, formatCode,
+  MIN_AMOUNT, PAID_WITH, EXPIRY_YEARS, REFUND_THRESHOLD_CENTS, cardStatus, spentCents, refundedCents, checkNewCard, expiryFor, fmtEuro, matchesCard,
+  canRefund, mustRefund, validCode, formatCode, itemsTotalCents,
 } from "../lib/gift-cards.js";
 import { fmtDate, chip, panel, heading, note, errorBox, showError, smallButton } from "./loyalty-ui.js";
 
@@ -53,6 +54,18 @@ function withLog(store) {
       await store.redeem(card, args, today);
       await log(text);
     },
+    async editUse(card, args, today) {
+      const before = card.uses?.[args.index];
+      const text = `Gift card ${who(card)}: the use of ${fmtEuro(before?.cents ?? 0)} on ${fmtDate(before?.date)} was changed to ${fmtEuro(args.cents)} on ${fmtDate(args.date)}, ${fmtEuro(card.balanceCents + (before?.cents ?? 0) - args.cents)} left.`;
+      await store.editUse(card, args, today);
+      await log(text);
+    },
+    async removeUse(card, args) {
+      const before = card.uses?.[args.index];
+      const text = `Gift card ${who(card)}: the use of ${fmtEuro(before?.cents ?? 0)} on ${fmtDate(before?.date)} was removed, ${fmtEuro(card.balanceCents + (before?.cents ?? 0))} left.`;
+      await store.removeUse(card, args);
+      await log(text);
+    },
     async refund(card, args, today) {
       const text = `Gift card ${who(card)}: the balance of ${fmtEuro(card.balanceCents)} was paid back on ${fmtDate(args.date)}.`;
       await store.refund(card, args, today);
@@ -69,7 +82,7 @@ function withLog(store) {
 }
 
 export function initGiftsAdmin({ root, store, todayIso, toast, busy, confirmDialog }) {
-  const state = { cards: [], clients: [], access: [], ready: false, cardById: new Map(), clientById: new Map(), accessById: new Map() };
+  const state = { cards: [], clients: [], access: [], treatments: [], categories: [], ready: false, cardById: new Map(), clientById: new Map(), accessById: new Map() };
   let stop = null;
   let current = null; // { name, arg, view }
   const listMemory = { query: "", filter: "active" }; // kept while she looks at a card and comes back
@@ -91,6 +104,8 @@ export function initGiftsAdmin({ root, store, todayIso, toast, busy, confirmDial
     state.cards = data.cards;
     state.clients = data.clients;
     state.access = data.access ?? [];
+    state.treatments = data.treatments ?? [];
+    state.categories = data.categories ?? [];
     state.ready = Object.values(data.ready ?? {}).every(Boolean);
     state.cardById = new Map(state.cards.map((card) => [card.id, card]));
     state.clientById = new Map(state.clients.map((client) => [client.id, client]));
@@ -116,7 +131,7 @@ export function initGiftsAdmin({ root, store, todayIso, toast, busy, confirmDial
       stop = null;
       current = null;
       listMemory.query = ""; listMemory.filter = "active";
-      Object.assign(state, { cards: [], clients: [], access: [], ready: false, cardById: new Map(), clientById: new Map(), accessById: new Map() });
+      Object.assign(state, { cards: [], clients: [], access: [], treatments: [], categories: [], ready: false, cardById: new Map(), clientById: new Map(), accessById: new Map() });
       body.replaceChildren();
     },
   };
@@ -329,6 +344,7 @@ function createCardView(ctx, cardId, { fresh = false } = {}) {
   let showFresh = fresh;
   let editingEnd = false;
   let editingNote = false;
+  let editing = null; // { index, line, form }: the line of "What was used" she is correcting
 
   const head = h("div", {});
   const balance = h("div", {});
@@ -337,32 +353,18 @@ function createCardView(ctx, cardId, { fresh = false } = {}) {
   const actions = h("div", {});
 
   /* --- use some of it (built once, shown while the card can be used) --- */
-  const useAmount = h("input", { class: "field !w-32", id: "gc-use", inputmode: "decimal", autocomplete: "off", maxlength: "8", placeholder: "35", "aria-label": "How much was used, in euros" });
-  const useDate = createDateField({ label: "Date used", value: ctx.todayIso(), max: ctx.todayIso() });
-  const useNote = h("input", { class: "field", id: "gc-use-note", maxlength: "120", autocomplete: "off", placeholder: "Optional, for example Eyebrow design" });
-  const useError = errorBox();
-  const useButton = h("button", { type: "button", class: "btn btn-primary w-full sm:w-auto", "data-use": "" }, "Use this amount");
-  const useAll = smallButton("Use all of it", () => { const c = card(); useAmount.value = String(c.balanceCents / 100).replace(".", ","); }, { tone: "good" });
-  const useForm = h("div", {},
-    h("h3", { class: "font-display text-xl font-semibold text-plum-900" }, "Use the gift card"),
-    h("p", { class: "mt-1 text-sm text-plum-700" }, "At the appointment: write how much of the gift card was used. The rest stays on the card for next time."),
-    h("div", { class: "mt-3 flex flex-wrap items-end gap-3" },
-      h("div", {}, h("label", { class: "label", for: "gc-use" }, "Amount used (€)"), useAmount),
-      h("div", {}, h("p", { class: "label" }, "Date"), useDate),
-      useAll),
-    h("div", { class: "mt-3" }, h("label", { class: "label", for: "gc-use-note" }, "Note"), useNote),
-    useError, h("div", { class: "mt-4" }, useButton));
-
-  useButton.addEventListener("click", async () => {
-    const c = card();
-    const cents = euroToCents(useAmount.value);
-    const args = { cents, date: useDate.getValue(), note: useNote.value.trim() };
-    const problem = !cents ? "Write how much was used, for example 35 or 37,50." : "";
-    if (problem) return showError(useError, problem);
-    showError(useError, "");
-    const left = c.balanceCents - cents;
-    const ok = await ctx.busy(useButton, "Saving…", () => ctx.store.redeem(c, args, ctx.todayIso()));
-    if (ok) { useAmount.value = ""; useNote.value = ""; ctx.toast(`${fmtEuro(cents)} used. ${fmtEuro(left)} left.`); showFresh = false; }
+  // What was done (treatments from the menu), how much of the card it was, the day and a note. The client sees the line on her gift page.
+  const useForm = createUseForm({
+    idBase: "gc-use", title: "Use the gift card", todayIso: ctx.todayIso, saveLabel: "Use this amount",
+    intro: "At the appointment: choose what was done, or only write how much was used. The rest stays on the card for next time. The client sees this on her gift page.",
+    available: () => card().balanceCents,
+    async submit(args, button) {
+      const c = card();
+      const left = c.balanceCents - args.cents;
+      const ok = await ctx.busy(button, "Saving…", () => ctx.store.redeem(c, args, ctx.todayIso()));
+      if (ok) { ctx.toast(`${fmtEuro(args.cents)} used. ${fmtEuro(left)} left.`); showFresh = false; }
+      return ok;
+    },
   });
 
   /* --- pay back the balance --- */
@@ -462,14 +464,68 @@ function createCardView(ctx, cardId, { fresh = false } = {}) {
       smallButton("Cancel", () => { editingNote = false; update(); })));
   }
 
+  // The treatments of a line, or its note, or nothing: "Foot spa €35 · Full face wax €40".
+  function lineWhat(use) {
+    const items = use.items ?? [];
+    if (!items.length) return use.note ? h("span", { class: "text-plum-700", "data-no-translate": "" }, ` · ${use.note}`) : null;
+    const total = itemsTotalCents(items);
+    return h("span", { class: "block text-plum-800", "data-no-translate": "" },
+      items.map((item) => `${item.title} ${fmtEuro(item.priceCents)}`).join(" · "),
+      total !== use.cents ? ` (total ${fmtEuro(total)})` : "",
+      use.note ? ` · ${use.note}` : "");
+  }
+
+  // A line of "use" can be changed or taken away while the card is not cancelled and nothing was paid back.
+  const canChangeLines = (c) => c.status !== "void" && !(c.uses ?? []).some((use) => use.kind === "refund");
+
+  function startEditing(c, index) {
+    const line = c.uses[index];
+    const form = createUseForm({
+      idBase: "gc-edit", title: "Change this line", saveLabel: "Save the change", todayIso: ctx.todayIso, initial: line,
+      intro: "Change what was done, the amount or the day. The balance of the gift card is worked out again.",
+      available: () => (card()?.balanceCents ?? 0) + line.cents,
+      async submit(args, button) {
+        const ok = await ctx.busy(button, "Saving…", () => ctx.store.editUse(card(), { index, expected: line, ...args }, ctx.todayIso()));
+        if (ok) { editing = null; ctx.toast("The line was changed."); update(); }
+        return ok;
+      },
+      cancel: () => { editing = null; update(); },
+    });
+    editing = { index, line, form };
+    update();
+    form.focus();
+  }
+
+  async function removeLine(c, index, button) {
+    const line = c.uses[index];
+    const sure = await ctx.confirmDialog({
+      title: "Remove this line?",
+      message: `${fmtDate(line.date)}: ${fmtEuro(line.cents)} used. The money goes back on the gift card, so ${fmtEuro(c.balanceCents + line.cents)} will be left. The client will no longer see this line on her gift page.`,
+      confirmLabel: "Remove the line", danger: true,
+    });
+    if (!sure) return;
+    const ok = await ctx.busy(button, "Saving…", () => ctx.store.removeUse(card(), { index, expected: line }));
+    if (ok) ctx.toast("The line was removed.");
+  }
+
   function renderUses(c) {
-    const rows = [...(c.uses ?? [])].reverse();
+    const changeable = canChangeLines(c);
+    if (editing && (!changeable || JSON.stringify(c.uses?.[editing.index]) !== JSON.stringify(editing.line))) editing = null; // it was changed elsewhere
+    editing?.form.setMenu(basketOptions(state.treatments, ctx.todayIso()), state.categories);
+    const rows = (c.uses ?? []).map((use, index) => ({ use, index })).reverse();
     usesBox.replaceChildren(...[
       h("h3", { class: "font-display text-xl font-semibold text-plum-900" }, "What was used"),
       rows.length
-        ? h("ul", { class: "mt-2 divide-y divide-blush-200 overflow-hidden rounded-2xl border border-blush-300 text-sm" }, rows.map((use) => h("li", { class: "flex flex-wrap items-center justify-between gap-2 bg-white px-4 py-2.5" },
-          h("span", {}, h("span", { class: "font-medium text-plum-900" }, fmtDate(use.date)), use.note ? h("span", { class: "text-plum-700", "data-no-translate": "" }, ` · ${use.note}`) : null),
-          h("span", { class: "font-medium text-plum-900" }, use.kind === "refund" ? `${fmtEuro(use.cents)} paid back` : `${fmtEuro(use.cents)} used`))))
+        ? h("ul", { class: "mt-2 divide-y divide-blush-200 overflow-hidden rounded-2xl border border-blush-300 text-sm" }, rows.map(({ use, index }) => editing?.index === index
+          ? h("li", { class: "bg-blush-50 px-4 py-3", "data-use-editing": "" }, editing.form.el)
+          : h("li", { class: "flex flex-wrap items-center justify-between gap-2 bg-white px-4 py-2.5", "data-use-line": "" },
+            h("span", { class: "min-w-0" }, h("span", { class: "font-medium text-plum-900" }, fmtDate(use.date)), lineWhat(use)),
+            h("span", { class: "flex flex-wrap items-center gap-2" },
+              h("span", { class: "font-medium text-plum-900" }, use.kind === "refund" ? `${fmtEuro(use.cents)} paid back` : `${fmtEuro(use.cents)} used`),
+              use.kind === "use" && changeable ? [
+                smallButton("Edit", () => startEditing(card(), index), { type: "button" }),
+                smallButton("Remove", (event) => removeLine(card(), index, event.currentTarget), { danger: true }),
+              ] : null))))
         : h("p", { class: "mt-2 text-sm text-plum-700" }, "Nothing used yet."),
       spentCents(c) || refundedCents(c) ? h("p", { class: "mt-2 text-sm text-plum-700" }, `${fmtEuro(spentCents(c))} used${refundedCents(c) ? `, ${fmtEuro(refundedCents(c))} paid back` : ""}.`) : null,
     ].filter(Boolean));
@@ -479,7 +535,7 @@ function createCardView(ctx, cardId, { fresh = false } = {}) {
     const today = ctx.todayIso();
     const status = cardStatus(c, today);
     const parts = [];
-    if (status === "active") parts.push(h("div", { class: "mt-6 rounded-2xl border border-blush-300 bg-blush-50 p-4 sm:p-5" }, useForm));
+    if (status === "active") parts.push(h("div", { class: "mt-6 rounded-2xl border border-blush-300 bg-blush-50 p-4 sm:p-5" }, useForm.el));
     if (canRefund(c, today)) {
       refundBox.replaceChildren(
         h("p", { class: "text-sm text-plum-800" }, mustRefund(c)
@@ -515,6 +571,7 @@ function createCardView(ctx, cardId, { fresh = false } = {}) {
   function update() {
     const c = card();
     if (!c) return;
+    useForm.setMenu(basketOptions(state.treatments, ctx.todayIso()), state.categories);
     renderHead(c);
     renderBalance(c);
     renderFacts(c);

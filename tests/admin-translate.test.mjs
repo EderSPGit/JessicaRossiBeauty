@@ -35,3 +35,15 @@ test("no Portuguese text is left half in English by mistake: no leftover alterna
   assert.ok(hasTranslation("Loyalty"));
   assert.ok(!hasTranslation("A sentence that does not exist anywhere"));
 });
+
+test("gift cards: what a use was spent on, the hint under it, and correcting a line have Portuguese", () => {
+  assert.equal(translate("What was done", "pt"), "O que foi feito");
+  assert.equal(translate("Total €75. The gift card has €25, so the client pays €50 at the studio.", "pt"), "Total €75. O vale-presente tem €25, então a cliente paga €50 no estúdio.");
+  assert.equal(translate("Total €30. €20 stays on the gift card.", "pt"), "Total €30. Ficam €20 no vale-presente.");
+  assert.equal(translate("Write the price of Foot spa, for example 35 or 37,50.", "pt"), "Escreva o preço de Foot spa, por exemplo 35 ou 37,50.");
+  assert.match(translate("That is more than the gift card holds. Only €60 is available for this line.", "pt"), /^Isso é mais do que o vale-presente tem\. Só €60 estão disponíveis/);
+  assert.match(translate("05/01/2027: €35 used. The money goes back on the gift card, so €60 will be left. The client will no longer see this line on her gift page.", "pt"), /^05\/01\/2027: €35 usados\. O dinheiro volta/);
+  assert.match(translate("Gift card 7KQM-X9D4 (Ana Alpha): the use of €35 on 05/01/2027 was changed to €30 on 04/01/2027, €30 left.", "pt"), /^Vale-presente 7KQM-X9D4 \(Ana Alpha\): o uso de €35 em 05\/01\/2027 foi mudado para €30 em 04\/01\/2027, restam €30\.$/);
+  assert.match(translate("Gift card 7KQM-X9D4 (Ana Alpha): the use of €35 on 05/01/2027 was removed, €60 left.", "pt"), /foi removido, restam €60\.$/);
+  for (const text of ["Change this line", "Save the change", "Remove this line?", "Remove the line", "Choose a treatment", "This line was changed in the meantime. Please look at the card again."]) assert.ok(hasTranslation(text), text);
+});

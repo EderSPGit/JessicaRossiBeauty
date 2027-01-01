@@ -13,7 +13,7 @@ const db = getFirestore();
 const auth = getAuth();
 const KEY = "a-test-key-only";
 const TODAY = "2026-12-30";
-const gifts = createGiftHandlers({ db, getKey: () => KEY, today: () => TODAY });
+const gifts = createGiftHandlers({ db, getKey: () => KEY, today: () => TODAY, now: () => new Date(`${TODAY}T12:00:00Z`) }); // the clock is fixed too, or "opened on" follows the real day
 const make = (over = {}) => createAccountHandlers({ db, auth, gifts, remove: () => FieldValue.delete(), today: () => TODAY, ...over });
 const accounts = make();
 const hidden = (digits) => `${digits}@clients.jessicarossibeauty.com`;

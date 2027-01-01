@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   makeCode, codeKey, formatCode, validCode, CODE_ALPHABET, addYears, expiryFor, euroToCents, fmtEuro, checkNewCard, cardStatus,
   checkRedeem, applyUse, applyRefund, canRefund, mustRefund, checkExtend, matchesCard, spentCents,
+  planRedeem, planEditUse, planRemoveUse, ledgerBalance, cleanUseItems, useLine, itemsTotalCents,
 } from "../public/assets/js/lib/gift-cards.js";
 
 const card = (extra = {}) => ({ code: "7KQM-X9D4", amount: 60, purchaseDate: "2026-12-29", expiresAt: "2031-12-29", status: "active", balanceCents: 6000, uses: [], buyerName: "Ana Alpha", ...extra });
@@ -126,4 +127,90 @@ test("search finds a card by part of the code, the buyer's name or the note", ()
   assert.ok(matchesCard(c, "ana sister"));
   assert.ok(!matchesCard(c, "ana zzz"));
   assert.ok(!matchesCard(c, "q"));
+});
+
+/* ---------- what a use was spent on, and correcting a line ---------- */
+
+const TODAY = "2027-01-10";
+const FOOT = { title: "Foot spa", priceCents: 3500, treatmentId: "foot" };
+const WAX = { title: "Full face wax", priceCents: 4000, treatmentId: "wax" };
+
+test("a use keeps the treatments with the name and price of that day, and cleans rubbish out", () => {
+  const plan = planRedeem(card({ amount: 100, balanceCents: 10000 }), { cents: 7500, date: "2027-01-09", note: "  by card  ", items: [FOOT, WAX, { title: "", priceCents: 100 }, { title: "No price" }, { title: "Negative", priceCents: -5 }] }, TODAY);
+  assert.deepEqual(plan.changes.uses, [{ kind: "use", cents: 7500, date: "2027-01-09", note: "by card", items: [FOOT, WAX] }]);
+  assert.equal(plan.changes.balanceCents, 2500);
+  assert.equal(itemsTotalCents([FOOT, WAX]), 7500);
+  assert.deepEqual(useLine({ cents: 100, date: "2027-01-09" }), { kind: "use", cents: 100, date: "2027-01-09" }, "no note and no treatments: nothing extra is stored");
+  assert.equal(cleanUseItems(Array.from({ length: 12 }, () => FOOT)).length, 8, "at most 8 treatments in one use");
+  assert.equal(cleanUseItems("rubbish").length, 0);
+});
+
+test("the treatments of a use can cost more than the card paid (the client paid the rest at the studio)", () => {
+  const plan = planRedeem(card({ amount: 100, balanceCents: 2500 }), { cents: 2500, date: "2027-01-09", items: [FOOT, WAX] }, TODAY);
+  assert.equal(plan.changes.balanceCents, 0);
+  assert.equal(plan.changes.status, "used");
+  assert.equal(itemsTotalCents(plan.changes.uses[0].items), 7500);
+});
+
+const used = () => card({ amount: 100, balanceCents: 2500, uses: [
+  { kind: "use", cents: 3500, date: "2027-01-05", items: [FOOT] },
+  { kind: "use", cents: 4000, date: "2027-01-08", items: [WAX] },
+] });
+
+test("the balance is always the euros paid less the lines", () => {
+  assert.equal(ledgerBalance(used()), 2500);
+  assert.equal(ledgerBalance(card({ uses: [] })), 6000);
+  assert.equal(ledgerBalance(card({ amount: 100, uses: [{ kind: "use", cents: 3500, date: "2027-01-05" }, { kind: "refund", cents: 6500, date: "2027-01-06" }] })), 0);
+});
+
+test("correcting a line: another treatment and amount, and the balance follows", () => {
+  const c = used();
+  const plan = planEditUse(c, { index: 0, expected: c.uses[0], cents: 3000, date: "2027-01-04", note: "", items: [{ title: "Foot spa", priceCents: 3000 }] }, TODAY);
+  assert.equal(plan.problem, undefined);
+  assert.equal(plan.changes.balanceCents, 3000, "2500 + 3500 - 3000");
+  assert.equal(plan.changes.status, "active");
+  assert.deepEqual(plan.changes.uses[0], { kind: "use", cents: 3000, date: "2027-01-04", items: [{ title: "Foot spa", priceCents: 3000 }] });
+  assert.deepEqual(plan.changes.uses[1], c.uses[1], "the other lines stay as they were");
+  assert.equal(c.uses[0].cents, 3500, "the stored card itself was not touched");
+});
+
+test("correcting a line cannot make the card hold less than nothing, nor use a bad day", () => {
+  const c = used();
+  const edit = (over) => planEditUse(c, { index: 0, expected: c.uses[0], cents: 3500, date: "2027-01-05", items: [FOOT], ...over }, TODAY);
+  assert.equal(edit({ cents: 6000 }).problem, undefined, "6000 + 4000 = 10000 is exactly the card");
+  assert.match(edit({ cents: 6001 }).problem, /more than the gift card holds\. Only €60 is available/);
+  assert.match(edit({ cents: 0 }).problem, /how much was used/);
+  assert.match(edit({ date: "2027-01-11" }).problem, /future/);
+  assert.match(edit({ date: "2026-12-01" }).problem, /before the gift card was bought/);
+  assert.match(edit({ date: "2027-13-40" }).problem, /not valid/);
+});
+
+test("a card used up by a correction becomes used, and a used card with a smaller line is active again", () => {
+  const c = used();
+  assert.equal(planEditUse(c, { index: 0, expected: c.uses[0], cents: 6000, date: "2027-01-05", items: [] }, TODAY).changes.status, "used");
+  const full = card({ amount: 100, balanceCents: 0, status: "used", uses: [{ kind: "use", cents: 10000, date: "2027-01-05", items: [FOOT] }] });
+  const back = planEditUse(full, { index: 0, expected: full.uses[0], cents: 7500, date: "2027-01-05", items: [FOOT, WAX] }, TODAY);
+  assert.equal(back.changes.balanceCents, 2500);
+  assert.equal(back.changes.status, "active");
+});
+
+test("removing a line gives its money back to the card", () => {
+  const c = used();
+  const plan = planRemoveUse(c, { index: 1, expected: c.uses[1] });
+  assert.equal(plan.changes.balanceCents, 6500);
+  assert.deepEqual(plan.changes.uses, [c.uses[0]]);
+  const all = planRemoveUse({ ...c, uses: [c.uses[0]], balanceCents: 6500 }, { index: 0 });
+  assert.equal(all.changes.balanceCents, 10000);
+  assert.deepEqual(all.changes.uses, []);
+});
+
+test("a line cannot be changed on a cancelled card, after a payback, if it moved meanwhile, or if it is not a use", () => {
+  const c = used();
+  assert.match(planEditUse({ ...c, status: "void" }, { index: 0, cents: 100, date: "2027-01-05" }, TODAY).problem, /cancelled/);
+  assert.match(planRemoveUse({ ...c, status: "void" }, { index: 0 }).problem, /cancelled/);
+  const paidBack = { ...c, balanceCents: 0, status: "used", uses: [...c.uses, { kind: "refund", cents: 2500, date: "2027-01-09" }] };
+  assert.match(planRemoveUse(paidBack, { index: 0 }).problem, /paid back/);
+  assert.match(planEditUse(paidBack, { index: 0, cents: 100, date: "2027-01-05" }, TODAY).problem, /paid back/);
+  assert.match(planRemoveUse(c, { index: 0, expected: { ...c.uses[0], cents: 1 } }).problem, /changed in the meantime/);
+  assert.match(planRemoveUse(c, { index: 7 }).problem, /no longer exists/);
 });
