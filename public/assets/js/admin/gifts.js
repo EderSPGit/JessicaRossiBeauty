@@ -305,7 +305,7 @@ function createNewView(ctx) {
         h("div", { class: "flex flex-wrap items-start justify-between gap-2" },
           h("div", {}, h("p", { class: "font-medium text-plum-900", "data-no-translate": "" }, buyer.name), h("p", { class: "text-sm text-plum-700", "data-no-translate": "" }, buyer.phones?.[0] ? formatPhone(buyer.phones[0]) : "")),
           smallButton("Change", () => { buyer = null; query = ""; search.value = ""; renderBuyer(); refresh(); })),
-        access?.state === "active" ? null : h("p", { class: "mt-2 text-sm text-plum-700" }, "They do not have My card on the website yet. They need it to open the gift card, write the message and send the link. After you make the gift card, give them access from their client page (Loyalty tab, Clients): a one-time code that you send on WhatsApp."),
+        access?.state === "active" ? null : h("p", { class: "mt-2 text-sm text-plum-700" }, "They do not have My card on the website yet. They need it to open the gift card, write the message and send the link. After you make the gift card, give them access from their client page (Clients tab, Client list): a one-time code that you send on WhatsApp."),
       ].filter(Boolean));
       results.hidden = true;
       return;
@@ -427,7 +427,7 @@ function createCardView(ctx, cardId, { fresh = false } = {}) {
           const button = event.currentTarget;
           try { await navigator.clipboard.writeText(formatCode(c.code)); const before = button.textContent; button.textContent = "Copied"; setTimeout(() => { button.textContent = before; }, 1500); } catch { ctx.toast("Could not copy. Select the code and copy it.", "error"); }
         }))),
-      showFresh ? h("p", { class: "mt-4 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-900", role: "status" }, `Gift card made. Tell ${c.buyerName.split(" ")[0]} that it is waiting in My card on the website.${state.accessById.get(c.buyerClientId)?.state === "active" ? "" : " They do not have My card yet: give them access first, from their client page (Loyalty tab, Clients), by sending the one-time code on WhatsApp."} The code above is what you look for at the appointment.`) : null,
+      showFresh ? h("p", { class: "mt-4 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-900", role: "status" }, `Gift card made. Tell ${c.buyerName.split(" ")[0]} that it is waiting in My card on the website.${state.accessById.get(c.buyerClientId)?.state === "active" ? "" : " They do not have My card yet: give them access first, from their client page (Clients tab, Client list), by sending the one-time code on WhatsApp."} The code above is what you look for at the appointment.`) : null,
     ].filter(Boolean));
   }
 

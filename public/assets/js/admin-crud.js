@@ -212,7 +212,7 @@ function boot() {
     $("#user-email").textContent = user.email || "";
     show("app");
     listen();
-    selectTab(tabs[0]); // Loyalty is the first tab and the one Jessica uses most: it opens by itself (and starts loading its data)
+    selectTab(tabs[0]); // Clients is the first tab and the one Jessica uses most: it opens by itself (and starts loading its data)
   });
 
   const AUTH_MESSAGES = {
@@ -283,7 +283,7 @@ function boot() {
   const bookingSettings = initBookingSettings({ db, defaultUrl: SITE.freshaUrl, toast, busy });
   const vacationSettings = initVacationSettings({ db, today: () => clinicToday(CLINIC.timeZone), toast, busy });
 
-  // Loyalty tab: its data is only loaded when the tab is first opened (see selectTab), and dropped on sign-out (see stopListening).
+  // Clients tab (stamps, client list, gift cards, Fresha): its data is only loaded when the tab is first opened (see selectTab), and dropped on sign-out (see stopListening).
   const pad2 = (n) => String(n).padStart(2, "0");
   const loyalty = initLoyaltyAdmin({
     root: $("#ly-root"),
@@ -291,9 +291,11 @@ function boot() {
     todayIso: () => { const t = clinicToday(CLINIC.timeZone); return `${t.y}-${pad2(t.m)}-${pad2(t.d)}`; },
     toast, busy, confirmDialog,
     ownPhones: [normalizePhone(SITE.whatsappNumber)?.e164].filter(Boolean),
+    // screens of other files that live in the row under the Clients tab: Gift cards starts loading its data when it is first opened
+    panels: [{ name: "gifts", label: "Gift cards", el: $("#gc-root"), onShow: () => gifts.start() }],
   });
 
-  // Gift cards tab: like Loyalty, loaded when the tab is first opened and dropped on sign-out.
+  // Gift cards (a screen of the Clients tab): loaded when first opened and dropped on sign-out.
   const gifts = initGiftsAdmin({
     root: $("#gc-root"),
     store: createGiftStore({ db }),
@@ -345,7 +347,6 @@ function boot() {
       $(`#${t.getAttribute("aria-controls")}`).hidden = !on;
     }
     if (tab.id === "atab-loyalty") loyalty.start();
-    if (tab.id === "atab-gifts") gifts.start();
   }
   tabs.forEach((tab) => tab.addEventListener("click", () => selectTab(tab)));
   $("#admin-tabs").addEventListener("keydown", (event) => {

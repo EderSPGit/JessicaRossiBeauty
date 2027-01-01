@@ -42,7 +42,8 @@ export const EXACT_LOYALTY = {
   "The number is now in her record.": "O número agora está no registro dela.",
   "Her number is not verified yet. She made this account herself from a gift link and already signs in with it. Check the number first (the box at the top).": "O número dela ainda não foi verificado. Ela criou esta conta sozinha a partir de um link de presente e já entra com ele. Verifique o número primeiro (o quadro no alto).",
   // the screens of the tab
-  "Loyalty screens": "Telas da fidelidade",
+  "Client screens": "Telas dos clientes",
+  "Client list": "Lista de clientes",
   "Stamp now": "Carimbar agora",
   "Clients": "Clientes",
   "To decide": "A decidir",
@@ -135,7 +136,7 @@ export const EXACT_LOYALTY = {
   "On a card, tap the next empty circle (it pulses). A box opens where you choose the day of the visit, which can be earlier than today, and write a note if you like. Then tap the stamp button. To stamp today in one tap, with no note, use the Stamp now tab instead.": "No cartão, toque no próximo círculo vazio (ele pulsa). Abre uma janela onde você escolhe o dia da visita, que pode ser anterior a hoje, e escreve uma observação se quiser. Depois toque no botão do carimbo. Para carimbar hoje com um toque, sem observação, use a aba Carimbar agora.",
   "No stamps yet. Add the first stamp.": "Ainda sem carimbos. Adicione o primeiro carimbo.",
   "Nothing has to be uploaded for this screen. It searches your client list, so it works for anyone in Clients: booked ahead, booked online, or a walk-in.": "Esta tela não precisa de nenhum envio de arquivo. Ela busca na sua lista de clientes, então funciona para qualquer pessoa em Clientes: agendada antes, agendada online ou sem hora marcada.",
-  "Someone new who is not found? Add them on the Clients screen first (or upload Fresha's client list again in Import from Fresha).": "Alguém novo que não aparece? Adicione na tela Clientes primeiro (ou envie de novo a lista de clientes do Fresha em Importar do Fresha).",
+  "Someone new who is not found? Add them on the Client list first (or upload Fresha's client list again in Import from Fresha).": "Alguém novo que não aparece? Adicione na Lista de clientes primeiro (ou envie de novo a lista de clientes do Fresha em Importar do Fresha).",
   "The stamp is dated today. The weekly Fresha upload will not stamp the same visit twice, even if you did not check out in Fresha yet.": "O carimbo leva a data de hoje. O envio semanal do Fresha não carimba a mesma visita duas vezes, mesmo que você ainda não tenha finalizado o atendimento no Fresha.",
   "A green button says FREE visit: that visit is free.": "Um botão verde diz Visita GRÁTIS: essa visita é grátis.",
   "Forgot a stamp on another day? Open the client's card and use Add a stamp, or just do the Fresha upload.": "Esqueceu um carimbo de outro dia? Abra o cartão da cliente e use Adicionar um carimbo, ou simplesmente faça o envio do Fresha.",

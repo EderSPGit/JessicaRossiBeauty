@@ -83,8 +83,7 @@
       </div>
 
       <div id="admin-tabs" role="tablist" aria-label="Admin sections" class="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:px-0">
-        <button type="button" role="tab" id="atab-loyalty" aria-controls="panel-loyalty" aria-selected="true" class="btn shrink-0 border border-plum-700 bg-plum-700 text-blush-50">Loyalty</button>
-        <button type="button" role="tab" id="atab-gifts" aria-controls="panel-gifts" aria-selected="false" tabindex="-1" class="btn shrink-0 border border-plum-300 text-plum-800 hover:bg-plum-100">Gift cards</button>
+        <button type="button" role="tab" id="atab-loyalty" aria-controls="panel-loyalty" aria-selected="true" class="btn shrink-0 border border-plum-700 bg-plum-700 text-blush-50">Clients</button>
         <button type="button" role="tab" id="atab-categories" aria-controls="panel-categories" aria-selected="false" tabindex="-1" class="btn shrink-0 border border-plum-300 text-plum-800 hover:bg-plum-100">Categories</button>
         <button type="button" role="tab" id="atab-treatments" aria-controls="panel-treatments" aria-selected="false" tabindex="-1" class="btn shrink-0 border border-plum-300 text-plum-800 hover:bg-plum-100">Services</button>
         <button type="button" role="tab" id="atab-results" aria-controls="panel-results" aria-selected="false" tabindex="-1" class="btn shrink-0 border border-plum-300 text-plum-800 hover:bg-plum-100">Results</button>
@@ -503,7 +502,7 @@
           </div>
           <div class="grid gap-x-4 gap-y-1 sm:grid-cols-[11rem_1fr]">
             <dt class="font-medium text-plum-900">Backups</dt>
-            <dd>Loyalty, Import from Fresha, Download everything keeps a copy. A backup file holds real names and numbers: keep it somewhere safe, do not send it by chat or email, and delete old copies.</dd>
+            <dd>Clients, Import, Download everything keeps a copy. A backup file holds real names and numbers: keep it somewhere safe, do not send it by chat or email, and delete old copies.</dd>
           </div>
           <div class="grid gap-x-4 gap-y-1 sm:grid-cols-[11rem_1fr]">
             <dt class="font-medium text-plum-900">How long</dt>
@@ -605,14 +604,11 @@
         </div>
       </section>
 
-      <!-- ============ LOYALTY (clients, stamps, Fresha uploads), built by assets/js/admin/loyalty.js ============ -->
+      <!-- ============ CLIENTS (stamps, the client list, gift cards, Fresha uploads), built by assets/js/admin/loyalty.js ============ -->
+      <!-- Gift cards (assets/js/admin/gifts.js) is one of the screens of this tab: #gc-root is shown by the row under the tab when it is chosen. -->
       <section id="panel-loyalty" role="tabpanel" aria-labelledby="atab-loyalty" class="mt-8">
         <div id="ly-root"></div>
-      </section>
-
-      <!-- ============ GIFT CARDS (make, find, use, pay back), built by assets/js/admin/gifts.js ============ -->
-      <section id="panel-gifts" role="tabpanel" aria-labelledby="atab-gifts" class="mt-8" hidden>
-        <div id="gc-root"></div>
+        <div id="gc-root" hidden></div>
       </section>
     </div>
   </div>

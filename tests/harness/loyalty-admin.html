@@ -10,7 +10,7 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><base href="/public/">
 <link rel="stylesheet" href="assets/css/output.css">
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700&family=Jost:wght@400;500;600&display=swap" rel="stylesheet">
-</head><body class="min-h-screen"><div class="container-x py-8"><div id="ly-root"></div></div>
+</head><body class="min-h-screen"><div class="container-x py-8"><div id="ly-root"></div><div id="ly-panel" hidden><p>A screen of another file (Gift cards in the real admin).</p></div></div>
 <div id="toast" class="pointer-events-none fixed inset-x-0 bottom-4 z-50 flex justify-center px-4"></div>
 <script type="module">
 import { createMemoryStore } from "/tests/helpers/memory-store.mjs";
@@ -40,7 +40,8 @@ const visits = [
 const store = createMemoryStore({ clients, visits });
 const toast = (m) => { document.querySelector("#toast").replaceChildren(h("p", { class: "pointer-events-auto max-w-md rounded-2xl bg-plum-800 px-5 py-3 text-sm text-blush-50" }, m)); };
 const busy = async (button, label, task) => { try { if (!(button instanceof HTMLElement)) throw new TypeError("busy() needs the button: it is null after an await if read from event.currentTarget late"); await task(); return true; } catch (e) { console.error(e); toast("error " + e.message); return false; } };
-const loyalty = initLoyaltyAdmin({ root: document.querySelector("#ly-root"), store, todayIso: () => "2026-12-27", toast, busy, confirmDialog, ownPhones: [] });
+let panelShown = 0;
+const loyalty = initLoyaltyAdmin({ root: document.querySelector("#ly-root"), store, todayIso: () => "2026-12-27", toast, busy, confirmDialog, ownPhones: [], panels: [{ name: "gifts", label: "Gift cards", el: document.querySelector("#ly-panel"), onShow: () => { panelShown += 1; } }] });
 loyalty.start();
 const hash = location.hash.slice(1);
 const pick = async (selector, text) => {
@@ -472,6 +473,16 @@ setTimeout(async () => {
       await check("and written in the History", () => (said(/Backup downloaded \(everything\)/)));
       loyalty.ctx.go("clients"); await wait(100);
       await check("the backup reminder is gone", () => (!/No backup has been downloaded yet/.test(text())));
+
+      // --- the row under the Clients tab: Stamp now, Client list, then screens of other files (Gift cards), then the Fresha chores
+      const navLabels = () => [...document.querySelectorAll('#ly-root [aria-label="Client screens"] button')].map((b) => b.textContent);
+      await check("the row has Stamp now, Client list, Gift cards, To decide, Import, History in that order", () => /^Stamp now\|Client list\|Gift cards\|To decide( \(\d+\))?\|Import\|History$/.test(navLabels().join("|")), () => navLabels().join("|"));
+      clickText("Gift cards"); await wait(100);
+      const panelEl = () => document.querySelector("#ly-panel");
+      await check("Gift cards shows the other file's screen and hides the body of this tab", () => panelShown === 1 && panelEl().hidden === false && !!document.querySelector('#ly-root button[aria-pressed="true"]') && [...document.querySelectorAll('#ly-root [aria-label="Client screens"] button[aria-pressed="true"]')].map((b) => b.textContent).join() === "Gift cards" && document.querySelector("#ly-root > div:last-child").hidden === true);
+      clickText("Client list"); await wait(100);
+      await check("Client list brings the list back and puts the other screen away", () => panelEl().hidden === true && document.querySelector("#ly-root > div:last-child").hidden === false && !!$('input[aria-label="Search clients"]'));
+      loyalty.ctx.go("clients"); await wait(60);
 
       // --- Stamp now: the shortcut for the client who is here
       const pressed = () => [...document.querySelectorAll('#ly-root button[aria-pressed="true"]')].map((b) => b.textContent);

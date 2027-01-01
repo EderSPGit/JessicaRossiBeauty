@@ -5,7 +5,7 @@ Mobile first (phone), working the same on desktop. English and Portuguese (BR) l
 ## 1. The idea in one minute
 
 1. A client wants to give a gift card. She pays Jessica (in the studio, or by bank transfer to the business Revolut). Minimum **€50**.
-2. Jessica creates the gift card in the admin (Gift cards tab) for that client's account: the amount, nothing else. The system makes the **code** and the dates.
+2. Jessica creates the gift card in the admin (Clients tab, Gift cards) for that client's account: the amount, nothing else. The system makes the **code** and the dates.
 3. The client (the **giver**) opens **My card > Gift cards**, where a closed gift card is waiting. The card opens with an animation. She types the receiver's first name, her own first name, picks a date and writes a private message (about 10 suggestions to tap), then saves. She can come back and change all of it whenever she likes.
 4. She copies the **link** and sends it to the **receiver** (WhatsApp, etc.). The link is public: the receiver needs no account.
 5. The receiver sees the closed card, taps "Open your gift card", the card opens, and she reads the message, sees the amount (or the treatment), the code and when it is valid until. She can open the same link again any time, for example to show it to Jessica.
@@ -92,7 +92,7 @@ Made from the five SVG files (cover, inside, "A Special Gift for you!", the mess
 
 ## 11. Build order
 
-1. Admin: Gift cards tab (create, search, redeem, void, balance), minimum €50, 5-year expiry, the Gift card section of the public page (minimum €50 and the wording above).
+1. Admin: Clients tab, Gift cards (create, search, redeem, void, balance), minimum €50, 5-year expiry, the Gift card section of the public page (minimum €50 and the wording above).
 2. Giver: My card > Gift cards (history with codes), the opening cover and the editor, copy link, make a new link, the private-message notice.
 3. Receiver: public link page with the walk-through, "About Jessica", treatment wish, first-open date.
 4. Receiver account from the link (needs App Check and the unverified-account rules above).
@@ -222,8 +222,11 @@ For a card that shows an **amount** the receiver can choose up to **4 treatments
 
 - Under a line of "What was used" whose treatments count for a loyalty card (same rules as the Fresha upload, `classifyService`, plus Jessica's own "which services count" setting) the admin shows **"Loyalty stamp for <receiver>: Add to Eyebrow card"** (or Waxing, or both). It shows where the stamp would land ("circle 3 of 10", or "a FREE visit"). After the tap it says "Eyebrow card: stamped".
 - It appears only when the gift is **kept in a My card account** (`receiverClientId`): the stamp always goes to the **receiver**, never to the buyer. Nothing is stamped by itself; Jessica taps (decision of 29 Dec: she stamps once the receiver has said yes to the card).
-- The stamp is the same record as one added in the Loyalty tab (`visits/<client>_<card>_<day>`, source "manual", the note says "Gift card CODE"), dated the day of the visit, so the Fresha upload never doubles it and the database refuses a second one for the same visit. The History gets the same line as the Loyalty tab ("Stamp added (added by hand): …").
+- The stamp is the same record as one added in the Clients tab (`visits/<client>_<card>_<day>`, source "manual", the note says "Gift card CODE"), dated the day of the visit, so the Fresha upload never doubles it and the database refuses a second one for the same visit. The History gets the same line as the Clients tab ("Stamp added (added by hand): …").
 - Code: `lib/gift-stamps.js` (rules), `admin/gift-stamps.js` (the button; reads only the receiver's stamps and the settings while her gift is on screen), two store methods (`listenStamps`, `addStamp`). No new rules: the admin already creates stamps.
-- **Its own source (2 Jan 2027):** a stamp made by this button has `source: "gift"` ("From a gift card visit" in the Loyalty tab; the History says "Stamp added (from a gift card visit)"). **Needs `firebase deploy --only firestore:rules`** (the list of allowed sources gained "gift"). Stamps made earlier with the button (source "manual" and the note "Gift card CODE") are treated the same way below.
+- **Its own source (2 Jan 2027):** a stamp made by this button has `source: "gift"` ("From a gift card visit" in the Clients tab; the History says "Stamp added (from a gift card visit)"). **Needs `firebase deploy --only firestore:rules`** (the list of allowed sources gained "gift"). Stamps made earlier with the button (source "manual" and the note "Gift card CODE") are treated the same way below.
 - **The stamp goes with its visit:** removing a line, or changing it so that the stamp no longer fits (another day, or treatments that no longer count for that card), deletes the stamp in the same transaction, and says so (the question before removing, the message after, the History: "Stamp removed: … (it was from a gift card visit)"). Only a stamp of the receiver with the note "Gift card CODE" of this very card and the source gift (or manual) is ever removed (`isGiftStamp`): Fresha stamps, paper stamps and stamps added by hand for other reasons are never touched. Another visit on the same day that still earns the stamp keeps it. Changing a line's day takes the stamp away and the line offers the button again for the new day.
 
+## 20. Where it lives in the admin (2 Jan 2027)
+
+The top tab "Loyalty" is now **Clients**. Its row of screens: Stamp now · Client list · **Gift cards** · To decide · Import · History. Gift cards stays its own file (`admin/gifts.js`, root `#gc-root`); the Clients shell (`admin/loyalty.js`) only shows or hides it through the generic `panels` option (`onShow` starts it the first time). The old top-level Gift cards tab is gone.

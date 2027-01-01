@@ -1,4 +1,4 @@
-// Admin tab "Loyalty": the quick stamp for the client who is here now, clients and their cards, stamps added by hand, and the imports from Fresha.
+// Admin tab "Clients": the quick stamp for the client who is here now, clients and their cards, stamps added by hand, and the imports from Fresha.
 //
 // This file is the shell (the two buttons at the top, which screen is showing, the data kept in memory) and the client list.
 // The screens are in loyalty-client.js (one client) and loyalty-import.js (the Fresha uploads). Nothing here talks to
@@ -23,7 +23,9 @@ import { countDecisions } from "./loyalty-preview.js";
 
 const MAX_ROWS = 300;
 
-export function initLoyaltyAdmin({ root, store, todayIso, toast, busy, confirmDialog, ownPhones = [] }) {
+export function initLoyaltyAdmin({ root, store, todayIso, toast, busy, confirmDialog, ownPhones = [], panels = [] }) {
+  // `panels`: screens that another file draws into an element of its own ({ name, label, el, onShow }). They get a button in the row under
+  // the tab, between "Client list" and "To decide"; this file only shows and hides them.
   const state = { clients: [], visits: [], dismissals: [], pending: [], activity: [], access: [], accessById: new Map(), settings: { since: "2026-08-01", serviceCards: {}, nameLinks: {} }, ready: false, byClient: new Map(), clientById: new Map() };
   let stop = null;
   let current = null; // { name, arg, view: { el, update } }
@@ -35,12 +37,12 @@ export function initLoyaltyAdmin({ root, store, todayIso, toast, busy, confirmDi
   const ctx = { state, store: withHistory(store, state), toast, busy, confirmDialog, todayIso, ownPhones, go: (name, arg, from) => { if (from) origin = from; show(name, arg); }, cameFromStamp: () => origin === "stamp" };
 
   // A lighter row than the big pills of the admin tabs above it: plain words with a line under the one that is open, so the two rows are not mistaken for each other.
-  const nav = h("div", { class: "no-scrollbar -mx-4 flex gap-3.5 overflow-x-auto border-b border-blush-300 px-4 sm:mx-0 sm:gap-7 sm:px-0", role: "group", "aria-label": "Loyalty screens" });
+  const nav = h("div", { class: "no-scrollbar -mx-4 flex gap-3.5 overflow-x-auto border-b border-blush-300 px-4 sm:mx-0 sm:gap-7 sm:px-0", role: "group", "aria-label": "Client screens" });
   const body = h("div", { class: "mt-6" });
   root.replaceChildren(nav, body);
 
   let decisions = 0; // how many names and treatments wait for a decision
-  const NAV = [["stamp", "Stamp now"], ["clients", "Clients"], ["pending", "To decide"], ["import", "Import"], ["history", "History"]];
+  const NAV = [["stamp", "Stamp now"], ["clients", "Client list"], ...panels.map((panel) => [panel.name, panel.label]), ["pending", "To decide"], ["import", "Import"], ["history", "History"]];
   function renderNav() {
     nav.replaceChildren(...NAV.map(([name, baseLabel]) => [name, name === "pending" && decisions ? `${baseLabel} (${decisions})` : baseLabel]).map(([name, label]) => h("button", {
       type: "button",
@@ -52,6 +54,18 @@ export function initLoyaltyAdmin({ root, store, todayIso, toast, busy, confirmDi
   }
 
   function show(name, arg) {
+    const panel = panels.find((entry) => entry.name === name);
+    if (panel) { // a screen of another file: the body of this tab makes room for it
+      origin = null;
+      current = { name, arg, view: { el: panel.el, update() {} } };
+      body.hidden = true;
+      panels.forEach((entry) => { entry.el.hidden = entry !== panel; });
+      renderNav();
+      panel.onShow?.();
+      return;
+    }
+    body.hidden = false;
+    panels.forEach((entry) => { entry.el.hidden = true; });
     if (name !== "client" && name !== "history") origin = null;
     const returning = name === "stamp" && (current?.name === "client" || current?.name === "history");
     const view = name === "stamp" ? createStampView(ctx, stampMemory) : name === "client" ? createClientView(ctx, arg) : name === "import" ? createImportView(ctx) : name === "pending" ? createPendingView(ctx) : name === "history" ? createHistoryView(ctx, arg) : createClientsView(ctx, clientsMemory);
@@ -98,7 +112,8 @@ export function initLoyaltyAdmin({ root, store, todayIso, toast, busy, confirmDi
       stop?.();
       stop = null;
       current = null;
-      origin = null; stampMemory.query = ""; Object.assign(clientsMemory, { query: "", filter: "clients", sortKey: "name" });
+      origin = null; stampMemory.query = "";
+      panels.forEach((entry) => { entry.el.hidden = true; }); Object.assign(clientsMemory, { query: "", filter: "clients", sortKey: "name" });
       state.clients = []; state.visits = []; state.dismissals = []; state.pending = []; state.activity = []; state.access = []; state.accessById = new Map(); decisions = 0; state.byClient = new Map(); state.clientById = new Map(); state.ready = false;
       body.replaceChildren();
     },

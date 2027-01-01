@@ -29,7 +29,7 @@ export function createStampView(ctx, memory = { query: "" }) {
     h("summary", { class: "cursor-pointer font-medium text-plum-900" }, "How does this work?"),
     h("ul", { class: "mt-2 list-disc space-y-1 pl-5" },
       h("li", {}, "Nothing has to be uploaded for this screen. It searches your client list, so it works for anyone in Clients: booked ahead, booked online, or a walk-in."),
-      h("li", {}, "Someone new who is not found? Add them on the Clients screen first (or upload Fresha's client list again in Import from Fresha)."),
+      h("li", {}, "Someone new who is not found? Add them on the Client list first (or upload Fresha's client list again in Import from Fresha)."),
       h("li", {}, "The stamp is dated today. The weekly Fresha upload will not stamp the same visit twice, even if you did not check out in Fresha yet."),
       h("li", {}, "A green button says FREE visit: that visit is free."),
       h("li", {}, "Forgot a stamp on another day? Open the client's card and use Add a stamp, or just do the Fresha upload.")));
