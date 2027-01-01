@@ -4,8 +4,8 @@
 // It is a section that the Clients shell puts on the client's page (initLoyaltyAdmin option `clientSections`); it reads only this
 // client's cards, only while her page is open, and nothing else in the Clients tab knows about it.
 //
-//   const section = createClientGifts({ store, clientId, todayIso, open });   // store: listenForClient(clientId, onChange, onError)
-//   section.el        the section (hidden while she has no gift cards)
+//   const section = createClientGifts({ store, clientId, todayIso, open, onNew, canCreate });   // store: listenForClient(clientId, onChange, onError)
+//   section.el        the section: her cards and the "New gift card for this client" button (hidden when she has no cards and cannot have one made)
 //   section.update()  after the day changes or the client's data does
 //   section.destroy() stops reading
 import { h } from "../utils.js";
@@ -16,7 +16,7 @@ import { fmtDate, chip, panel } from "./loyalty-ui.js";
 const TONE = { active: "good", used: "muted", expired: "warn", void: "warn" };
 const LABEL = { active: "Active", used: "Used up", expired: "Ended", void: "Cancelled" };
 
-export function createClientGifts({ store, clientId, todayIso, open }) {
+export function createClientGifts({ store, clientId, todayIso, open, onNew = null, canCreate = () => true }) {
   let cards = null; // null until the first answer
   let showPast = false;
   const body = h("div", {});
@@ -42,18 +42,25 @@ export function createClientGifts({ store, clientId, todayIso, open }) {
     h("h4", { class: "text-sm font-medium uppercase tracking-wide text-plum-700" }, `${label} (${g.entries.length})`),
     h("div", { class: "mt-2 divide-y divide-blush-200 overflow-hidden rounded-2xl border border-blush-300" }, g.entries.map((entry) => row(entry, today))));
 
+  const newButton = () => h("button", { type: "button", class: "btn btn-ghost", "data-new-gift": "", onClick: onNew }, "New gift card for this client");
+  const titleRow = () => h("div", { class: "flex flex-wrap items-center justify-between gap-3" },
+    h("h3", { class: "text-fluid-h3 font-display font-semibold text-plum-900" }, "Gift cards"), onNew && canCreate() ? newButton() : null);
+
   function update() {
     if (cards === null) return;
     const today = todayIso();
     const mine = giftsOfClient(cards, clientId, today);
-    el.hidden = mine.total === 0;
-    if (!mine.total) { body.replaceChildren(); return; }
+    el.hidden = mine.total === 0 && !(onNew && canCreate());
+    if (!mine.total) { // none yet: the line and the button (a card can be made for her from here)
+      body.replaceChildren(...(el.hidden ? [] : [titleRow(), h("p", { class: "mt-1 text-sm text-plum-800", "data-gifts-none": "" }, "No gift cards yet.")]));
+      return;
+    }
     const current = mine.groups.filter((g) => g.key === "active");
     const past = mine.groups.filter((g) => g.key !== "active");
     const pastCount = past.reduce((sum, g) => sum + g.entries.length, 0);
     const open_ = showPast || !current.length; // with nothing active, the past ones are what there is to see
     body.replaceChildren(...[
-      h("h3", { class: "text-fluid-h3 font-display font-semibold text-plum-900" }, "Gift cards"),
+      titleRow(),
       h("p", { class: "mt-1 text-sm text-plum-800", "data-gifts-summary": "" },
         mine.activeCount ? `${mine.activeCount} active, ${fmtEuro(mine.activeLeftCents)} still to be used.` : "None active."),
       ...current.map((g) => group(g, today)),

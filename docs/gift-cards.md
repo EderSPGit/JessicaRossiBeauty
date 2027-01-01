@@ -233,8 +233,8 @@ The top tab "Loyalty" is now **Clients**. Its row of screens: Stamp now · Clien
 
 ## 21. Gift cards on a client's page (2 Jan 2027)
 
-- A client's page (Clients > Client list > her name) has a **Gift cards** section under her loyalty cards. It is only there when she has at least one gift card, either **bought by her** or **kept in her account** (a card can be both).
+- A client's page (Clients > Client list > her name) has a **Gift cards** section under her loyalty cards. It lists the gift cards **bought by her** or **kept in her account** (a card can be both). A client with none sees "No gift cards yet." and the button below; an ignored record with none sees no section.
 - Grouped by how it stands, in this order: **Active** (with "N active, €X still to be used"), **Used up**, **Ended** (time ran out), **Cancelled**; newest first in each group. With an active card, the other groups are put away behind one button ("Show used, ended and cancelled (N)"); with none active they are shown.
 - Each row: the code, what she is to it ("Bought by her", "Bought by her for Maria", "Given to her by Ana", "Bought by her and kept in her own account"), the purchase day, what is left (or the amount, for cards that are over) and the status chip. Tapping it opens the card in Gift cards with **"‹ Back to <name>"**. Pressing the Gift cards button of the row shows the list again.
 - Code: `lib/gift-client.js` (grouping and wording, pure), `admin/client-gifts.js` (the section), store method `listenForClient` (two plain questions on `buyerClientId` and `receiverClientId`; no new index; the rules already let the admin read), shell hook `clientSections` in `admin/loyalty.js`, `gifts.open(cardId, backTo)` / `gifts.enter()` in `admin/gifts.js`. It reads only while her page is open.
-
+- **"New gift card for this client"** (button in the section, top right): opens New gift card with her already chosen as the buyer (`gifts.openNew(clientId, backTo)`; an ignored record is not put in). The way back says "‹ Back to <name>", and after the card is made it opens with the same way back. Works for contacts too. No rules change.

@@ -7,6 +7,7 @@
 //   const gifts = initGiftsAdmin({ root, store, todayIso, toast, busy, confirmDialog });
 //   gifts.start();   // starts listening, the first time the tab is opened
 //   gifts.open(cardId, { label, go });   // one card, opened from somewhere else (a client's page): its back button says `label` and calls `go`
+//   gifts.openNew(clientId, { label, go });   // the New gift card screen with that client already chosen as the buyer (from her page)
 //   gifts.enter();   // the tab's button was pressed: the list, unless a card is on screen that was not opened from somewhere else
 //   gifts.stop();    // when the person signs out
 import { h } from "../utils.js";
@@ -114,7 +115,7 @@ export function initGiftsAdmin({ root, store, todayIso, toast, busy, confirmDial
   root.replaceChildren(body);
 
   function show(name, arg, extra) {
-    const view = name === "new" ? createNewView(ctx) : name === "card" ? createCardView(ctx, arg, extra) : createListView(ctx, listMemory);
+    const view = name === "new" ? createNewView(ctx, extra) : name === "card" ? createCardView(ctx, arg, extra) : createListView(ctx, listMemory);
     current?.view.destroy?.(); // the card screen stops reading the receiver's stamps
     current = { name, arg, view, extra };
     body.replaceChildren(view.el);
@@ -143,9 +144,13 @@ export function initGiftsAdmin({ root, store, todayIso, toast, busy, confirmDial
       this.start();
       show("card", cardId, { backTo });
     },
+    openNew(buyerId, backTo = null) {
+      this.start();
+      show("new", null, { buyerId, backTo });
+    },
     enter() {
       this.start();
-      if (current?.name === "card" && current.extra?.backTo) show("list"); // she came from a client's page and left it by the tab row: not that card any more
+      if ((current?.name === "card" || current?.name === "new") && current.extra?.backTo) show("list"); // she came from a client's page and left it by the tab row: not that card any more
     },
     start() {
       if (stop) return;
@@ -253,9 +258,10 @@ function createListView(ctx, memory) {
 /* A new gift card                                                      */
 /* ------------------------------------------------------------------ */
 
-function createNewView(ctx) {
+function createNewView(ctx, { buyerId = "", backTo = null } = {}) {
   const { state } = ctx;
   let buyer = null;
+  let waitingFor = buyerId; // the buyer a client's page chose: found as soon as the clients are loaded
   let query = "";
   let amount = "";
   const today = ctx.todayIso();
@@ -305,6 +311,11 @@ function createNewView(ctx) {
   const create = h("button", { type: "button", class: "btn btn-primary w-full sm:w-auto", "data-create-card": "" }, "Create gift card");
 
   function renderBuyer() {
+    if (waitingFor && !buyer) {
+      const found = state.clientById.get(waitingFor);
+      if (found && found.status !== "ignored") buyer = found;
+      if (found || state.ready) waitingFor = "";
+    }
     chosen.hidden = !buyer;
     search.hidden = Boolean(buyer);
     addPersonLine.hidden = Boolean(buyer);
@@ -349,10 +360,10 @@ function createNewView(ctx) {
     if (problem) return showError(error, problem);
     let made = null;
     const ok = await ctx.busy(create, "Creating…", async () => { made = await ctx.store.createCard({ buyer, amount: v.amount, purchaseDate: v.purchaseDate, paidWith: paidWith.value, note: noteInput.value.trim() }); });
-    if (ok && made) { ctx.toast("Gift card created."); ctx.go("card", made.id, { fresh: true }); }
+    if (ok && made) { ctx.toast("Gift card created."); ctx.go("card", made.id, { fresh: true, backTo }); }
   });
 
-  const el = h("div", {}, back(ctx), panel(
+  const el = h("div", {}, backTo ? back(ctx, backTo.label, backTo.go) : back(ctx), panel(
     heading("New gift card", null, `Make the card after the payment has arrived. The amount is what was paid, in whole euros, from €${MIN_AMOUNT}. Nothing can be changed to a smaller amount later. The code is made for you.`),
     h("div", { class: "mt-5" }, h("p", { class: "label" }, "Who bought it?"), search, results, chosen, addPersonLine, newBox),
     h("div", { class: "mt-5" }, h("label", { class: "label", for: "gc-amount" }, "Amount paid (€)"), amountInput, presets),

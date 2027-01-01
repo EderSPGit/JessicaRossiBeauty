@@ -301,7 +301,7 @@ export function createClientView(ctx, clientId) {
     h("div", {}, note("Enter the stamps a client already has on a paper card. They count, but have no date."), paperForm));
 
   // parts that other files add to this page (the client's gift cards): made once, told about every change, stopped with the page
-  const sections = (ctx.clientSections ?? []).map((section) => section.create(clientId, { go: ctx.go, clientName: () => client()?.name ?? "" }));
+  const sections = (ctx.clientSections ?? []).map((section) => section.create(clientId, { go: ctx.go, clientName: () => client()?.name ?? "", clientStatus: () => client()?.status ?? "" }));
 
   const el = h("div", {},
     back,

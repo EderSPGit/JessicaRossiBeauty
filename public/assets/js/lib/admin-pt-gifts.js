@@ -139,6 +139,8 @@ export const EXACT_GIFTS = {
   "Could not load the gift cards. Please try again.": "Não foi possível carregar os vales-presente. Tente de novo.",
   // a client's page, section Gift cards (admin/client-gifts.js)
   "None active.": "Nenhum ativo.",
+  "No gift cards yet.": "Ainda não há vales-presente.",
+  "New gift card for this client": "Novo vale-presente para esta cliente",
   "Hide used, ended and cancelled": "Esconder usados, encerrados e cancelados",
   "Bought by her": "Comprado por ela",
   "Bought by her and kept in her own account": "Comprado por ela e guardado na conta dela",

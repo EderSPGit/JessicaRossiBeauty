@@ -57,9 +57,9 @@ if (hash === "new") gifts.ctx.go("new");
 if (hash === "card") gifts.ctx.go("card", "g1");
 if (hash === "stamp") { store.addCard(kept()); gifts.ctx.go("card", "g7"); }
 // the client's page section, on the same store: the cards Ana Alpha (k1) bought and keeps, in every state
-const opened = [];
+const opened = [], wantedNew = [];
 let section = null;
-const mountSection = (clientId) => { section?.destroy(); section = createClientGifts({ store: sectionStore, clientId, todayIso: () => TODAY, open: (id) => opened.push(id) }); document.querySelector("#cg-root").replaceChildren(section.el); return section; };
+const mountSection = (clientId) => { section?.destroy(); section = createClientGifts({ store: sectionStore, clientId, todayIso: () => TODAY, open: (id) => opened.push(id), onNew: () => wantedNew.push(clientId), canCreate: () => clients.find((c) => c.id === clientId)?.status !== "ignored" }); document.querySelector("#cg-root").replaceChildren(section.el); return section; };
 const moreGifts = () => [
   kept(),
   card("g10", "HHHH-8888", { status: "used", balanceCents: 0, uses: [{ kind: "use", cents: 6000, date: "2026-12-02" }], purchaseDate: "2026-08-01", expiresAt: "2031-08-01", createdAt: new Date(2026, 7, 1) }),
@@ -133,6 +133,8 @@ if (hash === "i18n") {
   await step("client page: her gift cards", async () => { mountSection("k1"); await wait(100); });
   await step("client page: past ones shown", async () => { clickText("Show used, ended and cancelled", $("#cg-root")); });
   await step("client page: nothing active", async () => { mountSection("k2"); await wait(100); });
+  await step("client page: none yet", async () => { mountSection("k9"); await wait(100); });
+  await step("new gift card from a client's page", async () => { gifts.openNew("k2", { label: "‹ Back to Bia", go: () => {} }); await wait(100); });
   await step("client page: a card opened from a client's page", async () => { gifts.open("g1", { label: "‹ Back to Ana Alpha", go: () => {} }); await wait(100); });
   document.body.append(Object.assign(document.createElement("pre"), { id: "out", textContent: [...missing].map(([t, w]) => `${w} | ${t}`).join("\n") || "(nothing missing)" }));
 }
@@ -392,7 +394,32 @@ if (hash === "selftest") {
     await check("with nothing active the others are shown without a button", () => /None active\./.test(cg()) && /Cancelled \(3\)/.test(cg()) && !/Show used, ended/.test(cg()), cg);
     mountSection("k3"); await wait(100);
     await check("a cancelled card alone is shown", () => section.el.hidden === false && /Cancelled \(1\)/.test(cg()) && /CCCC-4444/.test(cg()));
+    mountSection("k9"); await wait(100);
+    await check("a client with no gift cards gets the line and the button to make one", () => section.el.hidden === false && /No gift cards yet\./.test(cg()) && /New gift card for this client/.test(cg()), cg);
+    clickText("New gift card for this client", $("#cg-root"));
+    await check("the button asks for a new card for that client", () => wantedNew.join() === "k9");
+    mountSection("k1"); await wait(100);
+    await check("a client who has cards also has the button, next to the title", () => /Gift cards/.test(cg()) && /New gift card for this client/.test(cg()));
+    mountSection("k8"); await wait(100);
+    await check("an ignored record (no cards) gets nothing: it cannot be a buyer", () => section.el.hidden === true);
     section.destroy();
+    // --- New gift card from a client's page: she is the buyer already, the way back goes to her page
+    let wentNew = 0;
+    gifts.openNew("k2", { label: "‹ Back to Bia Beta Cliente", go: () => { wentNew += 1; } }); await wait(150);
+    await check("the new card screen has her chosen as the buyer and the way back to her page", () => /New gift card/.test(text()) && /Bia Beta Cliente/.test($("#gc-root").textContent) && $('input[aria-label="Who bought it"]').hidden === true);
+    await check("it says nothing about choosing a buyer first", () => /A gift card of/.test(text()) === false && [...document.querySelectorAll("#gc-root button")].some((b) => b.textContent.trim() === "‹ Back to Bia Beta Cliente"), text);
+    clickText("‹ Back to Bia Beta Cliente"); await wait(60);
+    await check("the way back is the one she was given", () => wentNew === 1);
+    gifts.openNew("k2", { label: "‹ Back to Bia Beta Cliente", go: () => { wentNew += 1; } }); await wait(150);
+    $('button[data-preset="80"]').click(); await wait(60);
+    await check("with an amount the card can be made", () => /A gift card of €80 for Bia Beta Cliente/.test(text()), text);
+    $("[data-create-card]").click(); await wait(250);
+    await check("the card made is Bia's, and it opens with the way back to her page", () => store.data.cards[0].buyerClientId === "k2" && store.data.cards[0].amount === 80 && [...document.querySelectorAll("#gc-root button")].some((b) => b.textContent.trim() === "‹ Back to Bia Beta Cliente"), text);
+    gifts.enter(); await wait(100);
+    await check("pressing the tab's button after that shows the list", () => !!$('input[aria-label="Search gift cards"]'));
+    gifts.openNew("k8", { label: "x", go: () => {} }); await wait(150);
+    await check("an ignored record is not put in as the buyer", () => !!$('input[aria-label="Who bought it"]') && !$('input[aria-label="Who bought it"]').hidden);
+    gifts.enter(); await wait(60);
     // --- a card opened from a client's page: the way back goes to her page
     let wentBack = 0;
     store.addCard(moreGifts()[1]);

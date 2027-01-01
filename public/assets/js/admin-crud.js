@@ -296,12 +296,17 @@ function boot() {
     ownPhones: [normalizePhone(SITE.whatsappNumber)?.e164].filter(Boolean),
     // screens of other files that live in the row under the Clients tab: Gift cards starts loading its data when it is first opened
     // (or shows one card, when a client's page sent her there: arg = { card, back })
-    panels: [{ name: "gifts", label: "Gift cards", el: $("#gc-root"), onShow: (arg) => (arg?.card ? gifts.open(arg.card, arg.back) : gifts.enter()) }],
+    panels: [{ name: "gifts", label: "Gift cards", el: $("#gc-root"), onShow: (arg) => (arg?.card ? gifts.open(arg.card, arg.back) : arg?.newFor ? gifts.openNew(arg.newFor, arg.back) : gifts.enter()) }],
     // parts on a client's page: her gift cards (read only while her page is open); tapping one opens it in the Gift cards screen, with a way back to her page
-    clientSections: [{ create: (clientId, { go, clientName }) => createClientGifts({
-      store: giftStore, clientId, todayIso,
-      open: (card) => go("gifts", { card, back: { label: `‹ Back to ${clientName() || "the client"}`, go: () => go("client", clientId) } }),
-    }) }],
+    clientSections: [{ create: (clientId, { go, clientName, clientStatus }) => {
+      const back = () => ({ label: `‹ Back to ${clientName() || "the client"}`, go: () => go("client", clientId) });
+      return createClientGifts({
+        store: giftStore, clientId, todayIso,
+        open: (card) => go("gifts", { card, back: back() }),
+        onNew: () => go("gifts", { newFor: clientId, back: back() }), // the New gift card screen with her chosen as the buyer
+        canCreate: () => clientStatus() !== "ignored", // an ignored record cannot be a buyer
+      });
+    } }],
   });
 
   // Gift cards (a screen of the Clients tab): loaded when first opened and dropped on sign-out.
