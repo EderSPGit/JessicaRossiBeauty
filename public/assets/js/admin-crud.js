@@ -22,6 +22,7 @@ import { initVacationSettings } from "./admin/vacation-settings.js";
 import { initLoyaltyAdmin } from "./admin/loyalty.js";
 import { initGiftsAdmin } from "./admin/gifts.js";
 import { createGiftStore } from "./admin/gifts-firestore.js";
+import { createClientGifts } from "./admin/client-gifts.js";
 import { setupLanguageSwitch } from "./components/language-switch.js";
 import { translate as translateAdmin } from "./lib/admin-translate.js";
 import { createFirestoreStore } from "./admin/loyalty-firestore.js";
@@ -285,21 +286,29 @@ function boot() {
 
   // Clients tab (stamps, client list, gift cards, Fresha): its data is only loaded when the tab is first opened (see selectTab), and dropped on sign-out (see stopListening).
   const pad2 = (n) => String(n).padStart(2, "0");
+  const todayIso = () => { const t = clinicToday(CLINIC.timeZone); return `${t.y}-${pad2(t.m)}-${pad2(t.d)}`; };
+  const giftStore = createGiftStore({ db });
   const loyalty = initLoyaltyAdmin({
     root: $("#ly-root"),
     store: createFirestoreStore({ db, functions: getFunctions(app, FUNCTIONS_REGION) }),
-    todayIso: () => { const t = clinicToday(CLINIC.timeZone); return `${t.y}-${pad2(t.m)}-${pad2(t.d)}`; },
+    todayIso,
     toast, busy, confirmDialog,
     ownPhones: [normalizePhone(SITE.whatsappNumber)?.e164].filter(Boolean),
     // screens of other files that live in the row under the Clients tab: Gift cards starts loading its data when it is first opened
-    panels: [{ name: "gifts", label: "Gift cards", el: $("#gc-root"), onShow: () => gifts.start() }],
+    // (or shows one card, when a client's page sent her there: arg = { card, back })
+    panels: [{ name: "gifts", label: "Gift cards", el: $("#gc-root"), onShow: (arg) => (arg?.card ? gifts.open(arg.card, arg.back) : gifts.enter()) }],
+    // parts on a client's page: her gift cards (read only while her page is open); tapping one opens it in the Gift cards screen, with a way back to her page
+    clientSections: [{ create: (clientId, { go, clientName }) => createClientGifts({
+      store: giftStore, clientId, todayIso,
+      open: (card) => go("gifts", { card, back: { label: `‹ Back to ${clientName() || "the client"}`, go: () => go("client", clientId) } }),
+    }) }],
   });
 
   // Gift cards (a screen of the Clients tab): loaded when first opened and dropped on sign-out.
   const gifts = initGiftsAdmin({
     root: $("#gc-root"),
-    store: createGiftStore({ db }),
-    todayIso: () => { const t = clinicToday(CLINIC.timeZone); return `${t.y}-${pad2(t.m)}-${pad2(t.d)}`; },
+    store: giftStore,
+    todayIso,
     toast, busy, confirmDialog,
   });
 

@@ -4,7 +4,7 @@ import test, { before, after, beforeEach } from "node:test";
 import fs from "node:fs";
 import assert from "node:assert/strict";
 import { initializeTestEnvironment, assertFails, assertSucceeds } from "@firebase/rules-unit-testing";
-import { doc, setDoc, getDoc, updateDoc, deleteDoc, deleteField, serverTimestamp, writeBatch } from "firebase/firestore";
+import { collection, query, where, getDocs, doc, setDoc, getDoc, updateDoc, deleteDoc, deleteField, serverTimestamp, writeBatch } from "firebase/firestore";
 import { chunkByClient } from "../../public/assets/js/lib/loyalty-store.js";
 
 let env;
@@ -241,6 +241,16 @@ const withGift = async (extra = {}) => env.withSecurityRulesDisabled(async (ctx)
   const db = ctx.firestore();
   await setDoc(doc(db, "giftCodes", "7KQM-X9D4"), { cardId: "g1", createdAt: new Date() });
   await setDoc(doc(db, "giftCards", "g1"), { ...giftCard({ createdAt: new Date(), updatedAt: new Date() }), ...extra });
+});
+
+test("gift cards: the admin can ask for the cards of one client (her page); nobody else can", async () => {
+  await withGift();
+  const asked = (db) => getDocs(query(collection(db, "giftCards"), where("buyerClientId", "==", "c1")));
+  const kept = (db) => getDocs(query(collection(db, "giftCards"), where("receiverClientId", "==", "c1")));
+  assert.equal((await assertSucceeds(asked(admin()))).size, 1);
+  await assertSucceeds(kept(admin()));
+  await assertFails(asked(stranger()));
+  await assertFails(kept(anon()));
 });
 
 test("gift cards: only the admin reads them; a stranger and a visitor cannot", async () => {

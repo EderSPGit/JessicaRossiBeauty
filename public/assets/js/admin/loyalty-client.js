@@ -268,6 +268,7 @@ export function createClientView(ctx, clientId) {
     renderHeader(c);
     renderCards(summary);
     renderAccess();
+    sections.forEach((section) => section.update?.());
   }
 
   const fromStamp = ctx.cameFromStamp?.(); // opened from Stamp now: the way back goes there, to the search as it was left
@@ -299,12 +300,16 @@ export function createClientView(ctx, clientId) {
   const paperFold = fold("Stamps from a paper card", "For stamps she already has on paper.",
     h("div", {}, note("Enter the stamps a client already has on a paper card. They count, but have no date."), paperForm));
 
+  // parts that other files add to this page (the client's gift cards): made once, told about every change, stopped with the page
+  const sections = (ctx.clientSections ?? []).map((section) => section.create(clientId, { go: ctx.go, clientName: () => client()?.name ?? "" }));
+
   const el = h("div", {},
     back,
     panel(header, cards, cardsHint),
+    sections.map((section) => section.el),
     paperFold.el, accessFold.el,
     h("div", { class: "mt-6 grid grid-cols-2 gap-3 sm:flex sm:flex-wrap sm:items-center sm:justify-between" },
       h("button", { type: "button", class: "btn btn-ghost px-2 text-[0.8rem] leading-tight tracking-normal sm:px-6 sm:text-sm sm:tracking-wide", onClick: () => ctx.go("history", client()?.name ?? "") }, "History of this client"),
       deleteButton));
-  return { el, update };
+  return { el, update, destroy: () => sections.forEach((section) => section.destroy?.()) };
 }

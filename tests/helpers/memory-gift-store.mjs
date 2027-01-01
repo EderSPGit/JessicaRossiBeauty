@@ -27,6 +27,12 @@ export function createMemoryGiftStore({ cards = [], clients = [], access = [], t
   return {
     data,
     listen(onChange) { listeners.add(onChange); queueMicrotask(emit); return () => listeners.delete(onChange); },
+    listenForClient(clientId, onChange) {
+      const fn = (snapshot) => onChange(snapshot.cards.filter((card) => card.buyerClientId === clientId || card.receiverClientId === clientId).map((card) => structuredClone(card)));
+      listeners.add(fn);
+      queueMicrotask(emit);
+      return () => listeners.delete(fn);
+    },
     /** A card that is already there (for tests that need one with a receiver's choice). */
     addCard(card) { data.cards.unshift(structuredClone(card)); emit(); },
     listenStamps(clientId, onChange) { const fn = () => onChange(data.visits.filter((visit) => visit.clientId === clientId).map((visit) => ({ ...visit }))); stampListeners.add(fn); queueMicrotask(fn); return () => stampListeners.delete(fn); },

@@ -40,8 +40,10 @@ const visits = [
 const store = createMemoryStore({ clients, visits });
 const toast = (m) => { document.querySelector("#toast").replaceChildren(h("p", { class: "pointer-events-auto max-w-md rounded-2xl bg-plum-800 px-5 py-3 text-sm text-blush-50" }, m)); };
 const busy = async (button, label, task) => { try { if (!(button instanceof HTMLElement)) throw new TypeError("busy() needs the button: it is null after an await if read from event.currentTarget late"); await task(); return true; } catch (e) { console.error(e); toast("error " + e.message); return false; } };
-let panelShown = 0;
-const loyalty = initLoyaltyAdmin({ root: document.querySelector("#ly-root"), store, todayIso: () => "2026-12-27", toast, busy, confirmDialog, ownPhones: [], panels: [{ name: "gifts", label: "Gift cards", el: document.querySelector("#ly-panel"), onShow: () => { panelShown += 1; } }] });
+let panelShown = 0, panelArg = null;
+const sectionLog = { made: [], updates: 0, destroyed: 0, api: null };
+const loyalty = initLoyaltyAdmin({ root: document.querySelector("#ly-root"), store, todayIso: () => "2026-12-27", toast, busy, confirmDialog, ownPhones: [], panels: [{ name: "gifts", label: "Gift cards", el: document.querySelector("#ly-panel"), onShow: (arg) => { panelShown += 1; panelArg = arg; } }],
+  clientSections: [{ create: (clientId, api) => { sectionLog.made.push(clientId); sectionLog.api = api; const el = document.createElement("div"); el.id = "test-section"; el.textContent = "A section of another file"; return { el, update() { sectionLog.updates += 1; }, destroy() { sectionLog.destroyed += 1; } }; } }] });
 loyalty.start();
 const hash = location.hash.slice(1);
 const pick = async (selector, text) => {
@@ -483,6 +485,17 @@ setTimeout(async () => {
       clickText("Client list"); await wait(100);
       await check("Client list brings the list back and puts the other screen away", () => panelEl().hidden === true && document.querySelector("#ly-root > div:last-child").hidden === false && !!$('input[aria-label="Search clients"]'));
       loyalty.ctx.go("clients"); await wait(60);
+
+      // --- a section another file puts on a client's page (the client's gift cards): made with the page, updated with it, stopped when she leaves
+      Object.assign(sectionLog, { made: [], updates: 0, destroyed: 0 });
+      loyalty.ctx.go("client", "k1"); await wait(100);
+      await check("a client's page shows the sections of other files, made for that client", () => !!document.querySelector("#ly-root #test-section") && sectionLog.made.join() === "k1" && sectionLog.updates >= 1 && sectionLog.api.clientName() === "Ana Alpha", () => JSON.stringify({ el: !!document.querySelector("#test-section"), made: sectionLog.made, updates: sectionLog.updates }));
+      sectionLog.api.go("gifts", { card: "g9" }); await wait(100);
+      await check("a section can open a screen of another file and hand it something; the client's page is stopped", () => panelArg?.card === "g9" && panelEl().hidden === false && sectionLog.destroyed === 1);
+      sectionLog.api.go("client", "k1"); await wait(100);
+      await check("coming back to the client's page makes its sections again", () => sectionLog.made.length === 2 && panelEl().hidden === true && !!document.querySelector("#test-section"));
+      loyalty.ctx.go("clients"); await wait(60);
+      await check("leaving the client's page stops its sections", () => sectionLog.destroyed === 2);
 
       // --- Stamp now: the shortcut for the client who is here
       const pressed = () => [...document.querySelectorAll('#ly-root button[aria-pressed="true"]')].map((b) => b.textContent);

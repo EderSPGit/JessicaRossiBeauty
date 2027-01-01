@@ -137,6 +137,11 @@ export const EXACT_GIFTS = {
   "This line no longer exists. Please look at the card again.": "Esta linha não existe mais. Olhe o vale-presente de novo.",
   "This line was changed in the meantime. Please look at the card again.": "Esta linha foi mudada nesse meio tempo. Olhe o vale-presente de novo.",
   "Could not load the gift cards. Please try again.": "Não foi possível carregar os vales-presente. Tente de novo.",
+  // a client's page, section Gift cards (admin/client-gifts.js)
+  "None active.": "Nenhum ativo.",
+  "Hide used, ended and cancelled": "Esconder usados, encerrados e cancelados",
+  "Bought by her": "Comprado por ela",
+  "Bought by her and kept in her own account": "Comprado por ela e guardado na conta dela",
 };
 
 const eur = "(€\\d+(?:\\.\\d{2})?)";
@@ -149,7 +154,11 @@ const stampSentences = (tail, verb, tr) => [...tail.matchAll(/ The (Eyebrow card
 export const PATTERNS_GIFTS = [
   [rx(`(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday) ${day} at (\\d{2}:\\d{2})`), ([name, date, time]) => `${WEEKDAY_PT[name]} ${date} às ${time}`],
   [rx(`(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday) ${day} \\(any time that day\\)`), ([name, date]) => `${WEEKDAY_PT[name]} ${date} (qualquer horário nesse dia)`],
-  [rx("(Active|Used up|Ended or cancelled|All) \\((\\d+)\\)"), ([label, n], tr) => `${tr(label)} (${n})`],
+  [rx("(Active|Used up|Ended or cancelled|Ended|Cancelled|All) \\((\\d+)\\)"), ([label, n], tr) => `${tr(label)} (${n})`],
+  [rx("Show used, ended and cancelled \\((\\d+)\\)"), "Mostrar usados, encerrados e cancelados ($1)"],
+  [rx("Bought by her for (.+)"), "Comprado por ela para $1"],
+  [rx("Given to her by (.+)"), "Dado a ela por $1"],
+  [rx("‹ Back to (.+)"), ([name], tr) => `‹ Voltar para ${name === "the client" ? "a cliente" : name}`],
   [rx(`(\\d+) active, ${eur} still to be used\\.`), ([n, money]) => `${n} ${one(n, "ativo", "ativos")}, ${money} ainda por usar.`],
   [rx(`· bought ${day}`), "· comprado em $1"],
   [rx(`${eur} of ${eur} left`), "$1 de $2 restantes"],

@@ -65,6 +65,19 @@ export function createGiftStore({ db }) {
       return () => stops.forEach((stop) => stop());
     },
 
+    /** The gift cards of ONE client (bought by her, or kept in her account), live: onChange(cards). Read only while her page is open.
+     *  Two plain questions (no special index), put together here. Returns the function that stops listening. */
+    listenForClient(clientId, onChange, onError) {
+      const found = { buyer: null, receiver: null };
+      const push = () => { if (found.buyer && found.receiver) onChange([...new Map([...found.buyer, ...found.receiver].map((card) => [card.id, card])).values()]); };
+      const read = (snap) => snap.docs.map((d) => ({ ...d.data(), id: d.id }));
+      const stops = [
+        onSnapshot(query(collection(db, "giftCards"), where("buyerClientId", "==", clientId)), (snap) => { found.buyer = read(snap); push(); }, onError),
+        onSnapshot(query(collection(db, "giftCards"), where("receiverClientId", "==", clientId)), (snap) => { found.receiver = read(snap); push(); }, onError),
+      ];
+      return () => stops.forEach((stop) => stop());
+    },
+
     /** The stamps of ONE client (the receiver who keeps a gift), live. Read only while her gift is on screen. Returns the function that stops. */
     listenStamps(clientId, onChange, onError) {
       return onSnapshot(query(collection(db, "visits"), where("clientId", "==", clientId)), (snap) => onChange(snap.docs.map((d) => ({ ...d.data(), id: d.id }))), onError);

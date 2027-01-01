@@ -6,6 +6,8 @@
 //
 //   const gifts = initGiftsAdmin({ root, store, todayIso, toast, busy, confirmDialog });
 //   gifts.start();   // starts listening, the first time the tab is opened
+//   gifts.open(cardId, { label, go });   // one card, opened from somewhere else (a client's page): its back button says `label` and calls `go`
+//   gifts.enter();   // the tab's button was pressed: the list, unless a card is on screen that was not opened from somewhere else
 //   gifts.stop();    // when the person signs out
 import { h } from "../utils.js";
 import { createInfoTip } from "../components/info-tip.js";
@@ -114,7 +116,7 @@ export function initGiftsAdmin({ root, store, todayIso, toast, busy, confirmDial
   function show(name, arg, extra) {
     const view = name === "new" ? createNewView(ctx) : name === "card" ? createCardView(ctx, arg, extra) : createListView(ctx, listMemory);
     current?.view.destroy?.(); // the card screen stops reading the receiver's stamps
-    current = { name, arg, view };
+    current = { name, arg, view, extra };
     body.replaceChildren(view.el);
     view.update();
     view.focus?.();
@@ -137,6 +139,14 @@ export function initGiftsAdmin({ root, store, todayIso, toast, busy, confirmDial
 
   return {
     ctx,
+    open(cardId, backTo = null) {
+      this.start();
+      show("card", cardId, { backTo });
+    },
+    enter() {
+      this.start();
+      if (current?.name === "card" && current.extra?.backTo) show("list"); // she came from a client's page and left it by the tab row: not that card any more
+    },
     start() {
       if (stop) return;
       show("list");
@@ -162,7 +172,7 @@ export function initGiftsAdmin({ root, store, todayIso, toast, busy, confirmDial
 /* Small pieces                                                         */
 /* ------------------------------------------------------------------ */
 
-const back = (ctx, label = "‹ All gift cards") => h("button", { type: "button", class: "mb-4 inline-flex items-center gap-1 text-sm font-medium text-plum-800 underline decoration-blush-500 underline-offset-4", onClick: () => ctx.go("list") }, label);
+const back = (ctx, label = "‹ All gift cards", go = () => ctx.go("list")) => h("button", { type: "button", class: "mb-4 inline-flex items-center gap-1 text-sm font-medium text-plum-800 underline decoration-blush-500 underline-offset-4", onClick: go }, label);
 
 const statusChip = (card, today) => { const [label, tone] = STATUS[cardStatus(card, today)]; return chip(label, tone); };
 
@@ -359,7 +369,7 @@ function createNewView(ctx) {
 /* One gift card                                                        */
 /* ------------------------------------------------------------------ */
 
-function createCardView(ctx, cardId, { fresh = false } = {}) {
+function createCardView(ctx, cardId, { fresh = false, backTo = null } = {}) {
   const { state } = ctx;
   const card = () => state.cardById.get(cardId);
   let showFresh = fresh;
@@ -624,7 +634,7 @@ function createCardView(ctx, cardId, { fresh = false } = {}) {
     renderActions(c);
   }
 
-  const el = h("div", {}, back(ctx), panel(head, balance, facts, actions, h("div", { class: "mt-6" }, usesBox), h("p", { class: "mt-6 text-xs text-plum-600" }, LAW)));
+  const el = h("div", {}, backTo ? back(ctx, backTo.label, backTo.go) : back(ctx), panel(head, balance, facts, actions, h("div", { class: "mt-6" }, usesBox), h("p", { class: "mt-6 text-xs text-plum-600" }, LAW)));
   return { el, update, destroy: stamps.stop };
 }
 

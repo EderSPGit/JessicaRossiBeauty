@@ -2,18 +2,20 @@
 <!--
   A page to try the admin "Gift cards" tab without Firebase: the screens run on an in-memory store with invented data.
   Serve the repository root and open  /tests/harness/gifts-admin.html  (the list),  #new  (a new card),  #card  (one card),  #stamp (a gift kept in an account, with the stamp button),
+  #clientgifts (the "Gift cards" section of a client's page, below the gift cards tab),
   #selftest (clicks through the main flows and prints PASS/FAIL),  #i18n (lists the texts that have no Portuguese yet).
 -->
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><base href="/public/">
 <link rel="stylesheet" href="assets/css/output.css">
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700&family=Jost:wght@400;500;600&display=swap" rel="stylesheet">
-</head><body class="min-h-screen"><div class="container-x py-8"><div id="gc-root"></div></div>
+</head><body class="min-h-screen"><div class="container-x py-8"><div id="gc-root"></div><div id="cg-root" class="mt-8"></div></div>
 <div id="toast" class="pointer-events-none fixed inset-x-0 bottom-4 z-50 flex justify-center px-4"></div>
 <script type="module">
 import { createMemoryGiftStore } from "/tests/helpers/memory-gift-store.mjs";
 import { initGiftsAdmin } from "./assets/js/admin/gifts.js";
 import { confirmDialog } from "./assets/js/components/confirm-dialog.js";
 import { h } from "./assets/js/utils.js";
+import { createClientGifts } from "./assets/js/admin/client-gifts.js";
 const wait = (ms = 60) => new Promise((r) => setTimeout(r, ms));
 const TODAY = "2026-12-29";
 const clients = [
@@ -54,6 +56,18 @@ const hash = location.hash.slice(1);
 if (hash === "new") gifts.ctx.go("new");
 if (hash === "card") gifts.ctx.go("card", "g1");
 if (hash === "stamp") { store.addCard(kept()); gifts.ctx.go("card", "g7"); }
+// the client's page section, on the same store: the cards Ana Alpha (k1) bought and keeps, in every state
+const opened = [];
+let section = null;
+const mountSection = (clientId) => { section?.destroy(); section = createClientGifts({ store: sectionStore, clientId, todayIso: () => TODAY, open: (id) => opened.push(id) }); document.querySelector("#cg-root").replaceChildren(section.el); return section; };
+const moreGifts = () => [
+  kept(),
+  card("g10", "HHHH-8888", { status: "used", balanceCents: 0, uses: [{ kind: "use", cents: 6000, date: "2026-12-02" }], purchaseDate: "2026-08-01", expiresAt: "2031-08-01", createdAt: new Date(2026, 7, 1) }),
+  card("g11", "JJJJ-9999", { purchaseDate: "2020-03-01", expiresAt: "2025-03-01", createdAt: new Date(2020, 2, 1) }),
+  card("g12", "KKKK-2345", { status: "void", toName: "Maria Mendes", purchaseDate: "2026-10-01", expiresAt: "2031-10-01", createdAt: new Date(2026, 9, 1) }),
+];
+const sectionStore = createMemoryGiftStore({ cards: [...cards, ...moreGifts()], clients, today: TODAY }); // its own copy: the tests of the tab change the other one
+if (hash === "clientgifts") mountSection("k1");
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const typeInto = (el, value) => { el.value = value; el.dispatchEvent(new Event("input", { bubbles: true })); };
@@ -68,7 +82,7 @@ if (hash === "i18n") {
   const { hasTranslation } = await import("./assets/js/lib/admin-translate.js");
   const missing = new Map();
   const collect = (label) => {
-    for (const root of [document.querySelector("#gc-root"), document.querySelector("#toast"), ...document.querySelectorAll("dialog")]) {
+    for (const root of [document.querySelector("#gc-root"), document.querySelector("#cg-root"), document.querySelector("#toast"), ...document.querySelectorAll("dialog")]) {
       const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
       for (let n = walker.nextNode(); n; n = walker.nextNode()) { const t = n.data.replace(/\s+/g, " ").trim(); if (/[A-Za-z]{3}/.test(t) && !hasTranslation(t) && !n.parentElement.closest("[data-no-translate]")) missing.set(t, label); }
       for (const el of [root, ...root.querySelectorAll("*")]) for (const a of ["placeholder", "aria-label", "title", "alt"]) { const t = (el.getAttribute?.(a) ?? "").replace(/\s+/g, " ").trim(); if (/[A-Za-z]{3}/.test(t) && !hasTranslation(t)) missing.set(t, label + " [" + a + "]"); }
@@ -116,6 +130,10 @@ if (hash === "i18n") {
   await step("card: receiver's choice, new", async () => { store.addCard(chosen()); gifts.ctx.go("card", "g5"); });
   await step("card: receiver's choice, done", async () => { const pickOne = (id) => { const s = $('select[aria-label="Treatment"]'); s.value = id; s.dispatchEvent(new Event("change")); }; clickText("Add a treatment"); pickOne("t-foot"); $("[data-use]").click(); await wait(200); });
   await step("card: receiver's choice, before the visit", async () => { gifts.ctx.go("list"); gifts.ctx.go("card", "g5"); });
+  await step("client page: her gift cards", async () => { mountSection("k1"); await wait(100); });
+  await step("client page: past ones shown", async () => { clickText("Show used, ended and cancelled", $("#cg-root")); });
+  await step("client page: nothing active", async () => { mountSection("k2"); await wait(100); });
+  await step("client page: a card opened from a client's page", async () => { gifts.open("g1", { label: "‹ Back to Ana Alpha", go: () => {} }); await wait(100); });
   document.body.append(Object.assign(document.createElement("pre"), { id: "out", textContent: [...missing].map(([t, w]) => `${w} | ${t}`).join("\n") || "(nothing missing)" }));
 }
 
@@ -353,6 +371,39 @@ if (hash === "selftest") {
     await check("a number someone already has chooses that person instead of making a second record", () => store.data.clients.filter((c) => c.phones?.[0] === "+353870001234").length === 1 && /Zed Newman/.test(text()));
     clickText("Change"); await wait(60);
     await check("Change lets her pick someone else", () => !!$('input[aria-label="Who bought it"]') && !$('input[aria-label="Who bought it"]').hidden);
+    // --- the "Gift cards" section of a client's page
+    const cg = () => document.querySelector("#cg-root").textContent;
+    mountSection("k8"); await wait(100);
+    await check("a client without gift cards gets no section", () => section.el.hidden === true && cg().trim() === "");
+    mountSection("k1"); await wait(150);
+    await check("her section lists what is active and says how much is still to be used", () => section.el.hidden === false && /Gift cards/.test(cg()) && /2 active, €50 still to be used\./.test(cg()) && /Active \(2\)/.test(cg()), cg);
+    await check("a card she bought and one given to her are both there, each with what she is to it", () => /Bought by her/.test(cg()) && /Given to her by Bia Beta Cliente/.test(cg()) && /7KQM-X9D4/.test(cg()) && /GGGG-7777/.test(cg()), cg);
+    await check("the used up, ended and cancelled ones are put away behind a button that counts them", () => /Show used, ended and cancelled \(3\)/.test(cg()) && !/HHHH-8888|JJJJ-9999|KKKK-2345/.test(cg()), cg);
+    clickText("Show used, ended and cancelled", $("#cg-root")); await wait(60);
+    await check("the button shows them by group, each group named and counted", () => /Used up \(1\)/.test(cg()) && /Ended \(1\)/.test(cg()) && /Cancelled \(1\)/.test(cg()) && /HHHH-8888/.test(cg()) && /JJJJ-9999/.test(cg()) && /Bought by her for Maria Mendes/.test(cg()) && /Hide used, ended and cancelled/.test(cg()), cg);
+    await check("a card she can still use shows what is left; one that is over shows only its amount", () => /€25 of €100 left/.test(cg()) && /€25 of €60 left/.test(cg()) && !/€0 of/.test(cg()), cg);
+    $('#cg-root button[data-card="g10"]').click();
+    await check("tapping a card asks to open that card", () => opened.join() === "g10");
+    clickText("Hide used, ended and cancelled", $("#cg-root")); await wait(60);
+    await check("Hide puts them away again", () => !/HHHH-8888/.test(cg()));
+    await sectionStore.cancel({ id: "g7" });
+    await check("her section follows a change by itself (a card cancelled moves to Cancelled)", () => /1 active, €25 still to be used\./.test(cg()) && /Show used, ended and cancelled \(4\)/.test(cg()), cg);
+    await sectionStore.cancel({ id: "g1" }); await wait(100);
+    await check("with nothing active the others are shown without a button", () => /None active\./.test(cg()) && /Cancelled \(3\)/.test(cg()) && !/Show used, ended/.test(cg()), cg);
+    mountSection("k3"); await wait(100);
+    await check("a cancelled card alone is shown", () => section.el.hidden === false && /Cancelled \(1\)/.test(cg()) && /CCCC-4444/.test(cg()));
+    section.destroy();
+    // --- a card opened from a client's page: the way back goes to her page
+    let wentBack = 0;
+    store.addCard(moreGifts()[1]);
+    gifts.open("g10", { label: "‹ Back to Ana Alpha", go: () => { wentBack += 1; } }); await wait(100);
+    await check("a card opened from a client's page says how to go back to her", () => /HHHH-8888/.test(text()) && !!document.querySelector("#gc-root button") && [...document.querySelectorAll("#gc-root button")].some((b) => b.textContent.trim() === "‹ Back to Ana Alpha") && !/‹ All gift cards/.test(text()), text);
+    clickText("‹ Back to Ana Alpha"); await wait(60);
+    await check("that button takes her back to the client's page (here: calls what it was given)", () => wentBack === 1);
+    gifts.enter(); await wait(100);
+    await check("pressing the tab's button afterwards shows the list, not that card", () => /‹ All gift cards/.test(text()) === false && /Search by code or name/.test(text()) || !!$('input[aria-label="Search gift cards"]'));
+    gifts.ctx.go("card", "g10"); await wait(60); gifts.enter(); await wait(60);
+    await check("a card opened in the tab itself stays when the tab's button is pressed", () => !!$("[data-code]") || /HHHH-8888/.test(text()));
   } catch (error) {
     out.push("FAIL the run stopped with an error: " + error.message + " " + String(error.stack).split("\n").slice(0, 3).join(" | "));
   }
