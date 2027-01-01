@@ -105,7 +105,7 @@ export function createClientView(ctx, clientId) {
   // The code comes back from the Cloud Function once; it is kept here only while this page is open, so Jessica can send it.
   let issued = null; // { code, kind, phone, firstName, expiresAt }
   const accessBox = h("div", { class: "mt-4" });
-  let accessStatus = () => {}; // shows the access state (Active, Not set up…) on the closed "My card on the website" section
+  let accessStatus = () => {}; // shows the access state (Active, Not set up…) on the closed "My card account on the website" section
   const accessError = errorBox();
   const dayOf = (date) => fmtMoment(date).split(",")[0];
   const accessWords = (c, access) => {
@@ -293,7 +293,7 @@ export function createClientView(ctx, clientId) {
       arrow);
     return { el: h("div", { class: "mt-4" }, panel(button, content)), setStatus: (node) => status.replaceChildren(...(node ? [node] : [])) };
   }
-  const accessFold = fold("My card on the website", "Lets her see her own card online.",
+  const accessFold = fold("My card account on the website", "Her sign-in to My card. Reset a forgotten password here.",
     h("div", {}, note("Lets her see her own card with her mobile number and a password she chooses. You never see the password. You send her a link and a 6-digit code on WhatsApp, and she does the rest."), accessBox));
   accessStatus = accessFold.setStatus;
   const paperFold = fold("Stamps from a paper card", "For stamps she already has on paper.",

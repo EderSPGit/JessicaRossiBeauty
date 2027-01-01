@@ -19,6 +19,7 @@ import { signUpOpen, linkMessage, signInHelpMessage } from "./lib/gift-account.j
 import { createGiftKeep } from "./components/gift-keep.js";
 import { createGiftLocked } from "./components/gift-locked.js";
 import { createGiftHistory } from "./components/gift-history.js";
+import { watchGift } from "./lib/gift-live.js";
 import { hasHistory } from "./lib/gift-history.js";
 import { tokenFromSearch, receiverStatusLine, reportMessage, bookMessage, treatmentWanted } from "./lib/gift-receiver.js";
 import { basketOptions, wishItems, summarize, minutesOf } from "./lib/gift-basket.js";
@@ -146,9 +147,11 @@ async function buildChoice(gift, token) {
   const refresh = () => bookActions.setHref(hrefNow());
   let queue = Promise.resolve(); // one request after the other, each with everything chosen so far
   const persist = () => {
+    saving.count += 1;
     queue = queue.catch(() => {}).then(async () => {
       try { gift.wish = (await saveGiftWish({ token, treatmentIds: choice.ids, when: choice.when })).data.wish; }
       catch (error) { throw Object.assign(error, { userMessage: userMessage(error) }); }
+      finally { saving.count -= 1; }
     });
     return queue;
   };
@@ -180,7 +183,37 @@ function lockedPage(gift) {
   root.replaceChildren(locked.el, aboutJessica(gift));
 }
 
+// Saves of her own choice that are on their way: while there are any, the page is not redrawn under her (see watchGift below).
+const saving = { count: 0 };
+let watcher = null;
+
+// A field she is typing in or choosing from: the page is not redrawn under her hands.
+const inField = () => Boolean(root.contains(document.activeElement) && document.activeElement?.matches?.("input, select, textarea"));
+
+/**
+ * When Jessica saves a visit the page changes by itself (lib/gift-live.js asks again now and then). Only what can change is drawn again:
+ * the status line, "What you have used" and "Choose your treatments" (her choice without what was done). The card, the keep section
+ * and the rest stay as they are. A different status (used up, cancelled, locked) draws the whole page again.
+ */
+function keepUpToDate(gift, token, parts) {
+  watcher?.stop();
+  watcher = watchGift({
+    current: gift,
+    fetchGift: async () => (await openGift({ token })).data.gift,
+    canUpdate: () => saving.count === 0 && !inField(),
+    async onChange(next) {
+      if (next.locked || next.status !== gift.status) return start();
+      parts.status.textContent = receiverStatusLine(next, isoToDmy);
+      parts.history.replaceChildren(hasHistory(next) ? createGiftHistory({ gift: next }).el : "");
+      const choose = next.status === "active" ? await buildChoice(next, token) : null;
+      parts.choose.replaceChildren(choose ?? "");
+      keepUpToDate(next, token, parts);
+    },
+  });
+}
+
 async function start() {
+  watcher?.stop();
   const token = tokenFromSearch(location.search);
   if (!token) return say(NO_LINK);
   await auth.authStateReady(); // before the gift is asked for: a gift kept in an account opens only for the client who is signed in
@@ -198,15 +231,21 @@ async function start() {
   // The gift is in her account (a kept gift opens for its owner only): the way back to My card is at the top, not only at the bottom.
   const back = gift.kept ? h("div", { class: "mx-auto w-full max-w-[28rem] sm:max-w-3xl" },
     h("a", { href: "card.html", "data-back-to-card": "", class: "inline-flex items-center gap-2 rounded-full border border-plum-300 px-4 py-2 text-sm font-medium text-plum-800 transition hover:bg-plum-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-plum-600" }, h("span", { "aria-hidden": "true" }, "‹"), "Back to My card")) : "";
+  const parts = {
+    status: h("p", { class: "mx-auto mt-4 max-w-md text-center text-sm text-plum-700" }, receiverStatusLine(gift, isoToDmy)),
+    history: h("div", { "data-live": "history" }, hasHistory(gift) ? createGiftHistory({ gift }).el : ""), // what was already used, line by line (Jessica writes it in the admin)
+    choose: h("div", { "data-live": "choose" }, choose ?? ""),
+  };
   root.replaceChildren(
     back,
     h("p", { class: "mx-auto mt-8 max-w-md text-center text-plum-800 sm:mt-0" }, gift.toName ? `A gift for ${gift.toName}. Tap the card to open it.` : "A gift for you. Tap the card to open it."),
     h("div", { class: "mx-auto mt-6 w-full max-w-[28rem] sm:max-w-3xl" }, book.el),
-    h("p", { class: "mx-auto mt-4 max-w-md text-center text-sm text-plum-700" }, receiverStatusLine(gift, isoToDmy)),
-    hasHistory(gift) ? createGiftHistory({ gift }).el : "", // what was already used, line by line (Jessica writes it in the admin)
-    choose ?? "",
+    parts.status,
+    parts.history,
+    parts.choose,
     gift.status === "active" ? keepSection(gift, token) : "",
     aboutJessica(gift));
+  keepUpToDate(gift, token, parts);
 }
 
 start();

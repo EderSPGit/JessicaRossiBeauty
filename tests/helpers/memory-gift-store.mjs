@@ -1,12 +1,14 @@
 // An in-memory copy of public/assets/js/admin/gifts-firestore.js with the same methods, for tests/harness/gifts-admin.html.
 // It applies the same plans (lib/gift-cards.js) as the real one. Data passed to it is invented.
+import { visitId } from "../../public/assets/js/lib/loyalty-store.js";
 import { makeCode, expiryFor, planRedeem, planRefund, planEditUse, planRemoveUse, planExtend, planVoid, planReactivate, planNote } from "../../public/assets/js/lib/gift-cards.js";
 
 const userError = (message) => Object.assign(new Error(message), { userFacing: true });
 
-export function createMemoryGiftStore({ cards = [], clients = [], access = [], treatments = [], categories = [], today = "2026-12-29" } = {}) {
-  const data = { cards: structuredClone(cards), clients: structuredClone(clients), access: structuredClone(access), treatments: structuredClone(treatments), categories: structuredClone(categories), activity: [], codes: new Set(cards.map((card) => card.code)) };
+export function createMemoryGiftStore({ cards = [], clients = [], access = [], treatments = [], categories = [], visits = [], serviceCards = {}, today = "2026-12-29" } = {}) {
+  const data = { cards: structuredClone(cards), clients: structuredClone(clients), access: structuredClone(access), treatments: structuredClone(treatments), categories: structuredClone(categories), visits: structuredClone(visits), activity: [], codes: new Set(cards.map((card) => card.code)) };
   const listeners = new Set();
+  const stampListeners = new Set();
   let counter = 0;
   const emit = () => listeners.forEach((fn) => fn({ cards: [...data.cards], clients: [...data.clients], access: [...data.access], treatments: [...data.treatments], categories: [...data.categories], ready: { cards: true, clients: true, access: true } }));
   const apply = (card, plan) => {
@@ -23,6 +25,15 @@ export function createMemoryGiftStore({ cards = [], clients = [], access = [], t
     listen(onChange) { listeners.add(onChange); queueMicrotask(emit); return () => listeners.delete(onChange); },
     /** A card that is already there (for tests that need one with a receiver's choice). */
     addCard(card) { data.cards.unshift(structuredClone(card)); emit(); },
+    listenStamps(clientId, onChange) { const fn = () => onChange(data.visits.filter((visit) => visit.clientId === clientId).map((visit) => ({ ...visit }))); stampListeners.add(fn); queueMicrotask(fn); return () => stampListeners.delete(fn); },
+    async loadServiceCards() { return { ...serviceCards }; },
+    async addStamp({ client, kind, date, note = "" }) {
+      const id = visitId(client.id, kind, date);
+      if (data.visits.some((visit) => visit.id === id)) throw userError("Already stamped.");
+      data.visits.push({ id, clientId: client.id, kind, date, source: "manual", ...(note ? { note } : {}), createdAt: new Date() });
+      stampListeners.forEach((fn) => fn());
+      return id;
+    },
     async logActivity(type, text) { data.activity.unshift({ type, text, createdAt: new Date() }); },
     async addPerson({ name, phones, freshaNames }) {
       const person = { id: `p${String(++counter).padStart(3, "0")}`, name, freshaNames, phones, status: "contact", note: "Added when making a gift card.", createdAt: new Date(), updatedAt: new Date() };

@@ -391,6 +391,22 @@ try {
   await go(newLink); await answered();
   check("a card never used has no history section", (await run(`document.querySelectorAll("[data-gift-history]").length`)) === 0);
 
+  // 4c3. Jessica saves a visit while the receiver has the page open: the page follows by itself (she is not asked to reload)
+  await db.doc("giftCards/gxone000001").update({ wish: { items: [{ treatmentId: "eyebrow", title: "Eyebrow design", priceCents: 2500, minutes: 30 }], when: [], at: new Date() } });
+  await go(newLink); await answered();
+  await until(`[...document.querySelectorAll("[data-live=choose] select")].some((s) => s.value === "eyebrow")`, "her saved choice is shown");
+  await run(`(() => { document.querySelector("[data-live=history]").previousElementSibling.previousElementSibling.__keep = true; })()`);
+  check("before the visit there is no history and her choice is shown", (await run(`document.querySelectorAll("[data-gift-history]").length`)) === 0 && (await run(`[...document.querySelectorAll("[data-live=choose] select")].some((s) => s.value === "eyebrow")`)) === true);
+  await db.doc("giftCards/gxone000001").update({ balanceCents: 7500, uses: [{ kind: "use", cents: 2500, date: "2026-12-30", items: [{ title: "Eyebrow design", priceCents: 2500, treatmentId: "eyebrow" }] }], wish: null });
+  await run(`window.dispatchEvent(new Event("focus"))`); // coming back to the page asks again (otherwise it asks every 45 seconds)
+  await until(`document.querySelectorAll("[data-history-line]").length === 1`, "the page shows the new visit by itself");
+  check("the new visit and what is left appear without a reload", /€25 used of €100|€25 usados de €100/.test(await rootText()) && /€75 left|Restam €75/.test(await rootText()), () => rootText());
+  await until(`![...document.querySelectorAll("[data-live=choose] select")].some((s) => s.value === "eyebrow")`, "her choice is cleared on the page");
+  check("what was done is no longer selected in her choice", (await run(`[...document.querySelectorAll("[data-live=choose] select")].some((s) => s.value === "eyebrow")`)) === false);
+  check("the card she opened is left alone (the page was not drawn again)", (await run(`document.querySelector("[data-live=history]").previousElementSibling.previousElementSibling.__keep === true`)) === true);
+  await shot("receiver-live");
+  await db.doc("giftCards/gxone000001").update({ balanceCents: 10000, uses: [], wish: null });
+
   // 4d. Cards that are over go in their own tab; the newest card she can use comes first
   await db.doc("giftCards/gxtwo000002").set({ code: "WXYZ-1111", buyerClientId: "c1", amount: 50, balanceCents: 5000, status: "void", purchaseDate: "2026-12-21", expiresAt: "2031-12-21", uses: [], paidWith: "studio" });
   await db.doc("giftCards/gxthree00003").set({ code: "MNOP-2222", buyerClientId: "c1", amount: 60, balanceCents: 6000, status: "active", purchaseDate: "2026-12-28", expiresAt: "2031-12-28", uses: [], paidWith: "studio" });

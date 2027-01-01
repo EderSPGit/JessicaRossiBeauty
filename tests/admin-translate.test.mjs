@@ -59,3 +59,13 @@ test("gift cards: the receiver's choice (when it was saved, new or not, cleared 
   assert.equal(translate("The line was changed. The receiver's choice (Foot spa) was cleared because it was done.", "pt"), "A linha foi mudada. A escolha da pessoa (Foot spa) foi apagada porque já foi feita.");
   assert.equal(translate("Gift card 7KQM-X9D4 (Ana Alpha): the receiver's choice (Foot spa) was cleared because it was done.", "pt"), "Vale-presente 7KQM-X9D4 (Ana Alpha): a escolha da pessoa (Foot spa) foi apagada porque já foi feita.");
 });
+
+test("gift cards: the loyalty stamp under a visit has Portuguese", () => {
+  assert.equal(translate("Loyalty stamp for", "pt"), "Carimbo de fidelidade para");
+  assert.equal(translate("Add to Waxing card", "pt"), "Adicionar ao Cartão de depilação");
+  assert.equal(translate("Eyebrow card: stamped", "pt"), "Cartão de sobrancelha: carimbado");
+  assert.equal(translate("Waxing card: stamp added for Ana Alpha.", "pt"), "Cartão de depilação: carimbo adicionado para Ana Alpha.");
+  assert.equal(translate("circle 3 of 10", "pt"), "círculo 3 de 10");
+  assert.equal(translate("a FREE visit", "pt"), "uma visita GRÁTIS");
+});
+

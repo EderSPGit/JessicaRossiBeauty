@@ -1,7 +1,7 @@
 <!doctype html>
 <!--
   A page to try the admin "Gift cards" tab without Firebase: the screens run on an in-memory store with invented data.
-  Serve the repository root and open  /tests/harness/gifts-admin.html  (the list),  #new  (a new card),  #card  (one card),
+  Serve the repository root and open  /tests/harness/gifts-admin.html  (the list),  #new  (a new card),  #card  (one card),  #stamp (a gift kept in an account, with the stamp button),
   #selftest (clicks through the main flows and prints PASS/FAIL),  #i18n (lists the texts that have no Portuguese yet).
 -->
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><base href="/public/">
@@ -39,6 +39,12 @@ const treatments = [
 // a card whose receiver chose two treatments of the menu (ids as on the menu) and a day that is over, before any visit
 const chosen = (at = new Date(2026, 11, 20, 9, 5)) => card("g5", "EEEE-5555", { amount: 100, balanceCents: 10000, wish: { items: [{ treatmentId: "t-foot", title: "Foot spa", priceCents: 3500, minutes: 30 }, { treatmentId: "t-wax", title: "Full face wax", priceCents: 4000, minutes: 40 }], when: [{ date: "2026-12-28", time: "14:00" }], at } });
 const store = createMemoryGiftStore({ cards, clients, access, treatments, categories, today: TODAY });
+// a gift kept in the account of Ana Alpha (k1): a visit with a waxing treatment, one that earns nothing, and one with a treatment no card knows
+const kept = () => card("g7", "GGGG-7777", { amount: 100, balanceCents: 2500, receiverClientId: "k1", buyerClientId: "k2", buyerName: "Bia Beta Cliente", uses: [
+  { kind: "use", cents: 4000, date: "2026-12-28", items: [{ title: "Full face wax", priceCents: 4000, treatmentId: "t-wax" }] },
+  { kind: "use", cents: 3500, date: "2026-12-27", items: [{ title: "Foot spa", priceCents: 3500, treatmentId: "t-foot" }] },
+  { kind: "use", cents: 2000, date: "2026-12-26", items: [{ title: "Brow tint", priceCents: 2000, treatmentId: "t-tint" }] },
+] });
 const toast = (m) => { document.querySelector("#toast").replaceChildren(h("p", { class: "pointer-events-auto max-w-md rounded-2xl bg-plum-800 px-5 py-3 text-sm text-blush-50" }, m)); };
 const busy = async (button, label, task) => { const original = button.textContent; button.disabled = true; button.textContent = label; try { await task(); return true; } catch (error) { toast(error?.userFacing ? error.message : "Could not complete the action. Please try again."); return false; } finally { button.disabled = false; button.textContent = original; } };
 const gifts = initGiftsAdmin({ root: document.querySelector("#gc-root"), store, todayIso: () => TODAY, toast, busy, confirmDialog });
@@ -47,6 +53,7 @@ await wait(100);
 const hash = location.hash.slice(1);
 if (hash === "new") gifts.ctx.go("new");
 if (hash === "card") gifts.ctx.go("card", "g1");
+if (hash === "stamp") { store.addCard(kept()); gifts.ctx.go("card", "g7"); }
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const typeInto = (el, value) => { el.value = value; el.dispatchEvent(new Event("input", { bubbles: true })); };
@@ -104,6 +111,8 @@ if (hash === "i18n") {
   await step("card: ended", async () => { gifts.ctx.go("card", "g3"); });
   await step("card: cancelled", async () => { gifts.ctx.go("card", "g4"); });
   await step("card: fresh", async () => { gifts.ctx.go("card", "g1", { fresh: true }); });
+  await step("card: a kept gift offers a stamp", async () => { store.addCard(kept()); gifts.ctx.go("card", "g7"); await wait(100); });
+  await step("card: add the stamp", async () => { clickText("Add to Waxing card"); await wait(200); });
   await step("card: receiver's choice, new", async () => { store.addCard(chosen()); gifts.ctx.go("card", "g5"); });
   await step("card: receiver's choice, done", async () => { const pickOne = (id) => { const s = $('select[aria-label="Treatment"]'); s.value = id; s.dispatchEvent(new Event("change")); }; clickText("Add a treatment"); pickOne("t-foot"); $("[data-use]").click(); await wait(200); });
   await step("card: receiver's choice, before the visit", async () => { gifts.ctx.go("list"); gifts.ctx.go("card", "g5"); });
@@ -261,6 +270,21 @@ if (hash === "selftest") {
     clickText("Add a treatment"); await wait(40); pick(0, "t-tint"); await wait(40); typeInto($('#gc-root input[aria-label="Price in euros"]'), "20"); await wait(30);
     $("[data-use]").click(); await wait(220);
     await check("a treatment she did not choose leaves her choice alone, and the same day asks Jessica to check", () => store.data.cards.find((c) => c.id === "g6").wish.items.length === 2 && $("[data-wish-status]")?.dataset.wishStatus === "same" && /Saved on the day of the last visit \(29\/12\/2026\)\. Check if this is a new choice\./.test(text()), () => text().slice(0, 1300));
+
+    // --- a loyalty stamp for the RECEIVER, offered under the visit and added only when Jessica taps
+    store.addCard(kept()); gifts.ctx.go("card", "g7"); await wait(120);
+    const offers = () => [...document.querySelectorAll("[data-stamp-offer]")];
+    await check("a visit with a waxing treatment offers a stamp for the receiver (not the buyer), and nothing is added by itself", () => offers().length === 1 && /Loyalty stamp for\s*Ana Alpha/.test(offers()[0].textContent) && /Add to Waxing card/.test(offers()[0].textContent) && store.data.visits.length === 0 && !/Bia Beta/.test(offers()[0].textContent), () => offers().map((o) => o.textContent).join(" | "));
+    await check("it says where the stamp would land", () => /circle 1 of 10/.test(offers()[0].textContent), () => offers()[0].textContent);
+    await check("a treatment that earns nothing, or that no card knows, has no offer", () => document.querySelectorAll("[data-use-line]").length === 3 && offers().length === 1);
+    clickText("Add to Waxing card"); await wait(250);
+    await check("the stamp is added to the receiver on the day of the visit, with the gift card in its note", () => store.data.visits.length === 1 && store.data.visits[0].clientId === "k1" && store.data.visits[0].kind === "waxing" && store.data.visits[0].date === "2026-12-28" && store.data.visits[0].source === "manual" && /GGGG-7777/.test(store.data.visits[0].note), () => JSON.stringify(store.data.visits));
+    await check("the line then says it is stamped, and the button is gone", () => !!$("[data-stamp-done=waxing]") && !/Add to Waxing card/.test(text()) && /Waxing card: stamped/.test(text()), () => offers()[0]?.textContent);
+    await check("the toast and the History say it, in the words of the Loyalty tab", () => /stamp added for Ana Alpha/.test($("#toast").textContent) && store.data.activity.some((a) => a.type === "stamp" && /^Stamp added \(added by hand\): Ana Alpha, waxing card, 28\/12\/2026\.$/.test(a.text)), () => JSON.stringify(store.data.activity.slice(0, 2)));
+    const twice = await store.addStamp({ client: { id: "k1", name: "Ana Alpha" }, kind: "waxing", date: "2026-12-28" }).then(() => "added", (error) => error.message);
+    await check("the same visit cannot be stamped twice", () => /Already stamped/.test(twice) && store.data.visits.length === 1, () => twice);
+    gifts.ctx.go("card", "g1"); await wait(100);
+    await check("a gift that is not kept in an account offers no stamp", () => offers().length === 0);
 
     // --- end day: later only
     clickText("‹ All gift cards"); await wait(80);

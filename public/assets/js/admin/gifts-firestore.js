@@ -6,8 +6,9 @@
 // two taps (or two devices) can never spend the same euros twice. Nothing here can lower a card's value or shorten its life:
 // the rules of the database refuse that too.
 import {
-  collection, doc, setDoc, runTransaction, onSnapshot, serverTimestamp, query, orderBy, limit,
+  collection, doc, setDoc, getDoc, writeBatch, runTransaction, onSnapshot, serverTimestamp, query, orderBy, limit, where,
 } from "https://www.gstatic.com/firebasejs/12.14.0/firebase-firestore.js";
+import { visitId } from "../lib/loyalty-store.js";
 import { makeCode, expiryFor, planRedeem, planRefund, planEditUse, planRemoveUse, planExtend, planVoid, planReactivate, planNote } from "../lib/gift-cards.js";
 
 export const CARD_LIMIT = 500;
@@ -46,6 +47,27 @@ export function createGiftStore({ db }) {
         onSnapshot(collection(db, "categories"), (snap) => { data.categories = read(snap); push(); }, () => {}),
       ];
       return () => stops.forEach((stop) => stop());
+    },
+
+    /** The stamps of ONE client (the receiver who keeps a gift), live. Read only while her gift is on screen. Returns the function that stops. */
+    listenStamps(clientId, onChange, onError) {
+      return onSnapshot(query(collection(db, "visits"), where("clientId", "==", clientId)), (snap) => onChange(snap.docs.map((d) => ({ ...d.data(), id: d.id }))), onError);
+    },
+
+    /** Which services count for which card (settings/loyalty, what Jessica chose in the Loyalty tab). Nothing (the built-in rules) if it cannot be read. */
+    async loadServiceCards() {
+      try { const snap = await getDoc(doc(db, "settings", "loyalty")); return snap.exists() ? snap.data().serviceCards ?? {} : {}; } catch { return {}; }
+    },
+
+    /** One stamp on a loyalty card, dated as the visit (the same record as one added in the Loyalty tab: the Fresha upload never doubles it). */
+    async addStamp({ client, kind, date, note = "" }) {
+      const ref = doc(db, "visits", visitId(client.id, kind, date));
+      const batch = writeBatch(db);
+      batch.set(ref, { clientId: client.id, kind, date, source: "manual", ...(note ? { note } : {}), createdAt: serverTimestamp() });
+      batch.delete(doc(db, "dismissals", ref.id)); // adding the stamp again undoes an earlier removal of that visit
+      if (client.status === "contact") batch.update(doc(db, "clients", client.id), { status: "client", updatedAt: serverTimestamp() });
+      await batch.commit();
+      return ref.id;
     },
 
     /** A line of the History (shared with the Loyalty tab). */

@@ -211,3 +211,17 @@ For a card that shows an **amount** the receiver can choose up to **4 treatments
 - Rules: the admin may now change `wish`, but only together with a change of `uses`, only to clear it or to leave fewer treatments with the same days and save time (`validWishChange`). **Needs `firebase deploy --only firestore:rules`.**
 - Decided the same day: the treatments, prices and the note stay visible on the receiver's page (for the next choice); nothing about refunds or cash is shown to the receiver on the page (the law says what Jessica must do; it is not advertised).
 
+## 18. The receiver's page follows Jessica's changes (1 Jan 2027)
+
+- A gift page that is open now updates by itself when Jessica saves, edits or removes a visit (or cancels the card): the status line, "What you have used" and "Choose your treatments" (her choice, without what was done) are drawn again; the card she opened, the keep section and the rest are left alone. A different status (used up, cancelled, locked) draws the whole page again.
+- How: nothing about a gift is public, so the database cannot tell the page. `lib/gift-live.js` (`watchGift`) asks `openGift` again when she comes back to the page (tab shown, phone unlocked) and every 45 seconds while the page is in front of her, for 30 minutes after her last visit to it (about 40 questions; the server allows 200 an hour per connection and 600 per card). It draws only when the lines, the balance or the status changed, never while she is typing in a field or a save of her own is on its way (the change waits for the next question), and stops asking for a while if the server says "too many". Her own choice is not part of the comparison: she saves that herself.
+- So it is near-instant, not instant: up to about 45 seconds while she looks at the page, immediately when she comes back to it.
+- Admin wording: the section is now "My card account on the website" ("Her sign-in to My card. Reset a forgotten password here.").
+
+## 19. A loyalty stamp from a gift card visit, by one tap (1 Jan 2027)
+
+- Under a line of "What was used" whose treatments count for a loyalty card (same rules as the Fresha upload, `classifyService`, plus Jessica's own "which services count" setting) the admin shows **"Loyalty stamp for <receiver>: Add to Eyebrow card"** (or Waxing, or both). It shows where the stamp would land ("circle 3 of 10", or "a FREE visit"). After the tap it says "Eyebrow card: stamped".
+- It appears only when the gift is **kept in a My card account** (`receiverClientId`): the stamp always goes to the **receiver**, never to the buyer. Nothing is stamped by itself; Jessica taps (decision of 29 Dec: she stamps once the receiver has said yes to the card).
+- The stamp is the same record as one added in the Loyalty tab (`visits/<client>_<card>_<day>`, source "manual", the note says "Gift card CODE"), dated the day of the visit, so the Fresha upload never doubles it and the database refuses a second one for the same visit. The History gets the same line as the Loyalty tab ("Stamp added (added by hand): …").
+- Code: `lib/gift-stamps.js` (rules), `admin/gift-stamps.js` (the button; reads only the receiver's stamps and the settings while her gift is on screen), two store methods (`listenStamps`, `addStamp`). No new rules: the admin already creates stamps.
+

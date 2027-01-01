@@ -15,13 +15,14 @@ import { searchWords, matchesWords } from "../lib/search.js";
 import { formatPhone, whatsappChatLink } from "../lib/loyalty-clients.js";
 import { wishItems, summarize, itemLine, totalLine, coverLine, basketOptions } from "../lib/gift-basket.js";
 import { wishWhen, whenText } from "../lib/gift-when.js";
+import { createStampOffers } from "./gift-stamps.js";
 import { savedLine, wishStatus, statusText, dayPassed } from "../lib/gift-wish-status.js";
 import { planNewPerson, prefillFromSearch } from "../lib/gift-buyer.js";
 import {
   MIN_AMOUNT, PAID_WITH, EXPIRY_YEARS, REFUND_THRESHOLD_CENTS, cardStatus, spentCents, refundedCents, checkNewCard, expiryFor, fmtEuro, matchesCard,
   canRefund, mustRefund, validCode, formatCode, itemsTotalCents, sameLine,
 } from "../lib/gift-cards.js";
-import { fmtDate, chip, panel, heading, note, errorBox, showError, smallButton } from "./loyalty-ui.js";
+import { fmtDate, chip, panel, heading, note, errorBox, showError, smallButton, KIND_LABEL } from "./loyalty-ui.js";
 
 const STATUS = {
   active: ["Active", "good"],
@@ -36,7 +37,7 @@ const MAX_ROWS = 200;
 
 /** The store, with a line in the History for every change (the screens do not know about it). */
 function withLog(store) {
-  const log = async (text) => { try { await store.logActivity("gift", text); } catch (error) { console.error("History line not written", error); } };
+  const log = async (text, type = "gift") => { try { await store.logActivity(type, text); } catch (error) { console.error("History line not written", error); } };
   const who = (card) => `${formatCode(card.code)} (${card.buyerName})`;
   // the treatments that were done are taken out of what the receiver chose: say so in the History, in case a line was a mistake
   const logWish = async (card, done) => { if (done?.wishDone?.length) await log(`Gift card ${who(card)}: the receiver's choice (${done.wishDone.join(", ")}) was cleared because it was done.`); };
@@ -66,6 +67,10 @@ function withLog(store) {
       await log(text);
       await logWish(card, done);
       return done;
+    },
+    async addStamp(args) {
+      await store.addStamp(args);
+      await log(`Stamp added (added by hand): ${args.client.name}, ${KIND_LABEL[args.kind].toLowerCase()}, ${fmtDate(args.date)}.`, "stamp"); // the same line and type as in the Loyalty tab
     },
     async removeUse(card, args) {
       const before = card.uses?.[args.index];
@@ -100,6 +105,7 @@ export function initGiftsAdmin({ root, store, todayIso, toast, busy, confirmDial
 
   function show(name, arg, extra) {
     const view = name === "new" ? createNewView(ctx) : name === "card" ? createCardView(ctx, arg, extra) : createListView(ctx, listMemory);
+    current?.view.destroy?.(); // the card screen stops reading the receiver's stamps
     current = { name, arg, view };
     body.replaceChildren(view.el);
     view.update();
@@ -352,6 +358,7 @@ function createCardView(ctx, cardId, { fresh = false } = {}) {
   let editingEnd = false;
   let editingNote = false;
   let editing = null; // { index, line, form }: the line of "What was used" she is correcting
+  const stamps = createStampOffers({ ctx, onChange: () => update() }); // the loyalty stamp button under a line (gift-stamps.js)
 
   const head = h("div", {});
   const balance = h("div", {});
@@ -545,7 +552,7 @@ function createCardView(ctx, cardId, { fresh = false } = {}) {
         ? h("ul", { class: "mt-2 divide-y divide-blush-200 overflow-hidden rounded-2xl border border-blush-300 text-sm" }, rows.map(({ use, index }) => editing?.index === index
           ? h("li", { class: "bg-blush-50 px-4 py-3", "data-use-editing": "" }, editing.form.el)
           : h("li", { class: "flex flex-wrap items-center justify-between gap-2 bg-white px-4 py-2.5", "data-use-line": "" },
-            h("span", { class: "min-w-0" }, h("span", { class: "font-medium text-plum-900" }, fmtDate(use.date)), lineWhat(use)),
+            h("span", { class: "min-w-0" }, h("span", { class: "font-medium text-plum-900" }, fmtDate(use.date)), lineWhat(use), stamps.lineEl(c, use)),
             h("span", { class: "flex flex-wrap items-center gap-2" },
               h("span", { class: "font-medium text-plum-900" }, use.kind === "refund" ? `${fmtEuro(use.cents)} paid back` : `${fmtEuro(use.cents)} used`),
               use.kind === "use" && changeable ? [
@@ -597,6 +604,7 @@ function createCardView(ctx, cardId, { fresh = false } = {}) {
   function update() {
     const c = card();
     if (!c) return;
+    stamps.follow(c.receiverClientId ?? "");
     useForm.setMenu(basketOptions(state.treatments, ctx.todayIso()), state.categories);
     renderHead(c);
     renderBalance(c);
@@ -606,6 +614,6 @@ function createCardView(ctx, cardId, { fresh = false } = {}) {
   }
 
   const el = h("div", {}, back(ctx), panel(head, balance, facts, actions, h("div", { class: "mt-6" }, usesBox), h("p", { class: "mt-6 text-xs text-plum-600" }, LAW)));
-  return { el, update };
+  return { el, update, destroy: stamps.stop };
 }
 

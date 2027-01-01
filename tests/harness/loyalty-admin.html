@@ -251,11 +251,11 @@ setTimeout(async () => {
       const saveEdit = async () => { dlg().querySelector("[data-confirm-stamp]").click(); await wait(200); };
       await check("the old Visits section is gone", () => !/Visits\b/.test(document.querySelector("#ly-root").textContent.replace(/Last visit|First visit/g, "")) && !document.querySelector("button[aria-controls^='cardgroup-']"));
       await check("every stamp on the card is a button", () => [...document.querySelectorAll("button[data-stamp-id]")].length >= 3 && [...document.querySelectorAll("button[data-stamp-id]")].every((b) => store.data.visits.some((v) => v.id === b.dataset.stampId)));
-      await check("the rarely used sections start folded", () => ["fold-stamps-from-a-paper-card", "fold-my-card-on-the-website"].every((id) => document.getElementById(id)?.hidden === true));
-      document.querySelector('[aria-controls="fold-my-card-on-the-website"]').click(); await wait(30);
-      await check("a folded section opens when its title is tapped", () => document.getElementById("fold-my-card-on-the-website").hidden === false && document.querySelector('[aria-controls="fold-my-card-on-the-website"]').getAttribute("aria-expanded") === "true");
-      await check("the closed My card section shows its status", () => /No access yet|Active|Code sent/.test(document.querySelector('[aria-controls="fold-my-card-on-the-website"]').textContent));
-      document.querySelector('[aria-controls="fold-my-card-on-the-website"]').click(); await wait(30);
+      await check("the rarely used sections start folded", () => ["fold-stamps-from-a-paper-card", "fold-my-card-account-on-the-website"].every((id) => document.getElementById(id)?.hidden === true));
+      document.querySelector('[aria-controls="fold-my-card-account-on-the-website"]').click(); await wait(30);
+      await check("a folded section opens when its title is tapped", () => document.getElementById("fold-my-card-account-on-the-website").hidden === false && document.querySelector('[aria-controls="fold-my-card-account-on-the-website"]').getAttribute("aria-expanded") === "true");
+      await check("the closed My card section shows its status", () => /No access yet|Active|Code sent/.test(document.querySelector('[aria-controls="fold-my-card-account-on-the-website"]').textContent));
+      document.querySelector('[aria-controls="fold-my-card-account-on-the-website"]').click(); await wait(30);
       await openEdit("k1_eyebrow_2026-12-20");
       await check("tapping a stamp opens its box: title, date, note, remove", () => /Stamp on circle/.test(dlg().textContent) && /Added by hand/.test(dlg().textContent) && !!dlg().querySelector("[data-remove-stamp]") && $('dialog[open] input[aria-label="Date of the visit"]').value === "20/12/2026" && dlg().querySelector("input[maxlength='200']").value === "came with a friend");
       await check("nothing to save until something changes", () => dlg().querySelector("[data-confirm-stamp]").disabled);
@@ -557,7 +557,7 @@ setTimeout(async () => {
       const accessText = () => document.querySelector("#ly-root").textContent;
       const said2 = (re) => store.data.activity.some((entry) => re.test(entry.text));
       loyalty.ctx.go("client", "k1"); await wait(120);
-      await check("access: a client without access says so and offers a code", () => (/My card on the website/.test(accessText()) && /No access yet/.test(accessText()) && !!btn("Send access code") && !btn("Switch access off")), () => accessText().slice(0, 600));
+      await check("access: a client without access says so and offers a code", () => (/My card account on the website/.test(accessText()) && /Reset a forgotten password here/.test(accessText()) && /No access yet/.test(accessText()) && !!btn("Send access code") && !btn("Switch access off")), () => accessText().slice(0, 600));
       clickText("Send access code"); await wait(250);
       const result = document.querySelector("[data-access-result]");
       const shownCode = result?.querySelector("p.font-display")?.textContent ?? "";

@@ -50,7 +50,7 @@ export const EXACT_LOYALTY = {
   "Import": "Importar",
   "For a visit that was forgotten.": "Para uma visita que foi esquecida.",
   "For stamps she already has on paper.": "Para carimbos que ela já tem no papel.",
-  "Lets her see her own card online.": "Permite que ela veja o próprio cartão online.",
+  "Her sign-in to My card. Reset a forgotten password here.": "O acesso dela ao Meu cartão. Aqui você refaz uma senha esquecida.",
   "History": "Histórico",
   "Close to a free visit": "Perto de uma visita grátis",
   "Needs attention": "Precisa de atenção",
@@ -318,7 +318,7 @@ export const EXACT_LOYALTY = {
   "Remove": "Remover",
 
   // access to "My card" on the website (a client's page)
-  "My card on the website": "Meu cartão no site",
+  "My card account on the website": "Conta do Meu cartão no site",
   "Lets her see her own card with her mobile number and a password she chooses. You never see the password. You send her a link and a 6-digit code on WhatsApp, and she does the rest.": "Permite que ela veja o próprio cartão com o número do celular e uma senha que ela escolhe. Você nunca vê a senha. Você manda um link e um código de 6 dígitos pelo WhatsApp, e ela faz o resto.",
   "No access yet": "Sem acesso ainda",
   "She cannot see her card on the website yet.": "Ela ainda não consegue ver o cartão no site.",
